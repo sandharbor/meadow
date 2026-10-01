@@ -14,14 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import type { SourcePageFileInfo } from '../../../../../contracts/types/sourcePageFileInfo.js';
 import { logger } from './logging/backendLoggingUtils.js';
 import { resolveNativeRustBinaryPath } from '../../../../../shared_code/utils/nativeRustBinaryPath.js';
 
-function execCommand(command: string): Promise<string> {
+function execCommand(binaryPath: string, args: string[]): Promise<string> {
   return new Promise<string>((resolve, reject) => {
-    exec(command, { timeout: 120000, maxBuffer: 250 * 1024 * 1024 }, (error, stdout, stderr) => {
+    execFile(binaryPath, args, { timeout: 120000, maxBuffer: 250 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
         const err = error as unknown as Error & { stderr?: string; stdout?: string };
         const message = `${err.message}${stderr ? `\n${stderr}` : ''}`;
@@ -51,9 +51,8 @@ export function getSourcePageSearchByTitlePath(): string {
 
 export async function runSourcePageSearchByTitleRaw(sourceDirectory: string): Promise<string> {
   const binaryPath = getSourcePageSearchByTitlePath();
-  const command = `"${binaryPath}" --root "${sourceDirectory}"`;
-  logger.debug(`Executing source_page_search_by_title command: ${command}`);
-  return await execCommand(command);
+  logger.debug(`Executing source_page_search_by_title: ${binaryPath}, root: ${sourceDirectory}`);
+  return await execCommand(binaryPath, ['--root', sourceDirectory]);
 }
 
 export async function runSourcePageSearchByTitle(sourceDirectory: string): Promise<SourcePageFileInfo[]> {
