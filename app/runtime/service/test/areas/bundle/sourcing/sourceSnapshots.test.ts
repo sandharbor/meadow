@@ -59,6 +59,37 @@ async function acceptAllMoves() {
 }
 
 describe('source snapshots with the shared big graph', () => {
+  it('tracks root and nested additions after accepting sources while retaining sensitivity safeguards', async () => {
+    source = path.join(temporary, 'root-additions');
+    fs.mkdirSync(path.join(source, 'nested'), { recursive: true });
+    const configPath = path.join(bundle, 'config/bundle_config.yaml');
+    const config = YAML.parse(fs.readFileSync(configPath, 'utf8'));
+    fs.writeFileSync(configPath, YAML.stringify({ ...config, sourceDirectory: source, defaultOutlinksDepth: 1, defaultInlinksDepth: 0 }));
+    fs.writeFileSync(path.join(bundle, 'config/bundle_node_config.yaml'), YAML.stringify({ nodes: [{
+      bundleNodeKind: 'file', fileType: 'md', bundleNodeName: 'Start', sourceGraphSubdirectory: '',
+      bundleNodeId: config.entryBundleNodeId, listType: 'whitelist',
+    }] }));
+    fs.writeFileSync(path.join(source, 'Start.md'), 'The starting page');
+    await initializeSourcing(bundle);
+    fs.writeFileSync(path.join(source, 'Start.md'), '[[Root added]] [[nested/Nested added]] [[Private added]]');
+    fs.writeFileSync(path.join(source, 'Root added.md'), 'Public root content');
+    fs.writeFileSync(path.join(source, 'nested/Nested added.md'), 'Public nested content');
+    fs.writeFileSync(path.join(source, 'Private added.md'), '---\nmeadow-sensitive: true\n---\nPrivate content');
+    const review = await scanWithTrackingAssessment(bundle, false, false);
+    expect(review.trackingSensitivity).toEqual({ 'Private added.md': 'source' });
+    const accepted = await sourceCurationWorkflow.accept(bundle, {
+      candidateId: review.candidate!.id, reviewToken: review.reviewToken, resolutions: {}, trackNewPages: true,
+    });
+    expect(accepted.trackingOutcome?.error).toBeUndefined();
+    expect(accepted.trackingOutcome?.trackedNodeKeys).toEqual(['/Root added.md', 'nested/Nested added.md']);
+    expect(accepted.trackingOutcome?.sensitiveSkipped.map(node => node.bundleNodeKey)).toEqual(['/Private added.md']);
+    const tracked = loadSourceNodeConfigs(bundle);
+    expect(tracked.map(node => node.bundleNodeName).sort()).toEqual(['Nested added', 'Root added', 'Start']);
+    const records = loadTrackingRecords(bundle);
+    expect(records[tracked.find(node => node.bundleNodeName === 'Root added')!.bundleNodeId].lastReachable?.path).toBe('Root added.md');
+    expect(records[tracked.find(node => node.bundleNodeName === 'Nested added')!.bundleNodeId].lastReachable?.path).toBe('nested/Nested added.md');
+  }, 20000);
+
   it('returns candidate traversal provenance from captured sources without changing the accepted graph', async () => {
     // Given a shortcut to Hub, a different route supplies the budget for a later incoming link.
     source = path.join(temporary, 'traversal-source');
