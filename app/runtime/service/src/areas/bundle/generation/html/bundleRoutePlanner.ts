@@ -21,6 +21,7 @@ import type { BundleConfig } from '../../../../../../../contracts/types/shared/b
 import type { FileBundleNodeConfig, BundleNodeConfig, BundleNodeId } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
 import { renderedPageFilename } from '../../../../../../../shared_code/utils/fileTypeUtils.js';
 import { normalizePageTitle } from './shared.js';
+import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
 import { sourceOutputDirectory } from '../../../../../../../shared_code/utils/bundleSourceUtils.js';
 
 export type BundleRouteTable = ReadonlyMap<BundleNodeId, string>;
@@ -44,11 +45,16 @@ export interface BundleRoutePlan {
 const canonicalRoute = (route: string): string => route.normalize('NFC').toLocaleLowerCase('en-US');
 const posixJoin = (...parts: string[]): string => path.posix.join(...parts.filter(Boolean));
 
-function preferredFileRoute(config: FileBundleNodeConfig, bundleConfig: BundleConfig, bundleSlug?: string): string {
+function preferredFileRoute(
+  config: FileBundleNodeConfig,
+  bundleConfig: BundleConfig,
+  bundleSlug?: string,
+  normalizedTitleCache?: Map<string, string>,
+): string {
   const sourceDirectory = config.sourceId
     ? sourceOutputDirectory(bundleConfig, config.sourceId, config.sourceGraphSubdirectory ?? '')
     : config.sourceGraphSubdirectory ?? '';
-  const name = normalizePageTitle(config.bundleNodeName, bundleConfig, bundleSlug);
+  const name = normalizePageTitle(config.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache);
   if (sourceDirectory === BundleConfigPaths.TAGPAGE_SOURCE_STAGING_DIR) {
     return posixJoin(
       BundleConfigPaths.GENERATED_BUNDLE_INTERNAL_DIR,
@@ -71,8 +77,9 @@ function generatedStructuralRoute(
   config: BundleNodeConfig,
   bundleConfig: BundleConfig,
   bundleSlug?: string,
+  normalizedTitleCache?: Map<string, string>,
 ): string {
-  const normalizedTitle = normalizePageTitle(config.bundleNodeName, bundleConfig, bundleSlug);
+  const normalizedTitle = normalizePageTitle(config.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache);
   const slug = normalizedTitle
     .normalize('NFKD')
     .toLocaleLowerCase('en-US')
@@ -100,11 +107,17 @@ export function planBundleRoutes(
   configs: BundleNodeConfig[],
   bundleConfig: BundleConfig,
   bundleSlug?: string,
+  normalizedTitleCache?: Map<string, string>,
 ): BundleRoutePlan {
-  const entry = configs.find(config => config.bundleNodeId === bundleConfig.entryBundleNodeId);
+  const entry = bundleConfig.entryBundleNodeId
+    ? getBundleNodeConfigIndex(configs).byId.get(bundleConfig.entryBundleNodeId)
+    : undefined;
   if (!entry) throw new Error('Cannot plan routes: entryBundleNodeId does not resolve');
+  const configuredSourceIds = bundleConfig.sources
+    ? new Set(bundleConfig.sources.map(source => source.id))
+    : undefined;
   const rendered = configs.filter(config => config.listType === 'whitelist'
-    && (!config.sourceId || bundleConfig.sources?.some(source => source.id === config.sourceId)));
+    && (!config.sourceId || Boolean(configuredSourceIds?.has(config.sourceId))));
   const folderDerived = entry.bundleNodeKind !== 'file';
 
   const preferred = new Map<BundleNodeId, string>();
@@ -112,9 +125,9 @@ export function planBundleRoutes(
     if (folderDerived && config.bundleNodeId === entry.bundleNodeId) {
       preferred.set(config.bundleNodeId, 'index.html');
     } else if (config.bundleNodeKind === 'file') {
-      preferred.set(config.bundleNodeId, preferredFileRoute(config, bundleConfig, bundleSlug));
+      preferred.set(config.bundleNodeId, preferredFileRoute(config, bundleConfig, bundleSlug, normalizedTitleCache));
     } else {
-      preferred.set(config.bundleNodeId, generatedStructuralRoute(config, bundleConfig, bundleSlug));
+      preferred.set(config.bundleNodeId, generatedStructuralRoute(config, bundleConfig, bundleSlug, normalizedTitleCache));
     }
   }
 

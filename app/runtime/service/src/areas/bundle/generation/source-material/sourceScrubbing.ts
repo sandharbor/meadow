@@ -22,10 +22,14 @@ import type { LinkResolvedInfo } from '../../../../../../../contracts/types/shar
 import { replaceOutsideCode } from '../html/markdown.js';
 import { LINK_PATTERN } from '../html/constants.js';
 import { isLinkTracked } from '../html/linkModificationService.js';
+import { buildBundleNodeConfigIndex, type BundleNodeConfigIndex } from '../html/bundleNodeConfigIndex.js';
+import type { PrepareScrubbedSourceResult } from '../html/types.js';
 import { bundleNodeConfigToKey } from '../../../../shared/bundle-node/nodeKeys.js';
 import { fileNodeNamesFor } from '../../../../shared/bundle-node/sourceFileNames.js';
-import { logger } from '../../../../shared/utils/logging/backendLoggingUtils.js';
+import { logger, LogLevel } from '../../../../shared/utils/logging/backendLoggingUtils.js';
 import { DirectoryRebuild } from '../../../../shared/utils/dirOperations.js';
+
+export type { PrepareScrubbedSourceResult };
 
 type LinkResolutionMap = Record<string, LinkResolvedInfo>;
 type AllLinkResolutionMaps = Map<EncodedBundleNodeKey, LinkResolutionMap>;
@@ -65,16 +69,12 @@ function relativeDirFor(relativePath: string): string {
  * drawing saved as plain Markdown.
  */
 function findMatchingConfig(
-  bundleNodeConfs: Record<EncodedBundleNodeKey, BundleNodeConfig>,
+  configIndex: BundleNodeConfigIndex,
   relativePath: string
 ): BundleNodeConfig | undefined {
   const sourceGraphSubdirectory = relativeDirFor(relativePath);
-  const configs = Object.values(bundleNodeConfs);
   for (const { title, fileType } of fileNodeNamesFor(path.basename(relativePath))) {
-    const match = configs.find(config => config.bundleNodeKind === 'file'
-      && config.bundleNodeName === title
-      && (config.sourceGraphSubdirectory || '') === sourceGraphSubdirectory
-      && (config.fileType || 'md') === fileType);
+    const match = configIndex.findFileExact(title, sourceGraphSubdirectory, fileType);
     if (match) return match;
   }
   return undefined;
@@ -119,17 +119,23 @@ export function sanitizeMarkdownLinks(
   content: string,
   bundleNodeConfigsForLinks: BundleNodeConfig[],
   linkResolutionMap?: LinkResolutionMap,
-  replacement: string = MARKDOWN_LINK_REPLACEMENT
+  replacement: string = MARKDOWN_LINK_REPLACEMENT,
+  scrubbedWikilinks?: Set<string>
 ): string {
+  if (!content.includes('[[')) {
+    return content;
+  }
   return replaceOutsideCode(content, WIKI_LINK_OR_EMBED_PATTERN, (match: string, linkText: string) => {
     if (isLinkSafeForSourceScrubbing(linkText, bundleNodeConfigsForLinks, linkResolutionMap)) {
       return match;
     }
+    scrubbedWikilinks?.add(linkText);
     return replacement;
   });
 }
 
 function wikiLinkTextsIn(text: string): string[] {
+  if (!text.includes('[[')) return [];
   const linkTexts: string[] = [];
   const pattern = new RegExp(LINK_PATTERN.source, 'g');
   let match: RegExpExecArray | null;
@@ -144,6 +150,7 @@ function hasUnsafeWikiLink(
   bundleNodeConfigsForLinks: BundleNodeConfig[],
   linkResolutionMap?: LinkResolutionMap
 ): boolean {
+  if (!text.includes('[[')) return false;
   return wikiLinkTextsIn(text).some(
     linkText => !isLinkSafeForSourceScrubbing(linkText, bundleNodeConfigsForLinks, linkResolutionMap)
   );
@@ -229,6 +236,7 @@ function sanitizeExcalidrawMarkdownSections(
 }
 
 function wikilinkInner(text: string): string | null {
+  if (!text.includes('[[')) return null;
   const match = text.match(/\[\[(.*?)\]\]/);
   return match ? match[1].trim() : null;
 }
@@ -382,7 +390,8 @@ export function sanitizeExcalidrawSource(
   content: string,
   bundleNodeConfigsForLinks: BundleNodeConfig[],
   linkResolutionMap?: LinkResolutionMap,
-  replacement: string = MARKDOWN_LINK_REPLACEMENT
+  replacement: string = MARKDOWN_LINK_REPLACEMENT,
+  scrubbedWikilinks?: Set<string>
 ): string {
   const {
     content: contentWithSanitizedSections,
@@ -409,7 +418,20 @@ export function sanitizeExcalidrawSource(
     linkResolutionMap
   );
 
-  return sanitizeMarkdownLinks(contentWithSanitizedScene, bundleNodeConfigsForLinks, linkResolutionMap, replacement);
+  return sanitizeMarkdownLinks(contentWithSanitizedScene, bundleNodeConfigsForLinks, linkResolutionMap, replacement, scrubbedWikilinks);
+}
+
+function recordOmittedFileStems(omittedFileStems: Set<string>, relativePath: string): void {
+  const base = path.basename(relativePath);
+  const addStem = (value: string) => {
+    if (value) omittedFileStems.add(value.normalize('NFC').toLowerCase());
+  };
+  addStem(base);
+  const ext = path.extname(base);
+  if (ext) addStem(base.slice(0, -ext.length));
+  for (const { title } of fileNodeNamesFor(base)) {
+    addStem(title);
+  }
 }
 
 /**
@@ -423,13 +445,24 @@ export function prepareScrubbedSourceDirectory(
   traversablePageKeys: Set<string>,
   bundleNodeConfs: Record<EncodedBundleNodeKey, BundleNodeConfig>,
   bundleNodeConfigsForLinks: BundleNodeConfig[],
-  allLinkResolutionMaps?: AllLinkResolutionMaps
-): void {
+  allLinkResolutionMaps?: AllLinkResolutionMaps,
+  sourceMarkdownByRelPath?: ReadonlyMap<string, string>,
+  preparedFileList?: ReadonlyArray<string>
+): PrepareScrubbedSourceResult {
   // Rebuilt in place, so the working graph's index still recognises the
   // files that scrub to the same bytes as last time.
   const scrubbed = new DirectoryRebuild(scrubbedContentDir);
+  const allConfigs = Object.values(bundleNodeConfs);
+  const configIndex = buildBundleNodeConfigIndex(allConfigs);
+  const debugEnabled = logger.isLevelEnabled(LogLevel.Debug);
 
-  for (const config of Object.values(bundleNodeConfs)) {
+  const scrubbedMarkdownByRelPath = new Map<string, string>();
+  const keptGraphPaths = new Set<string>();
+  const omittedFileStems = new Set<string>();
+  const scrubbedWikilinksByPage = new Map<EncodedBundleNodeKey, Set<string>>();
+  let excalidrawModified = false;
+
+  for (const config of allConfigs) {
     if (config.bundleNodeKind !== 'folder' || config.listType !== 'whitelist') continue;
     if (!traversablePageKeys.has(bundleNodeConfigToKey(config))) continue;
     const sourceFolder = config.sourceGraphSubdirectory
@@ -442,43 +475,71 @@ export function prepareScrubbedSourceDirectory(
     scrubbed.mkdir(outputFolder);
   }
 
-  const allFiles = walkFilesRecursively(sourceContentDir);
+  const fileEntries = preparedFileList
+    ? preparedFileList.map(entry => (path.isAbsolute(entry)
+      ? { filePath: entry, relativePath: path.relative(sourceContentDir, entry) }
+      : { filePath: path.join(sourceContentDir, entry), relativePath: entry }))
+    : walkFilesRecursively(sourceContentDir).map(filePath => ({
+      filePath,
+      relativePath: path.relative(sourceContentDir, filePath),
+    }));
 
-  for (const filePath of allFiles) {
-    const relativePath = path.relative(sourceContentDir, filePath);
-    const matchingConf = findMatchingConfig(bundleNodeConfs, relativePath);
+  for (const { filePath, relativePath } of fileEntries) {
+    const matchingConf = findMatchingConfig(configIndex, relativePath);
     if (!matchingConf) {
-      logger.debug(`Source scrubbing: skipping untracked file ${relativePath}`);
+      recordOmittedFileStems(omittedFileStems, relativePath);
+      if (debugEnabled) logger.debug(`Source scrubbing: skipping untracked file ${relativePath}`);
       continue;
     }
 
     if (matchingConf.listType !== 'whitelist') {
-      logger.debug(`Source scrubbing: skipping non-whitelisted file ${relativePath}`);
+      recordOmittedFileStems(omittedFileStems, relativePath);
+      if (debugEnabled) logger.debug(`Source scrubbing: skipping non-whitelisted file ${relativePath}`);
       continue;
     }
 
     const key = bundleNodeConfigToKey(matchingConf);
     if (!traversablePageKeys.has(key)) {
-      logger.debug(`Source scrubbing: skipping non-traversable file ${relativePath}`);
+      recordOmittedFileStems(omittedFileStems, relativePath);
+      if (debugEnabled) logger.debug(`Source scrubbing: skipping non-traversable file ${relativePath}`);
       continue;
     }
 
+    const posixRelPath = toPosixPath(relativePath);
+    keptGraphPaths.add(posixRelPath);
     const outputPath = path.join(scrubbedContentDir, relativePath);
 
     const fileType = matchingConf.fileType || 'md';
     if (fileType === 'md' || fileType === 'excalidraw') {
       const pageIdent = pageIdentForConfig(matchingConf);
       const linkResolutionMap = allLinkResolutionMaps?.get(pageIdent);
-      const content = fs.readFileSync(filePath, 'utf-8');
+      const cachedContent = sourceMarkdownByRelPath?.get(posixRelPath);
+      const content = cachedContent !== undefined ? cachedContent : fs.readFileSync(filePath, 'utf-8');
+      const scrubbedWikilinks = new Set<string>();
       const scrubbedContent = fileType === 'excalidraw'
-        ? sanitizeExcalidrawSource(content, bundleNodeConfigsForLinks, linkResolutionMap, HTML_LINK_NOT_TRACKED_REPLACEMENT)
-        : sanitizeMarkdownLinks(content, bundleNodeConfigsForLinks, linkResolutionMap, HTML_LINK_NOT_TRACKED_REPLACEMENT);
+        ? sanitizeExcalidrawSource(content, bundleNodeConfigsForLinks, linkResolutionMap, HTML_LINK_NOT_TRACKED_REPLACEMENT, scrubbedWikilinks)
+        : sanitizeMarkdownLinks(content, bundleNodeConfigsForLinks, linkResolutionMap, HTML_LINK_NOT_TRACKED_REPLACEMENT, scrubbedWikilinks);
+      if (fileType === 'excalidraw' && scrubbedContent !== content) {
+        excalidrawModified = true;
+      }
+      if (scrubbedWikilinks.size > 0) {
+        scrubbedWikilinksByPage.set(pageIdent, scrubbedWikilinks);
+      }
+      scrubbedMarkdownByRelPath.set(posixRelPath, scrubbedContent);
       scrubbed.writeFile(outputPath, scrubbedContent);
     } else {
       scrubbed.copyFile(filePath, outputPath);
     }
   }
   scrubbed.finish();
+
+  return {
+    scrubbedMarkdownByRelPath,
+    keptGraphPaths,
+    omittedFileStems,
+    scrubbedWikilinksByPage,
+    excalidrawModified,
+  };
 }
 
 import type { EncodedBundleNodeKey } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeKey.js';

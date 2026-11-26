@@ -17,8 +17,11 @@ export function exportedSourcePath(target: string): string {
 export function rewriteResolvedSourceUrls(content: string, sourceOutputPath: string, resolutions: Record<string, LinkResolvedInfo> | undefined,
   outputPathForSource: (source: string) => string | undefined = source => source, rootRelative = false,
   only: (url: string, target: string) => boolean = () => true): string {
+  if (!resolutions || Object.keys(resolutions).length === 0) {
+    return content;
+  }
   const rewrite = (url: string) => {
-    const target = resolutions?.[url]?.link_resolved_target_path;
+    const target = resolutions[url]?.link_resolved_target_path;
     if (!target || !only(url, target)) return undefined;
     const output = outputPathForSource(exportedSourcePath(target));
     if (!output) return undefined;
@@ -68,8 +71,11 @@ export function rewriteObsidianLookupLinks(content: string, sourcePath: string, 
 
 /** Obsidian exports use unambiguous paths within the downloaded vault. */
 export function rewritePortableSourceWikilinks(content: string, resolutions?: Record<string, LinkResolvedInfo>): string {
+  if (!resolutions || Object.keys(resolutions).length === 0 || !content.includes('[[')) {
+    return content;
+  }
   return replaceOutsideCode(content, /(!?)\[\[(.*?)\]\]/g, (match: string, embed: string, text: string) => {
-    const target = resolutions?.[text]?.link_resolved_target_path;
+    const target = resolutions[text]?.link_resolved_target_path;
     if (!target) return match;
     let suffix = text.search(/[#^|]/);
     if (suffix > 0 && text[suffix - 1] === '\\') suffix--;

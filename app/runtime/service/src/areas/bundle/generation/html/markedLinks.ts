@@ -103,9 +103,16 @@ export const SPACED_DESTINATION_LINK = /(!?)\[([^\]]+)\]\(([^)<>"'\n]*\s[^)<>"'\
 // renderer's extensions keep per-document state (footnote numbering, for one)
 // that scanning must not disturb, and none of them change what a link is.
 const linkScanner = new Marked({ gfm: true });
+const MAY_HAVE_BARE_URL = /:\/\/|www\.|@/i;
+
+function hasAnyDefinitions(definitions: Links): boolean {
+  for (const _ in definitions) return true;
+  return false;
+}
 
 /** The page's `[label]: destination` definitions, for markdownLinkDestinations. */
 export function referenceDefinitions(markdown: string): Links {
+  if (!markdown.includes(']:')) return {};
   return linkScanner.lexer(markdown).links;
 }
 
@@ -127,12 +134,20 @@ export function referenceDefinitionMarkdown(definitions: Links): string {
  * unescaped spaces, which are not Markdown links, so those are found as text.
  */
 export function markdownLinkDestinations(markdown: string, definitions: Links = {}): string[] {
+  const hasInline = markdown.includes('](');
+  const hasRef = markdown.includes('[') && (hasAnyDefinitions(definitions) || markdown.includes(']:'));
+  if (!hasInline && !hasRef && !markdown.includes('<') && !MAY_HAVE_BARE_URL.test(markdown)) {
+    return [];
+  }
+
   const destinations: string[] = [];
   const lexer = new linkScanner.Lexer(linkScanner.defaults);
   Object.assign(lexer.tokens.links, definitions);
   collectLinkDestinations(lexer.lex(markdown), destinations);
-  for (const match of blankOutCode(markdown).matchAll(SPACED_DESTINATION_LINK)) {
-    if (!match[1]) destinations.push(match[3].trim());
+  if (hasInline) {
+    for (const match of blankOutCode(markdown).matchAll(SPACED_DESTINATION_LINK)) {
+      if (!match[1]) destinations.push(match[3].trim());
+    }
   }
   return destinations;
 }
@@ -170,7 +185,10 @@ function collectLinkDestinations(tokens: Token[], destinations: string[]): void 
       for (const item of token.items) collectLinkDestinations(item.tokens, destinations);
     }
     if (token.type === 'table') {
-      for (const cell of [...token.header, ...token.rows.flat()]) collectLinkDestinations(cell.tokens, destinations);
+      for (const cell of token.header) collectLinkDestinations(cell.tokens, destinations);
+      for (const row of token.rows) {
+        for (const cell of row) collectLinkDestinations(cell.tokens, destinations);
+      }
     }
   }
 }

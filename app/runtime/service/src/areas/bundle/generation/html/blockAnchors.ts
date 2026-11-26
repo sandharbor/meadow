@@ -55,7 +55,7 @@ export const blockAnchorPlacement: MarkedExtension = {
       const pending = pendingAnchors;
       // Only the note itself: Markdown rendered while it renders has no anchors.
       pendingAnchors = undefined;
-      if (pending) placeAnchors(tokens as Token[], pending.markdown, pending.anchors);
+      if (pending && pending.anchors.length > 0) placeAnchors(tokens as Token[], pending.markdown, pending.anchors);
       return tokens;
     },
   },
@@ -121,29 +121,52 @@ interface TokenAnchors {
 function placeAnchors(tokens: Token[], markdown: string, anchors: BlockAnchor[]): void {
   const spans = tokenSpans(tokens, markdown);
   const byToken = new Map<number, TokenAnchors>();
-  const entry = (index: number) => byToken.get(index) ?? byToken.set(index, { within: [], following: [] }).get(index)!;
-  for (const anchor of anchors) {
+  const entry = (index: number) => {
+    let existing = byToken.get(index);
+    if (!existing) {
+      existing = { within: [], following: [] };
+      byToken.set(index, existing);
+    }
+    return existing;
+  };
+  const spanStartByTokenIndex = new Map<number, number>();
+  let spanIdx = 0;
+  let prevLast = -Infinity;
+  for (let a = 0; a < anchors.length; a++) {
+    const anchor = anchors[a];
     const last = anchor.end - 1; // the block's last character
-    const containing = spans.find(span => span.start <= last && last < span.end);
-    if (containing) {
-      entry(containing.index).within.push(anchor);
+    if (last < prevLast) spanIdx = 0;
+    prevLast = last;
+    while (spanIdx < spans.length && spans[spanIdx].end <= last) {
+      spanIdx++;
+    }
+    const candidate = spans[spanIdx];
+    if (candidate && candidate.start <= last) {
+      entry(candidate.index).within.push(anchor);
+      if (tokens[candidate.index]?.type === 'list') {
+        spanStartByTokenIndex.set(candidate.index, candidate.start);
+      }
     } else {
       // Index -1 for text before the first token.
-      entry(spans.filter(span => span.end <= last).at(-1)?.index ?? -1).following.push(anchor);
+      const prevSpanIndex = spanIdx > 0 ? spans[spanIdx - 1].index : -1;
+      entry(prevSpanIndex).following.push(anchor);
     }
   }
-  // From the end, so inserting a token leaves earlier indexes in place.
-  for (const [index, { within, following }] of [...byToken.entries()].sort((a, b) => b[0] - a[0])) {
+
+  const lastSpanIndex = spans.length > 0 ? spans[spans.length - 1].index : -1;
+  const afterByIndex = new Map<number, Token[]>();
+  for (const [index, { within, following }] of byToken) {
     const after: Token[] = [];
     const token = tokens[index];
     if (token?.type === 'list' && within.length > 1) {
-      placeInListItems(token as Tokens.List, spans.find(span => span.index === index)!.start, within);
+      placeInListItems(token as Tokens.List, spanStartByTokenIndex.get(index)!, within);
     } else {
-      for (const anchor of within) {
+      for (let w = 0; w < within.length; w++) {
+        const anchor = within[w];
         const html = token as Tokens.HTML;
         if (token.type === 'html' && !SELF_ENDING_HTML_BLOCK.test(html.text)) {
           // The anchor's own line, last in the note if the block was.
-          const trailing = index === spans.at(-1)!.index ? '' : html.text.match(/\n*$/)![0];
+          const trailing = index === lastSpanIndex ? '' : html.text.match(/\n*$/)![0];
           html.text = `${html.text.replace(/\n*$/, '')}\n${anchor.html}${trailing}`;
         } else if (!appendToText(token, anchor.html)) {
           // An anchor written after an HTML block was on the very next line.
@@ -152,8 +175,29 @@ function placeAnchors(tokens: Token[], markdown: string, anchors: BlockAnchor[])
         }
       }
     }
-    after.push(...following.map(anchor => anchorParagraph(anchor.html)));
-    tokens.splice(index + 1, 0, ...after);
+    for (let f = 0; f < following.length; f++) {
+      after.push(anchorParagraph(following[f].html));
+    }
+    if (after.length > 0) {
+      afterByIndex.set(index, after);
+    }
+  }
+
+  if (afterByIndex.size > 0) {
+    const rebuilt: Token[] = [];
+    const beforeFirst = afterByIndex.get(-1);
+    if (beforeFirst) {
+      for (let k = 0; k < beforeFirst.length; k++) rebuilt.push(beforeFirst[k]);
+    }
+    for (let i = 0; i < tokens.length; i++) {
+      rebuilt.push(tokens[i]);
+      const inserted = afterByIndex.get(i);
+      if (inserted) {
+        for (let k = 0; k < inserted.length; k++) rebuilt.push(inserted[k]);
+      }
+    }
+    tokens.length = 0;
+    for (let i = 0; i < rebuilt.length; i++) tokens.push(rebuilt[i]);
   }
 }
 
@@ -161,8 +205,16 @@ function placeAnchors(tokens: Token[], markdown: string, anchors: BlockAnchor[])
 function placeInListItems(list: Tokens.List, start: number, anchors: BlockAnchor[]): void {
   let itemStart = start;
   const itemEnds = list.items.map(item => (itemStart += item.raw.length));
-  for (const anchor of anchors) {
-    const index = itemEnds.findIndex(end => anchor.end - 1 < end);
-    appendToItem(list.items[index < 0 ? list.items.length - 1 : index], anchor.html);
+  let itemIdx = 0;
+  let prevEnd = -Infinity;
+  for (let a = 0; a < anchors.length; a++) {
+    const anchor = anchors[a];
+    const last = anchor.end - 1;
+    if (last < prevEnd) itemIdx = 0;
+    prevEnd = last;
+    while (itemIdx < itemEnds.length && !(last < itemEnds[itemIdx])) {
+      itemIdx++;
+    }
+    appendToItem(list.items[itemIdx < itemEnds.length ? itemIdx : list.items.length - 1], anchor.html);
   }
 }

@@ -30,6 +30,8 @@ import {
   linkTextToLinkInfo,
   normalizePageTitle,
 } from './shared.js';
+import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
+import type { RenderContentCache } from './types.js';
 import { inlineFootnotesToReferences, replaceOutsideCode, splitMarkdownBlocks } from './markdown.js';
 import { findHeading, noteHeadings, styleBlockIds } from './pageAnchors.js';
 import { markdownLinks, SPACED_DESTINATION_LINK, withInternalLinks } from './markedLinks.js';
@@ -53,6 +55,7 @@ export class HeldEmbeds {
   }
 
   restore(rendered: string): string {
+    if (this.html.length === 0) return rendered;
     return rendered.replace(/<div data-meadow-embed="(\d+)"><\/div>/g, (_match, index: string) => this.html[Number(index)]);
   }
 }
@@ -96,6 +99,11 @@ export interface TransclusionOptions {
    * null to leave it as written. URLs are relative to the final page.
    */
   renderMarkdownLink?: (link: MarkdownLink, linkResolutionMap?: Record<string, LinkResolvedInfo>) => string | null;
+  normalizedTitleCache?: Map<string, string>;
+  contentCache?: RenderContentCache;
+  copiedAssetPaths?: Set<string>;
+  createdDirs?: Set<string>;
+  enqueueAssetCopy?: (src: string, dest: string) => void;
 }
 
 interface ResolvedPageTarget {
@@ -107,8 +115,11 @@ interface ResolvedPageTarget {
 }
 
 const DEFAULT_REMAINING_DEPTH = 10;
+let markedExternalLinksConfigured = false;
 
 function configureMarkedExternalLinksOnce(): void {
+  if (markedExternalLinksConfigured) return;
+  markedExternalLinksConfigured = true;
   // Marked is global-ish; ensure we match the renderer behavior used in htmlGenerator.ts
   marked.setOptions({
     gfm: true,
@@ -145,20 +156,20 @@ function findPageConfig(
   linkHasExplicitPath: boolean,
   bundleNodeConfigs: BundleNodeConfig[]
 ): BundleNodeConfig | undefined {
+  const index = getBundleNodeConfigIndex(bundleNodeConfigs);
   // Exact match first (title + directory)
-  const exact = bundleNodeConfigs.find(
-    (c) =>
-      c.bundleNodeKind === 'file' && c.bundleNodeName === resolvedTitle &&
-      (c.sourceGraphSubdirectory || '') === (resolvedDirectory || '') &&
-      (c.fileType === 'md' || !c.fileType)
-  );
+  const exact = index.findFileExact(resolvedTitle, resolvedDirectory, 'md');
   if (exact) {
     return exact;
   }
 
   // Fallback: if caller didn't specify an explicit path, allow title-only lookup
   if (!linkHasExplicitPath) {
-    return bundleNodeConfigs.find((c) => c.bundleNodeKind === 'file' && c.bundleNodeName === resolvedTitle && c.fileType === 'md');
+    const byTitle = index.findFileByTitleAndType(resolvedTitle, 'md');
+    if (byTitle) {
+      if (byTitle.fileType === 'md') return byTitle;
+      return bundleNodeConfigs.find((c) => c.bundleNodeKind === 'file' && c.bundleNodeName === resolvedTitle && c.fileType === 'md');
+    }
   }
 
   return undefined;
@@ -169,7 +180,8 @@ function resolveTargetFromCallerContext(
   bundleNodeConfigs: BundleNodeConfig[],
   bundleConfig: BundleConfig,
   bundleSlug: string | undefined,
-  linkResolutionMapForCaller: Record<string, LinkResolvedInfo> | undefined
+  linkResolutionMapForCaller: Record<string, LinkResolvedInfo> | undefined,
+  normalizedTitleCache?: Map<string, string>
 ): ResolvedPageTarget | null {
   const linkInfo = linkTextToLinkInfo(linkText);
   if (linkInfo.type !== 'page') {
@@ -198,7 +210,9 @@ function resolveTargetFromCallerContext(
     return null;
   }
 
-  const normalizedOutputTitle = bundleSlug ? normalizePageTitle(cfg.bundleNodeName, bundleConfig, bundleSlug) : cfg.bundleNodeName;
+  const normalizedOutputTitle = bundleSlug
+    ? normalizePageTitle(cfg.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache)
+    : cfg.bundleNodeName;
   const directory = cfg.sourceGraphSubdirectory || '';
 
   return {
@@ -267,6 +281,11 @@ function convertWikiLinksInMarkdown(
     baseOutputFolder: string;
     finalPageDirectory: string;
     linkResolutionMapForSourcePage?: Record<string, LinkResolvedInfo>;
+    normalizedTitleCache?: Map<string, string>;
+    contentCache?: RenderContentCache;
+    copiedAssetPaths?: Set<string>;
+    createdDirs?: Set<string>;
+    enqueueAssetCopy?: (src: string, dest: string) => void;
   }
 ): string {
   function linkOrImageHtml(linkText: string, embed: boolean): string {
@@ -279,13 +298,22 @@ function convertWikiLinksInMarkdown(
       currentPageDirectory: options.finalPageDirectory,
       linkResolutionMap: options.linkResolutionMapForSourcePage,
       embed,
+      normalizedTitleCache: options.normalizedTitleCache,
+      contentCache: options.contentCache,
+      copiedAssetPaths: options.copiedAssetPaths,
+      createdDirs: options.createdDirs,
+      enqueueAssetCopy: options.enqueueAssetCopy,
     });
   }
 
   // Images (Obsidian-style)
-  md = replaceOutsideCode(md, /!\[\[(.*?)\]\]/g, (_match: string, linkText: string) => linkOrImageHtml(linkText, true), { htmlBlocks: true });
+  if (md.includes('![[')) {
+    md = replaceOutsideCode(md, /!\[\[(.*?)\]\]/g, (_match: string, linkText: string) => linkOrImageHtml(linkText, true), { htmlBlocks: true });
+  }
   // Regular wiki links
-  md = replaceOutsideCode(md, /\[\[(.*?)\]\]/g, (_match: string, linkText: string) => linkOrImageHtml(linkText, false), { htmlBlocks: true });
+  if (md.includes('[[')) {
+    md = replaceOutsideCode(md, /\[\[(.*?)\]\]/g, (_match: string, linkText: string) => linkOrImageHtml(linkText, false), { htmlBlocks: true });
+  }
 
   return md;
 }
@@ -311,6 +339,11 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
     finalPageDirectory,
     linkResolutionMapForCaller,
     allLinkResolutionMaps,
+    normalizedTitleCache,
+    contentCache,
+    copiedAssetPaths,
+    createdDirs,
+    enqueueAssetCopy,
   } = options;
 
   const isNested = options.isNested ?? false;
@@ -326,7 +359,8 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
     bundleNodeConfigs,
     bundleConfig,
     bundleSlug,
-    linkResolutionMapForCaller
+    linkResolutionMapForCaller,
+    normalizedTitleCache
   );
 
   if (!resolved) {
@@ -346,7 +380,7 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
   const sourceDir = resolved.directory
     ? path.join(baseContentDirectory, resolved.directory)
     : baseContentDirectory;
-  const rawMd = getMdContent(sourceDir, resolved.title, false);
+  const rawMd = getMdContent(sourceDir, resolved.title, false, undefined, contentCache);
 
   let extractedMd = '';
   if (!sectionOrBlock) {
@@ -369,32 +403,37 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
 
   // First, recursively expand nested transclusions inside the extracted markdown.
   const nestedEmbeds = new HeldEmbeds();
-  const expandedMd = replaceOutsideCode(inlineFootnotesToReferences(extractedMd), /!\[\[(.*?)\]\]/g, (_m: string, inner: string) => {
-    if (isImageLikeWikiLink(inner, linkResolutionMapForSourcePage)) {
-      return `![[${inner}]]`;
-    }
-    return nestedEmbeds.hold(renderTransclusionToHtml(inner, {
-      ...options,
-      // The page containing this nested embed is the transcluded page, so resolve target from that page's context.
-      linkResolutionMapForCaller: linkResolutionMapForSourcePage,
-      isNested: true,
-      visited: enclosingEmbeds,
-      remainingDepth: remainingDepth - 1,
-    }));
-  }, { htmlBlocks: true });
+  const withFootnotes = inlineFootnotesToReferences(extractedMd);
+  const expandedMd = withFootnotes.includes('![[')
+    ? replaceOutsideCode(withFootnotes, /!\[\[(.*?)\]\]/g, (_m: string, inner: string) => {
+      if (isImageLikeWikiLink(inner, linkResolutionMapForSourcePage)) {
+        return `![[${inner}]]`;
+      }
+      return nestedEmbeds.hold(renderTransclusionToHtml(inner, {
+        ...options,
+        // The page containing this nested embed is the transcluded page, so resolve target from that page's context.
+        linkResolutionMapForCaller: linkResolutionMapForSourcePage,
+        isNested: true,
+        visited: enclosingEmbeds,
+        remainingDepth: remainingDepth - 1,
+      }));
+    }, { htmlBlocks: true })
+    : withFootnotes;
 
   // Markdown links in the embedded content resolve with the embedded page's map,
   // like its wikilinks. Those with unescaped spaces in their destination are not
   // links to marked, so they are rendered here; marked renders the rest.
   const renderMarkdownLink = (link: MarkdownLink) =>
     options.renderMarkdownLink?.(link, linkResolutionMapForSourcePage) ?? null;
-  const withSpacedMarkdownLinks = replaceOutsideCode(
-    expandedMd,
-    SPACED_DESTINATION_LINK,
-    (match: string, bang: string, text: string, href: string) =>
-      renderMarkdownLink({ href, textHtml: text, isImage: bang === '!' }) ?? match,
-    { htmlBlocks: true }
-  );
+  const withSpacedMarkdownLinks = expandedMd.includes('](')
+    ? replaceOutsideCode(
+      expandedMd,
+      SPACED_DESTINATION_LINK,
+      (match: string, bang: string, text: string, href: string) =>
+        renderMarkdownLink({ href, textHtml: text, isImage: bang === '!' }) ?? match,
+      { htmlBlocks: true }
+    )
+    : expandedMd;
 
   // Convert remaining wiki links and images into proper markdown/HTML with final-page-relative URLs
   const processedMdForLinks = convertWikiLinksInMarkdown(withSpacedMarkdownLinks, bundleNodeConfigs, {
@@ -404,6 +443,11 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
     baseOutputFolder,
     finalPageDirectory,
     linkResolutionMapForSourcePage,
+    normalizedTitleCache,
+    contentCache,
+    copiedAssetPaths,
+    createdDirs,
+    enqueueAssetCopy,
   });
 
   configureMarkedExternalLinksOnce();

@@ -115,6 +115,19 @@ function contentAddressedFilename(stem: string, extension: string, content: stri
   return `${stem}.${digest}.${extension}`;
 }
 
+const VERSION_AWARENESS_JS_FILENAME = contentAddressedFilename('version-awareness', 'js', VERSION_AWARENESS_JAVASCRIPT);
+const VERSION_AWARENESS_CSS_FILENAME = contentAddressedFilename('version-awareness', 'css', VERSION_AWARENESS_CSS);
+
+export function getVersionAwarenessAssetFilenames(): {
+  javascriptFilename: string;
+  cssFilename: string;
+} {
+  return {
+    javascriptFilename: VERSION_AWARENESS_JS_FILENAME,
+    cssFilename: VERSION_AWARENESS_CSS_FILENAME,
+  };
+}
+
 function collectGeneratedHtmlFiles(root: string): string[] {
   const files: string[] = [];
   const visit = (directory: string): void => {
@@ -138,8 +151,7 @@ function escapeHtmlAttribute(value: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function injectAwarenessReferences(
-  html: string,
+function buildAwarenessMetadataBlock(
   relativePath: string,
   bundleNodeId: string | null,
   javascriptFilename: string,
@@ -149,7 +161,7 @@ function injectAwarenessReferences(
     ? 0
     : path.posix.dirname(relativePath).split('/').filter(Boolean).length;
   const prefix = '../'.repeat(depth);
-  const metadata = [
+  return [
     bundleNodeId
       ? `<meta name="meadow-bundle-node-id" content="${escapeHtmlAttribute(bundleNodeId)}">`
       : '',
@@ -157,8 +169,32 @@ function injectAwarenessReferences(
     `<link rel="stylesheet" href="${prefix}${VERSIONING_ASSET_DIRECTORY}/${cssFilename}">`,
     `<script src="${prefix}${VERSIONING_ASSET_DIRECTORY}/${javascriptFilename}" defer></script>`,
   ].filter(Boolean).join('\n    ');
+}
+
+function injectAwarenessReferences(
+  html: string,
+  relativePath: string,
+  bundleNodeId: string | null,
+  javascriptFilename: string,
+  cssFilename: string,
+): string {
+  const metadata = buildAwarenessMetadataBlock(relativePath, bundleNodeId, javascriptFilename, cssFilename);
   if (/<\/head\s*>/i.test(html)) return html.replace(/<\/head\s*>/i, `    ${metadata}\n</head>`);
   return html;
+}
+
+export function injectVersionAwarenessIntoHtml(
+  html: string,
+  relativePath: string,
+  bundleNodeId: string | null,
+): string {
+  return injectAwarenessReferences(
+    html,
+    relativePath,
+    bundleNodeId,
+    VERSION_AWARENESS_JS_FILENAME,
+    VERSION_AWARENESS_CSS_FILENAME,
+  );
 }
 
 export interface VersionAwarenessAssetResult {
@@ -173,8 +209,16 @@ export async function emitVersionAwarenessAssets(input: {
   /** Generated page path → node whose output it actually is (its final writer). */
   pageOwners: ReadonlyMap<string, BundleNodeId>;
   entryRoute: string;
+  /** Pages whose on-disk HTML already has version-awareness tags injected for the recorded bundleNodeId (or null). */
+  alreadyInjected?: ReadonlyMap<string, string | null>;
+  /** Known generated HTML relative paths (skips walking outputDirectory when provided). */
+  knownHtmlFiles?: string[];
 }): Promise<VersionAwarenessAssetResult> {
-  const htmlFiles = collectGeneratedHtmlFiles(input.outputDirectory);
+  const htmlFiles = input.knownHtmlFiles
+    ? [...new Set(input.knownHtmlFiles)]
+      .filter((relativePath) => relativePath !== '_mw_assets' && !relativePath.startsWith('_mw_assets/') && relativePath.toLowerCase().endsWith('.html'))
+      .sort((left, right) => left.localeCompare(right))
+    : collectGeneratedHtmlFiles(input.outputDirectory);
   const generated = new Set(htmlFiles);
   const routeOwners = new Map<string, string>();
   for (const [route, bundleNodeId] of input.pageOwners) {
@@ -194,42 +238,68 @@ export async function emitVersionAwarenessAssets(input: {
     generatedPagePaths: htmlFiles.filter((relativePath) => !routeOwners.has(relativePath)),
   };
   const routeIndexContent = `${JSON.stringify(routeIndex)}\n`;
-  const javascriptFilename = contentAddressedFilename('version-awareness', 'js', VERSION_AWARENESS_JAVASCRIPT);
-  const cssFilename = contentAddressedFilename('version-awareness', 'css', VERSION_AWARENESS_CSS);
+  const javascriptFilename = VERSION_AWARENESS_JS_FILENAME;
+  const cssFilename = VERSION_AWARENESS_CSS_FILENAME;
   const routeIndexFilename = contentAddressedFilename('routes', 'json', routeIndexContent);
   const assetDirectory = path.join(input.outputDirectory, ...VERSIONING_ASSET_DIRECTORY.split('/'));
-  fs.mkdirSync(assetDirectory, { recursive: true });
-  fs.writeFileSync(path.join(assetDirectory, javascriptFilename), VERSION_AWARENESS_JAVASCRIPT, 'utf8');
-  fs.writeFileSync(path.join(assetDirectory, cssFilename), VERSION_AWARENESS_CSS, 'utf8');
-  fs.writeFileSync(path.join(assetDirectory, routeIndexFilename), routeIndexContent, 'utf8');
+  await fs.promises.mkdir(assetDirectory, { recursive: true });
+  await Promise.all([
+    fs.promises.writeFile(path.join(assetDirectory, javascriptFilename), VERSION_AWARENESS_JAVASCRIPT, 'utf8'),
+    fs.promises.writeFile(path.join(assetDirectory, cssFilename), VERSION_AWARENESS_CSS, 'utf8'),
+    fs.promises.writeFile(path.join(assetDirectory, routeIndexFilename), routeIndexContent, 'utf8'),
+  ]);
 
-  // Pages are rewritten a few at a time, which overlaps their file operations.
-  const rewritePage = async (relativePath: string): Promise<void> => {
-    const absolutePath = path.join(input.outputDirectory, ...relativePath.split('/'));
-    const html = await fs.promises.readFile(absolutePath, 'utf8');
-    await fs.promises.writeFile(
-      absolutePath,
-      injectAwarenessReferences(
-        html,
-        relativePath,
-        routeOwners.get(relativePath) ?? null,
-        javascriptFilename,
-        cssFilename,
-      ),
-      'utf8',
-    );
-  };
-  let next = 0;
-  let failed = false;
-  const rewriteRemainingPages = async (): Promise<void> => {
-    try {
-      while (!failed && next < htmlFiles.length) await rewritePage(htmlFiles[next++]);
-    } catch (error) {
-      failed = true;
-      throw error;
+  const pagesToRewrite: string[] = [];
+  for (const relativePath of htmlFiles) {
+    const expectedOwner = routeOwners.get(relativePath) ?? null;
+    if (input.alreadyInjected?.has(relativePath) && input.alreadyInjected.get(relativePath) === expectedOwner) {
+      continue;
     }
-  };
-  await Promise.all(Array.from({ length: CONCURRENT_PAGE_REWRITES }, rewriteRemainingPages));
+    pagesToRewrite.push(relativePath);
+  }
+
+  if (pagesToRewrite.length > 0) {
+    // Pages are rewritten a few at a time, which overlaps their file operations.
+    const rewritePage = async (relativePath: string): Promise<void> => {
+      const absolutePath = path.join(input.outputDirectory, ...relativePath.split('/'));
+      let html = await fs.promises.readFile(absolutePath, 'utf8');
+      if (input.alreadyInjected?.has(relativePath)) {
+        const previousBlock = `    ${buildAwarenessMetadataBlock(
+          relativePath,
+          input.alreadyInjected.get(relativePath) ?? null,
+          javascriptFilename,
+          cssFilename,
+        )}\n`;
+        const idx = html.indexOf(previousBlock);
+        if (idx >= 0) {
+          html = html.slice(0, idx) + html.slice(idx + previousBlock.length);
+        }
+      }
+      await fs.promises.writeFile(
+        absolutePath,
+        injectAwarenessReferences(
+          html,
+          relativePath,
+          routeOwners.get(relativePath) ?? null,
+          javascriptFilename,
+          cssFilename,
+        ),
+        'utf8',
+      );
+    };
+    let next = 0;
+    let failed = false;
+    const rewriteRemainingPages = async (): Promise<void> => {
+      try {
+        while (!failed && next < pagesToRewrite.length) await rewritePage(pagesToRewrite[next++]);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    };
+    const workerCount = Math.min(CONCURRENT_PAGE_REWRITES, pagesToRewrite.length);
+    await Promise.all(Array.from({ length: workerCount }, rewriteRemainingPages));
+  }
 
   return {
     javascriptPath: `${VERSIONING_ASSET_DIRECTORY}/${javascriptFilename}`,

@@ -55,8 +55,9 @@ export class EmittedOutputRecorder {
   }
 
   /** Generated pages and the nodes whose output they actually are. */
-  pageOwners(): Map<string, BundleNodeId> {
-    return new Map(this.owners()
+  pageOwners(precomputedOwners?: readonly GeneratedOutputOwnership[]): Map<string, BundleNodeId> {
+    const resolved = precomputedOwners ?? this.owners();
+    return new Map(resolved
       .filter(owner => owner.role === 'page' && owner.path.toLowerCase().endsWith('.html'))
       .map(owner => [owner.path, owner.bundleNodeId]));
   }

@@ -36,6 +36,8 @@ const REWRITTEN_TAG_WIKILINK_RE = new RegExp(String.raw`\[\[(?:x-tagpages\/)?tag
 export interface PreparedSrsMarkdownResult {
   matchedPageRelativePaths: Set<string>;
   updatedFiles: string[];
+  markdownByRelativePath?: Map<string, string>;
+  preparedFileList?: string[];
 }
 
 type SrsInlineCardKind = 'basic' | 'bidirectional';
@@ -136,6 +138,9 @@ export function normalizeConfiguredSrsTags(tags: string[]): string[] {
 
 function extractRewrittenTagKeys(markdown: string): Set<string> {
   const keys = new Set<string>();
+  if (!markdown.includes('tag--')) {
+    return keys;
+  }
   REWRITTEN_TAG_WIKILINK_RE.lastIndex = 0;
 
   for (const match of markdown.matchAll(REWRITTEN_TAG_WIKILINK_RE)) {
@@ -163,9 +168,11 @@ function tagMatchesConfiguredTag(pageTagKey: string, configuredTagKey: string): 
   return pageTagKey === configuredTagKey || pageTagKey.startsWith(`${configuredTagKey}/`);
 }
 
-export function pageMatchesConfiguredSrsTags(markdown: string, configuredTags: string[]): boolean {
-  const normalizedTags = normalizeConfiguredSrsTags(configuredTags);
+function pageMatchesNormalizedSrsTags(markdown: string, normalizedTags: string[]): boolean {
   if (normalizedTags.length === 0) {
+    return false;
+  }
+  if (!markdown.includes('#') && !markdown.includes('tags')) {
     return false;
   }
 
@@ -183,6 +190,10 @@ export function pageMatchesConfiguredSrsTags(markdown: string, configuredTags: s
   }
 
   return false;
+}
+
+export function pageMatchesConfiguredSrsTags(markdown: string, configuredTags: string[]): boolean {
+  return pageMatchesNormalizedSrsTags(markdown, normalizeConfiguredSrsTags(configuredTags));
 }
 
 function isMetadataLine(line: string): boolean {
@@ -258,7 +269,7 @@ function markdownFromLines(lines: string[]): string {
 }
 
 export function parseSrsCardLine(line: string): ParsedSrsCardLine | null {
-  if (line.trimStart().startsWith('<!--')) {
+  if (!line.includes('::') || line.trimStart().startsWith('<!--')) {
     return null;
   }
 
@@ -720,7 +731,11 @@ function findInlineSrsCard(lines: string[], startIndex: number): ParsedSrsQuesti
   };
 }
 
-function findMultilineSrsCard(lines: string[], startIndex: number): ParsedSrsQuestionAnswerCardSpan | null {
+function findMultilineSrsCard(
+  lines: string[],
+  startIndex: number,
+  hasExplicitEndDelimiter: boolean
+): ParsedSrsQuestionAnswerCardSpan | null {
   const firstLine = lines[startIndex];
   if (
     firstLine.trim() === ''
@@ -731,7 +746,7 @@ function findMultilineSrsCard(lines: string[], startIndex: number): ParsedSrsQue
     return null;
   }
 
-  const explicitEndIndex = findExplicitEndDelimiterIndex(lines, startIndex);
+  const explicitEndIndex = hasExplicitEndDelimiter ? findExplicitEndDelimiterIndex(lines, startIndex) : null;
   const scanLimit = explicitEndIndex ?? findImplicitCardBoundaryIndex(lines, startIndex);
 
   let separatorIndex = -1;
@@ -784,7 +799,11 @@ function findMultilineSrsCard(lines: string[], startIndex: number): ParsedSrsQue
   };
 }
 
-function findClozeSrsCard(lines: string[], startIndex: number): ParsedSrsClozeCardSpan | null {
+function findClozeSrsCard(
+  lines: string[],
+  startIndex: number,
+  hasExplicitEndDelimiter: boolean
+): ParsedSrsClozeCardSpan | null {
   const firstLine = lines[startIndex];
   if (
     firstLine.trim() === ''
@@ -795,8 +814,19 @@ function findClozeSrsCard(lines: string[], startIndex: number): ParsedSrsClozeCa
     return null;
   }
 
-  const explicitEndIndex = findExplicitEndDelimiterIndex(lines, startIndex);
+  const explicitEndIndex = hasExplicitEndDelimiter ? findExplicitEndDelimiterIndex(lines, startIndex) : null;
   const scanLimit = explicitEndIndex ?? findImplicitCardBoundaryIndex(lines, startIndex);
+  let mayContainCloze = false;
+  for (let i = startIndex; i < scanLimit; i++) {
+    const candidate = lines[i];
+    if (candidate.includes('==') || candidate.includes('{{')) {
+      mayContainCloze = true;
+      break;
+    }
+  }
+  if (!mayContainCloze) {
+    return null;
+  }
   const sourceLines = lines.slice(startIndex, scanLimit);
   const sourceMarkdown = markdownFromLines(sourceLines);
   if (!sourceMarkdown) {
@@ -822,10 +852,33 @@ function findClozeSrsCard(lines: string[], startIndex: number): ParsedSrsClozeCa
   };
 }
 
-function findSrsCardAt(lines: string[], startIndex: number): ParsedSrsCardSpan | null {
-  return findInlineSrsCard(lines, startIndex)
-    ?? findMultilineSrsCard(lines, startIndex)
-    ?? findClozeSrsCard(lines, startIndex);
+interface CardScanHints {
+  hasInlineSep: boolean;
+  hasMultilineSep: boolean;
+  hasClozeMarkers: boolean;
+  hasExplicitEndDelimiter: boolean;
+}
+
+function buildCardScanHints(markdown: string, lines: string[]): CardScanHints {
+  const hasInlineSep = markdown.includes('::');
+  const hasClozeMarkers = markdown.includes('==') || markdown.includes('{{');
+  const hasExplicitEndDelimiter = markdown.includes(SRS_END_DELIMITER);
+  let hasMultilineSep = false;
+  if (markdown.includes('?')) {
+    for (const line of lines) {
+      if (parseMultilineSeparatorKind(line) !== null) {
+        hasMultilineSep = true;
+        break;
+      }
+    }
+  }
+  return { hasInlineSep, hasMultilineSep, hasClozeMarkers, hasExplicitEndDelimiter };
+}
+
+function findSrsCardAt(lines: string[], startIndex: number, hints: CardScanHints): ParsedSrsCardSpan | null {
+  return (hints.hasInlineSep ? findInlineSrsCard(lines, startIndex) : null)
+    ?? (hints.hasMultilineSep ? findMultilineSrsCard(lines, startIndex, hints.hasExplicitEndDelimiter) : null)
+    ?? (hints.hasClozeMarkers ? findClozeSrsCard(lines, startIndex, hints.hasExplicitEndDelimiter) : null);
 }
 
 export function ensureSrsCardGuidsInMarkdown(
@@ -833,6 +886,10 @@ export function ensureSrsCardGuidsInMarkdown(
   pageRelativePath: string
 ): { markdown: string; changed: boolean; cardCount: number } {
   const lines = markdown.split('\n');
+  const hints = buildCardScanHints(markdown, lines);
+  if (!hints.hasInlineSep && !hints.hasMultilineSep && !hints.hasClozeMarkers) {
+    return { markdown, changed: false, cardCount: 0 };
+  }
   const rewrittenLines: string[] = [];
   let inFence = false;
   let changed = false;
@@ -851,7 +908,7 @@ export function ensureSrsCardGuidsInMarkdown(
       continue;
     }
 
-    const parsedCard = findSrsCardAt(lines, i);
+    const parsedCard = findSrsCardAt(lines, i, hints);
     if (!parsedCard) {
       rewrittenLines.push(line);
       continue;
@@ -901,6 +958,9 @@ export function ensureSrsCardGuidsInMarkdown(
 }
 
 export function removeSrsCommentsFromMarkdown(markdown: string): string {
+  if (!markdown.includes('<!--SR:')) {
+    return markdown;
+  }
   const lines = markdown.split('\n');
   const rewrittenLines: string[] = [];
   let inFence = false;
@@ -929,17 +989,28 @@ function toPosixRelativePath(rootDir: string, filePath: string): string {
 export function prepareSrsRenderSourceDirectory(
   sourceContentDir: string,
   renderSourceContentDir: string,
-  configuredTags: string[]
+  configuredTags: string[],
+  markdownByRelativePath?: Map<string, string>,
+  options?: { alreadyBackfilledMatchedPaths?: ReadonlySet<string> }
 ): PreparedSrsMarkdownResult {
-  const { matchedPageRelativePaths, updatedFiles } = backfillSrsGuidsInMarkdownDirectory(
-    sourceContentDir,
-    configuredTags
-  );
+  const { matchedPageRelativePaths, updatedFiles } = options?.alreadyBackfilledMatchedPaths
+    ? {
+        matchedPageRelativePaths: new Set(options.alreadyBackfilledMatchedPaths),
+        updatedFiles: [] as string[],
+      }
+    : backfillSrsGuidsInMarkdownDirectory(
+        sourceContentDir,
+        configuredTags,
+        markdownByRelativePath
+      );
 
   if (!fs.existsSync(sourceContentDir)) {
     fs.rmSync(renderSourceContentDir, { recursive: true, force: true });
     return { matchedPageRelativePaths, updatedFiles };
   }
+
+  const renderMarkdownByRelPath = markdownByRelativePath ? new Map<string, string>() : undefined;
+  const preparedFileList: string[] = [];
 
   // A copy of the source tree with SRS comments removed from matched pages,
   // rebuilt in place so the working graph's index still recognises the files
@@ -956,12 +1027,21 @@ export function prepareSrsRenderSourceDirectory(
       } else if (!entry.isFile()) {
         renderSource.copyOther(source, destination);
       } else {
-        const originalMarkdown = entry.name.toLowerCase().endsWith('.md') && matchedPageRelativePaths.has(relativeEntry.split(path.sep).join('/'))
-          ? fs.readFileSync(source, 'utf8')
+        preparedFileList.push(destination);
+        const posixRel = relativeEntry.split(path.sep).join('/');
+        const isMarkdown = entry.name.toLowerCase().endsWith('.md');
+        const originalMarkdown = isMarkdown && matchedPageRelativePaths.has(posixRel)
+          ? (markdownByRelativePath?.get(posixRel) ?? fs.readFileSync(source, 'utf8'))
           : undefined;
         const withoutSrComments = originalMarkdown === undefined ? undefined : removeSrsCommentsFromMarkdown(originalMarkdown);
         if (withoutSrComments === undefined || withoutSrComments === originalMarkdown) {
           renderSource.copyFile(source, destination);
+          if (renderMarkdownByRelPath && isMarkdown) {
+            const cached = originalMarkdown ?? markdownByRelativePath?.get(posixRel);
+            if (cached !== undefined) {
+              renderMarkdownByRelPath.set(posixRel, cached);
+            }
+          }
         } else {
           const mode = fs.statSync(source).mode & 0o777;
           renderSource.writeFileWith(destination, withoutSrComments, mode, () => writeDurableDocument({
@@ -970,6 +1050,7 @@ export function prepareSrsRenderSourceDirectory(
             codec: textDocumentCodec,
             mode,
           }));
+          renderMarkdownByRelPath?.set(posixRel, withoutSrComments);
         }
       }
     }
@@ -977,26 +1058,35 @@ export function prepareSrsRenderSourceDirectory(
   copyTree('');
   renderSource.finish();
 
-  return { matchedPageRelativePaths, updatedFiles };
+  return {
+    matchedPageRelativePaths,
+    updatedFiles,
+    preparedFileList,
+    ...(renderMarkdownByRelPath ? { markdownByRelativePath: renderMarkdownByRelPath } : {}),
+  };
 }
 
 export function backfillSrsGuidsInMarkdownDirectory(
   contentDir: string,
-  configuredTags: string[]
+  configuredTags: string[],
+  markdownByRelativePath?: Map<string, string>
 ): PreparedSrsMarkdownResult {
   const matchedPageRelativePaths = new Set<string>();
   const updatedFiles: string[] = [];
 
-  if (!fs.existsSync(contentDir)) {
+  const normalizedTags = normalizeConfiguredSrsTags(configuredTags);
+  if (normalizedTags.length === 0 || !fs.existsSync(contentDir)) {
     return { matchedPageRelativePaths, updatedFiles };
   }
 
-  const rawMarkdownFiles = listMarkdownFilesRecursive(contentDir);
-  for (const markdownFile of rawMarkdownFiles) {
-    const relativePath = toPosixRelativePath(contentDir, markdownFile);
-    const originalMarkdown = fs.readFileSync(markdownFile, 'utf8');
-    if (!pageMatchesConfiguredSrsTags(originalMarkdown, configuredTags)) {
-      continue;
+  const collectedMarkdown = markdownByRelativePath ?? new Map<string, string>();
+
+  const processFile = (markdownFile: string, relativePath: string, originalMarkdown: string) => {
+    if (!markdownByRelativePath) {
+      collectedMarkdown.set(relativePath, originalMarkdown);
+    }
+    if (!pageMatchesNormalizedSrsTags(originalMarkdown, normalizedTags)) {
+      return;
     }
 
     matchedPageRelativePaths.add(relativePath);
@@ -1009,11 +1099,30 @@ export function backfillSrsGuidsInMarkdownDirectory(
         codec: textDocumentCodec,
         mode: fs.statSync(markdownFile).mode & 0o777,
       });
+      collectedMarkdown.set(relativePath, withGuids.markdown);
       updatedFiles.push(relativePath);
+    }
+  };
+
+  if (markdownByRelativePath) {
+    for (const [relativePath, originalMarkdown] of markdownByRelativePath.entries()) {
+      const markdownFile = path.join(contentDir, ...relativePath.split('/'));
+      processFile(markdownFile, relativePath, originalMarkdown);
+    }
+  } else {
+    const rawMarkdownFiles = listMarkdownFilesRecursive(contentDir);
+    for (const markdownFile of rawMarkdownFiles) {
+      const relativePath = toPosixRelativePath(contentDir, markdownFile);
+      const originalMarkdown = fs.readFileSync(markdownFile, 'utf8');
+      processFile(markdownFile, relativePath, originalMarkdown);
     }
   }
 
-  return { matchedPageRelativePaths, updatedFiles };
+  return {
+    matchedPageRelativePaths,
+    updatedFiles,
+    markdownByRelativePath: collectedMarkdown,
+  };
 }
 
 function escapeAttribute(value: string): string {
@@ -1033,7 +1142,14 @@ export function replaceSrsCardsWithCustomElements(
   renderMarkdownFragmentToHtml: (fragment: string) => string,
   onCardEmitted?: (card: { guid: string; kind: string; promptHtml: string; answerHtml: string; siblingGroup?: string }) => void
 ): string {
+  if (!markdown.includes('<!--MEADOW_SR_GUID:')) {
+    return markdown;
+  }
   const lines = markdown.split('\n');
+  const hints = buildCardScanHints(markdown, lines);
+  if (!hints.hasInlineSep && !hints.hasMultilineSep && !hints.hasClozeMarkers) {
+    return markdown;
+  }
   const rewrittenLines: string[] = [];
   let inFence = false;
 
@@ -1050,7 +1166,7 @@ export function replaceSrsCardsWithCustomElements(
       continue;
     }
 
-    const parsedCard = findSrsCardAt(lines, i);
+    const parsedCard = findSrsCardAt(lines, i, hints);
     if (!parsedCard) {
       rewrittenLines.push(line);
       continue;

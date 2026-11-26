@@ -57,10 +57,14 @@ export interface CodeScanOptions {
 
 const FENCE_OPEN = /^((?:[ \t]*>)*)[ \t]*(`{3,}|~{3,})(.*)$/;
 const FENCE_CLOSE = /^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})[ \t]*$/;
-const INDENTED = /^(?: {4}|\t)/;
 const LIST_ITEM = /^[ \t]{0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 const FOOTNOTE_DEFINITION = /^\[\^[^\]]+\]:/;
 const SINGLE_LINE_BLOCK = /^[ \t]{0,3}(?:#{1,6}(?:[ \t]|$)|\|)/;
+
+function isIndentedLine(line: string): boolean {
+  const c0 = line.charCodeAt(0);
+  return c0 === 9 || (c0 === 32 && line.startsWith('    '));
+}
 
 // CommonMark's HTML block start conditions 1-7, each with the line that ends
 // the block, or null when it ends before the next blank line.
@@ -83,26 +87,66 @@ const HTML_BLOCK_STARTS: { start: RegExp; end: RegExp | null; interruptsParagrap
 // One map for each kind of scan, keyed by the text itself.
 const recentCodeRanges = { plain: new Map<string, readonly CodeRange[]>(), htmlBlocks: new Map<string, readonly CodeRange[]>() };
 const MAX_RECENT_CODE_RANGES = 256;
+const EMPTY_CODE_RANGES: readonly CodeRange[] = Object.freeze([]);
+
+const HAS_HTML_LINE_START = /(?:^|\n) {0,3}</;
+const HAS_INDENTED_LINE_START = /(?:^|\n)(?: {4}|\t)/;
 
 export function findCodeRanges(markdown: string, options: CodeScanOptions = {}): readonly CodeRange[] {
-  const recent = options.htmlBlocks ? recentCodeRanges.htmlBlocks : recentCodeRanges.plain;
+  const htmlBlocks = Boolean(options.htmlBlocks);
+  const hasBacktick = markdown.includes('`');
+  const hasTildeFence = markdown.includes('~~~');
+  const hasEscapedSyntax = markdown.includes('\\[[') || markdown.includes('\\#');
+  const hasHtmlTrigger = htmlBlocks && markdown.includes('<') && HAS_HTML_LINE_START.test(markdown);
+  const hasIndentedLine = (markdown.includes('\t') || markdown.includes('    ')) && HAS_INDENTED_LINE_START.test(markdown);
+
+  if (!hasBacktick && !hasTildeFence && !hasHtmlTrigger && !hasIndentedLine) {
+    if (!hasEscapedSyntax) {
+      return EMPTY_CODE_RANGES;
+    }
+    const recent = htmlBlocks ? recentCodeRanges.htmlBlocks : recentCodeRanges.plain;
+    let ranges = recent.get(markdown);
+    if (!ranges) {
+      ranges = Object.freeze(findEscapedSyntax(markdown, []));
+      if (recent.size >= MAX_RECENT_CODE_RANGES) recent.delete(recent.keys().next().value!);
+      recent.set(markdown, ranges);
+    }
+    return ranges;
+  }
+
+  const recent = htmlBlocks ? recentCodeRanges.htmlBlocks : recentCodeRanges.plain;
   let ranges = recent.get(markdown);
   if (!ranges) {
-    ranges = Object.freeze(scanCodeRanges(markdown, options));
+    ranges = Object.freeze(scanCodeRanges(markdown, {
+      hasBacktick,
+      hasTildeFence,
+      hasEscapedSyntax,
+      hasHtmlTrigger,
+      hasIndentedLine,
+    }));
     if (recent.size >= MAX_RECENT_CODE_RANGES) recent.delete(recent.keys().next().value!);
     recent.set(markdown, ranges);
   }
   return ranges;
 }
 
-function scanCodeRanges(markdown: string, options: CodeScanOptions): CodeRange[] {
+function scanCodeRanges(
+  markdown: string,
+  hints: {
+    hasBacktick: boolean;
+    hasTildeFence: boolean;
+    hasEscapedSyntax: boolean;
+    hasHtmlTrigger: boolean;
+    hasIndentedLine: boolean;
+  }
+): CodeRange[] {
   const ranges: CodeRange[] = [];
   const lines = markdown.split('\n');
-  const lineStarts: number[] = [];
+  const lineStarts: number[] = new Array(lines.length);
   let offset = 0;
-  for (const line of lines) {
-    lineStarts.push(offset);
-    offset += line.length + 1;
+  for (let idx = 0; idx < lines.length; idx++) {
+    lineStarts[idx] = offset;
+    offset += lines[idx].length + 1;
   }
   const lineEnd = (index: number) => lineStarts[index] + lines[index].length;
 
@@ -110,7 +154,10 @@ function scanCodeRanges(markdown: string, options: CodeScanOptions): CodeRange[]
   let paragraphEnd = 0;
   const flushParagraph = () => {
     if (paragraphStart !== null) {
-      ranges.push(...findInlineCode(markdown, paragraphStart, paragraphEnd));
+      if (hints.hasBacktick) {
+        const inlineRanges = findInlineCode(markdown, paragraphStart, paragraphEnd);
+        for (let k = 0; k < inlineRanges.length; k++) ranges.push(inlineRanges[k]);
+      }
       paragraphStart = null;
     }
   };
@@ -121,13 +168,19 @@ function scanCodeRanges(markdown: string, options: CodeScanOptions): CodeRange[]
   while (i < lines.length) {
     const line = lines[i];
 
-    const fence = FENCE_OPEN.exec(line);
+    const mayBeFence = (hints.hasBacktick && line.includes('```')) || (hints.hasTildeFence && line.includes('~~~'));
+    const fence = mayBeFence ? FENCE_OPEN.exec(line) : null;
     if (fence && !(fence[2][0] === '`' && fence[3].includes('`'))) {
       flushParagraph();
       let close = i + 1;
+      const fenceChar = fence[2][0];
+      const fenceLen = fence[2].length;
+      const minFence = fenceChar === '`' ? '```' : '~~~';
       while (close < lines.length) {
-        const closing = FENCE_CLOSE.exec(lines[close]);
-        if (closing && closing[1][0] === fence[2][0] && closing[1].length >= fence[2].length) break;
+        if (lines[close].includes(minFence)) {
+          const closing = FENCE_CLOSE.exec(lines[close]);
+          if (closing && closing[1][0] === fenceChar && closing[1].length >= fenceLen) break;
+        }
         close++;
       }
       const last = Math.min(close, lines.length - 1);
@@ -137,19 +190,19 @@ function scanCodeRanges(markdown: string, options: CodeScanOptions): CodeRange[]
       continue;
     }
 
-    if (line.trim() === '') {
+    if (line.length === 0 || line.trim() === '') {
       flushParagraph();
       previousBlank = true;
       i++;
       continue;
     }
 
-    const indented = INDENTED.test(line);
+    const indented = hints.hasIndentedLine && isIndentedLine(line);
     if (indented && previousBlank && !continuesContainer) {
       let last = i;
       for (let next = i + 1; next < lines.length; next++) {
-        if (lines[next].trim() === '') continue;
-        if (!INDENTED.test(lines[next])) break;
+        if (lines[next].length === 0 || lines[next].trim() === '') continue;
+        if (!isIndentedLine(lines[next])) break;
         last = next;
       }
       ranges.push({ start: lineStarts[i], end: lineEnd(last), kind: 'block' });
@@ -159,8 +212,19 @@ function scanCodeRanges(markdown: string, options: CodeScanOptions): CodeRange[]
     }
 
     const inContainer = continuesContainer && (indented || !previousBlank);
-    const html = !options.htmlBlocks || inContainer ? undefined : HTML_BLOCK_STARTS.find(kind =>
-      kind.start.test(line) && (kind.interruptsParagraph || paragraphStart === null));
+    let html: { start: RegExp; end: RegExp | null; interruptsParagraph: boolean } | undefined;
+    if (hints.hasHtmlTrigger && !inContainer) {
+      const lt = line.indexOf('<');
+      if (lt >= 0 && lt <= 3) {
+        for (let h = 0; h < HTML_BLOCK_STARTS.length; h++) {
+          const kind = HTML_BLOCK_STARTS[h];
+          if ((kind.interruptsParagraph || paragraphStart === null) && kind.start.test(line)) {
+            html = kind;
+            break;
+          }
+        }
+      }
+    }
     if (html) {
       flushParagraph();
       let last = i;
@@ -176,62 +240,86 @@ function scanCodeRanges(markdown: string, options: CodeScanOptions): CodeRange[]
       continue;
     }
 
-    if (LIST_ITEM.test(line) || FOOTNOTE_DEFINITION.test(line)) {
-      continuesContainer = true;
-      flushParagraph();
-    } else if (!indented && previousBlank) {
-      continuesContainer = false;
-    }
+    if (hints.hasIndentedLine || hints.hasHtmlTrigger || hints.hasBacktick) {
+      if (LIST_ITEM.test(line) || (line.charCodeAt(0) === 91 && FOOTNOTE_DEFINITION.test(line))) {
+        continuesContainer = true;
+        flushParagraph();
+      } else if (!indented && previousBlank) {
+        continuesContainer = false;
+      }
 
-    if (SINGLE_LINE_BLOCK.test(line)) {
-      flushParagraph();
-      ranges.push(...findInlineCode(markdown, lineStarts[i], lineEnd(i)));
-    } else {
-      paragraphStart ??= lineStarts[i];
-      paragraphEnd = lineEnd(i);
+      if (SINGLE_LINE_BLOCK.test(line)) {
+        flushParagraph();
+        if (hints.hasBacktick) {
+          const inlineRanges = findInlineCode(markdown, lineStarts[i], lineEnd(i));
+          for (let k = 0; k < inlineRanges.length; k++) ranges.push(inlineRanges[k]);
+        }
+      } else {
+        paragraphStart ??= lineStarts[i];
+        paragraphEnd = lineEnd(i);
+      }
     }
     previousBlank = false;
     i++;
   }
   flushParagraph();
-  ranges.push(...findEscapedSyntax(markdown, ranges));
 
-  return ranges.sort((a, b) => a.start - b.start);
+  if (hints.hasEscapedSyntax) {
+    const escaped = findEscapedSyntax(markdown, ranges);
+    if (escaped.length > 0) {
+      for (let k = 0; k < escaped.length; k++) ranges.push(escaped[k]);
+      ranges.sort((a, b) => a.start - b.start);
+    }
+  }
+
+  return ranges;
 }
 
 /** `\[[Note]]` and `\#tag` outside code, where the backslash is not itself escaped. */
 function findEscapedSyntax(markdown: string, code: CodeRange[]): CodeRange[] {
   const ranges: CodeRange[] = [];
+  let codeIdx = 0;
   for (const match of markdown.matchAll(/\\(?:\[\[.*?\]\]|#)/g)) {
     const start = match.index;
     let backslashes = 0;
-    for (let i = start - 1; i >= 0 && markdown[i] === '\\'; i--) backslashes++;
+    for (let i = start - 1; i >= 0 && markdown.charCodeAt(i) === 92; i--) backslashes++;
     if (backslashes % 2 === 1) continue;
-    if (code.some(range => start >= range.start && start < range.end)) continue;
+    while (codeIdx < code.length && code[codeIdx].end <= start) codeIdx++;
+    if (codeIdx < code.length && start >= code[codeIdx].start) continue;
     ranges.push({ start, end: start + match[0].length, kind: 'escaped' });
   }
   return ranges;
 }
 
 function findInlineCode(markdown: string, start: number, end: number): CodeRange[] {
-  const ranges: CodeRange[] = [];
+  let pos = markdown.indexOf('`', start);
+  if (pos < 0 || pos >= end) return [];
+
   const runs: { start: number; length: number }[] = [];
-  for (let i = start; i < end; i++) {
-    if (markdown[i] !== '`') continue;
-    let runEnd = i;
-    while (runEnd < end && markdown[runEnd] === '`') runEnd++;
-    let runStart = i;
+  while (pos >= 0 && pos < end) {
+    let runEnd = pos + 1;
+    while (runEnd < end && markdown.charCodeAt(runEnd) === 96) runEnd++;
+    let runStart = pos;
     let backslashes = 0;
-    for (let b = i - 1; b >= start && markdown[b] === '\\'; b--) backslashes++;
+    for (let b = pos - 1; b >= start && markdown.charCodeAt(b) === 92; b--) backslashes++;
     if (backslashes % 2 === 1) runStart++; // an escaped backtick is literal
     if (runEnd > runStart) runs.push({ start: runStart, length: runEnd - runStart });
-    i = runEnd - 1;
+    pos = markdown.indexOf('`', runEnd);
   }
 
+  if (runs.length < 2) return [];
+
+  const ranges: CodeRange[] = [];
   let r = 0;
   while (r < runs.length) {
     const opening = runs[r];
-    const closing = runs.findIndex((run, index) => index > r && run.length === opening.length);
+    let closing = -1;
+    for (let j = r + 1; j < runs.length; j++) {
+      if (runs[j].length === opening.length) {
+        closing = j;
+        break;
+      }
+    }
     if (closing < 0) {
       r++;
       continue;
@@ -244,9 +332,11 @@ function findInlineCode(markdown: string, start: number, end: number): CodeRange
 
 /** Applies `replace` to each stretch of text outside code (and escaped syntax), which is kept verbatim. */
 export function mapOutsideCode(markdown: string, replace: (text: string) => string, options: CodeScanOptions = {}): string {
+  const ranges = findCodeRanges(markdown, options);
+  if (ranges.length === 0) return replace(markdown);
   let out = '';
   let cursor = 0;
-  for (const range of findCodeRanges(markdown, options)) {
+  for (const range of ranges) {
     out += replace(markdown.slice(cursor, range.start)) + markdown.slice(range.start, range.end);
     cursor = range.end;
   }
@@ -259,9 +349,11 @@ export function mapOutsideCode(markdown: string, replace: (text: string) => stri
  * finding code, and offsets still line up with the original.
  */
 export function blankOutCode(markdown: string, options: CodeScanOptions = {}): string {
+  const ranges = findCodeRanges(markdown, options);
+  if (ranges.length === 0) return markdown;
   let out = '';
   let cursor = 0;
-  for (const range of findCodeRanges(markdown, options)) {
+  for (const range of ranges) {
     out += markdown.slice(cursor, range.start) + markdown.slice(range.start, range.end).replace(/[^\n]/g, ' ');
     cursor = range.end;
   }

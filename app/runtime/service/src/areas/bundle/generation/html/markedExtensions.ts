@@ -91,8 +91,13 @@ const definitionList: MarkedExtension = {
       name: 'defList',
       level: 'block',
       start(src: string) {
-        const m = /\n:[ \t]+/.exec(src);
-        return m ? m.index : undefined;
+        let pos = src.indexOf('\n:');
+        while (pos >= 0) {
+          const next = src.charCodeAt(pos + 2);
+          if (next === 32 || next === 9) return pos;
+          pos = src.indexOf('\n:', pos + 2);
+        }
+        return undefined;
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       tokenizer(this: any, src: string) {
@@ -187,8 +192,11 @@ const callout: MarkedExtension = {
       name: 'callout',
       level: 'block',
       start(src: string) {
-        const m = /^>[ \t]?\[!/.exec(src);
-        return m ? m.index : undefined;
+        if (src.charCodeAt(0) !== 62) return undefined;
+        const c1 = src.charCodeAt(1);
+        if (c1 === 91 && src.charCodeAt(2) === 33) return 0;
+        if ((c1 === 32 || c1 === 9) && src.charCodeAt(2) === 91 && src.charCodeAt(3) === 33) return 0;
+        return undefined;
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       tokenizer(this: any, src: string) {
@@ -257,16 +265,28 @@ const callout: MarkedExtension = {
   ]
 };
 
+const katexRenderCache = new Map<string, string>();
+const MAX_KATEX_RENDER_CACHE = 1024;
+
 function renderMathToHtml(text: string, displayMode: boolean, fallbackTag: 'code' | 'pre'): string {
+  const cacheKey = `${displayMode ? 'D' : 'I'}:${fallbackTag}:${text}`;
+  const cached = katexRenderCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  let rendered: string;
   try {
-    return katex.renderToString(text.trim(), { displayMode, output: 'mathml', throwOnError: true });
+    rendered = katex.renderToString(text.trim(), { displayMode, output: 'mathml', throwOnError: true });
   } catch {
     const escaped = escapeInline(text);
-    if (fallbackTag === 'pre') {
-      return `<pre><code>${escaped}</code></pre>`;
-    }
-    return `<code>${escaped}</code>`;
+    rendered = fallbackTag === 'pre'
+      ? `<pre><code>${escaped}</code></pre>`
+      : `<code>${escaped}</code>`;
   }
+  if (katexRenderCache.size >= MAX_KATEX_RENDER_CACHE) {
+    katexRenderCache.delete(katexRenderCache.keys().next().value!);
+  }
+  katexRenderCache.set(cacheKey, rendered);
+  return rendered;
 }
 
 // Math (LaTeX) support via KaTeX, rendered to MathML for zero-CSS rendering.
@@ -381,6 +401,7 @@ const taskStatuses: MarkedExtension = {
     if (token.type !== 'list_item' || token.task) return;
     const first = token.tokens?.[0];
     if (!first || !('text' in first)) return;
+    if (first.text.charCodeAt(0) !== 91) return;
     const status = /^\[([^\]\s])\] /.exec(first.text);
     if (!status) return;
     const prefix = status[0];

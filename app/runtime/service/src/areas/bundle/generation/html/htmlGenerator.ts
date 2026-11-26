@@ -18,7 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { createHash } from 'crypto';
-import { marked, type Links } from 'marked';
+import { Marked, marked, type Links, type MarkedExtension } from 'marked';
 import markedFootnote from 'marked-footnote';
 import customHeadingId from 'marked-custom-heading-id';
 import { markedHighlight } from 'marked-highlight';
@@ -44,14 +44,17 @@ import {
   PageNameToPage,
   InverseLinks,
   RenderOptions,
+  RenderContentCache,
   BacklinkContext,
   BlockInfo
 } from './types.js';
-import { bundleNodeConfigToKey, makeBundleNodeKey } from './types.js';
+import { makeBundleNodeKey } from './types.js';
+import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
 import { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
 import {
   altTextAndSize,
+  copyBundleAsset,
   readLinkedNote,
   normalizePageTitle,
   getMdContent,
@@ -78,7 +81,6 @@ import { frontmatterAsDict, inlineFootnotesToReferences, replaceInProse, replace
 import { blankOutCode } from './markdownCode.js';
 import { HeldEmbeds, renderTransclusionToHtml } from './transclusion.js';
 import { logger } from '../../../../shared/utils/logging/backendLoggingUtils.js';
-import { copyFileUnlessCurrent } from '../../../../shared/utils/dirOperations.js';
 import { SOURCES_EXPORT_MANIFEST_FILENAME } from '../../../../shared/utils/zipUtils.js';
 import {
   CUSTOMIZATION_ASSETS_DIRECTORY,
@@ -105,7 +107,7 @@ let cachedPageTemplatePath = '';
 let cachedPageTemplateMtimeMs = -1;
 let cachedPageTemplate: ReturnType<typeof handlebars.compile> | null = null;
 
-function getPageTemplate(): ReturnType<typeof handlebars.compile> {
+export function getPageTemplate(): ReturnType<typeof handlebars.compile> {
   const templatePath = path.join(__dirname, 'templates', 'page.html');
   const mtimeMs = fs.statSync(templatePath).mtimeMs;
   if (!cachedPageTemplate || cachedPageTemplatePath !== templatePath || cachedPageTemplateMtimeMs !== mtimeMs) {
@@ -117,6 +119,10 @@ function getPageTemplate(): ReturnType<typeof handlebars.compile> {
   return cachedPageTemplate;
 }
 
+const hljsCache = new Map<string, string>();
+const MAX_HLJS_CACHE = 1024;
+const EMOJI_SHORTCODE_TEST = /:([a-z0-9_+-]+):/i;
+
 // Configure marked once at module load. marked is a singleton; calling
 // `marked.use` on every render would accumulate extensions and slow rendering
 // to a crawl on larger bundles.
@@ -126,8 +132,14 @@ marked.use(
     langPrefix: 'hljs language-',
     highlight(code, lang) {
       if (lang && hljs.getLanguage(lang)) {
+        const cacheKey = `${lang}\0${code}`;
+        const cached = hljsCache.get(cacheKey);
+        if (cached !== undefined) return cached;
         try {
-          return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+          const highlighted = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+          if (hljsCache.size >= MAX_HLJS_CACHE) hljsCache.delete(hljsCache.keys().next().value!);
+          hljsCache.set(cacheKey, highlighted);
+          return highlighted;
         } catch {
           // Fall through to unhighlighted code.
         }
@@ -144,6 +156,51 @@ marked.use(
   markedFootnote(),
   ...extendedSyntaxExtensions
 );
+
+const PLAIN_CODE_ESCAPE_MAP: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+function escapePlainCode(code: string): string {
+  return /[&<>"']/.test(code)
+    ? code.replace(/[&<>"']/g, ch => PLAIN_CODE_ESCAPE_MAP[ch])
+    : code;
+}
+
+// Matches markedHighlight's code renderer for un-languaged indented code blocks
+// (no trailing newline after </pre>) so plainMarked stays 100% byte-identical.
+const plainCodeRenderer: MarkedExtension = {
+  renderer: {
+    code({ text, escaped }) {
+      const body = text.replace(/\n$/, '');
+      return `<pre><code>${escaped ? body : escapePlainCode(body)}\n</code></pre>`;
+    },
+  },
+};
+
+// Lightweight marked instance with zero walkTokens hooks and zero custom
+// inline/block extensions. Used whenever Markdown contains no syntax that
+// requires highlighting, custom heading IDs, footnotes, or extended syntax.
+const plainMarked = new Marked({ gfm: true, breaks: false, pedantic: false });
+plainMarked.use(
+  plainCodeRenderer,
+  markdownLinks,
+  scriptFreeHtml,
+  blockAnchorPlacement,
+  headingIds
+);
+
+const NEEDS_FULL_MARKED_RE = /```|~~~|\{#|\[\^|==|~|\^|\n:[ \t]|\[!|\$|\\\[|\\\(|\[[^\]\sxX]\] /;
+
+function parseMarkdown(src: string): string {
+  return NEEDS_FULL_MARKED_RE.test(src)
+    ? (marked(src) as string)
+    : (plainMarked.parse(src) as string);
+}
 
 export function customProcessBacklinksMarkdown(mdContent: string, bundleSlug?: string, bundleConfig?: BundleConfig): string {
   if (bundleSlug) {
@@ -196,6 +253,11 @@ export interface NoteRenderContext {
   linkResolutionMap?: Record<string, LinkResolvedInfo>;
   allLinkResolutionMaps?: Map<EncodedBundleNodeKey, Record<string, LinkResolvedInfo>>;
   routeTable?: RenderOptions['routeTable'];
+  normalizedTitleCache?: Map<string, string>;
+  contentCache?: RenderContentCache;
+  copiedAssetPaths?: Set<string>;
+  createdDirs?: Set<string>;
+  enqueueAssetCopy?: (src: string, dest: string) => void;
 }
 
 /**
@@ -209,7 +271,9 @@ export function createNoteRenderer(context: NoteRenderContext) {
     noteMarkdown: markdownForAnchors, pageNameToPage, bundleConfig, bundleNodeConfigs, bundleSlug, directory,
     outputFolder, baseContentDirectory, baseOutputFolder, currentPageDirectory, currentOutputDirectory,
     processingMode, skipUninterestingLeafPages, linkResolutionMap, allLinkResolutionMaps, routeTable,
+    normalizedTitleCache, contentCache, copiedAssetPaths, createdDirs, enqueueAssetCopy,
   } = context;
+  const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
 
   function linkOrImageHtml(linkText: string, highlightDoNotLinkPageName?: string, overrides?: WikiLinkOverrides): string {
     return linkOrImageHtmlService(linkText, bundleNodeConfigs, {
@@ -230,6 +294,11 @@ export function createNoteRenderer(context: NoteRenderContext) {
       routeTable,
       currentOutputDirectory,
       embed: overrides?.embed,
+      normalizedTitleCache,
+      contentCache,
+      copiedAssetPaths,
+      createdDirs,
+      enqueueAssetCopy,
     });
   }
 
@@ -320,6 +389,11 @@ export function createNoteRenderer(context: NoteRenderContext) {
         linkResolutionMapForCaller: overrides?.linkResolutionMapOverride ?? linkResolutionMap,
         allLinkResolutionMaps,
         isNested: false,
+        normalizedTitleCache,
+        contentCache,
+        copiedAssetPaths,
+        createdDirs,
+        enqueueAssetCopy,
         renderMarkdownLink: (link, embeddedPageMap) => markdownLinkHtml(link.isImage, link.textHtml, link.href, undefined, {
           linkResolutionMapOverride: embeddedPageMap,
           currentPageDirectoryOverride: overrides?.currentPageDirectoryOverride ?? currentPageDirectory ?? '',
@@ -413,12 +487,11 @@ export function createNoteRenderer(context: NoteRenderContext) {
         const imageOutputDir = targetDir
           ? path.join(outputDir, targetDir)
           : outputDir;
-        if (targetDir && !fs.existsSync(imageOutputDir)) {
-          fs.mkdirSync(imageOutputDir, { recursive: true });
-        }
         const imageDest = path.join(imageOutputDir, fileName);
-        if (fs.existsSync(imageSrc) && (fileType !== 'svg' || !fs.existsSync(imageDest))) {
-          copyFileUnlessCurrent(imageSrc, imageDest);
+        if (!copiedAssetPaths?.has(imageDest)) {
+          if (fs.existsSync(imageSrc) && (fileType !== 'svg' || !fs.existsSync(imageDest))) {
+            copyBundleAsset(imageSrc, imageDest, copiedAssetPaths, createdDirs, enqueueAssetCopy);
+          }
         }
       }
 
@@ -434,6 +507,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
         bundleConfig,
         bundleSlug,
         routeTable,
+        normalizedTitleCache,
       };
       if (isImage) {
         // Image embed ![alt](path), where the alt text may carry a size: ![alt|80](path)
@@ -454,26 +528,15 @@ export function createNoteRenderer(context: NoteRenderContext) {
     const resolvedTitle = fileName.replace(/\.(?:md|html)$/i, '');
     const renderedPageFileType = fileType === 'html' ? 'html' : 'md';
 
-    let linkConfig = bundleNodeConfigs.find(c =>
-      c.bundleNodeKind === 'file' && c.bundleNodeName === resolvedTitle &&
-      (c.sourceGraphSubdirectory || '') === targetDir &&
-      (c.fileType || 'md') === renderedPageFileType &&
-      c.listType === 'whitelist'
-    );
-    if (!linkConfig) {
-      linkConfig = bundleNodeConfigs.find(c =>
-        c.bundleNodeKind === 'file' && c.bundleNodeName === resolvedTitle &&
-        (c.fileType || 'md') === renderedPageFileType &&
-        c.listType === 'whitelist'
-      );
-    }
+    const linkConfig = configIndex.findWhitelistedFileExact(resolvedTitle, targetDir, renderedPageFileType)
+      ?? configIndex.findWhitelistedFileByTitleAndType(resolvedTitle, renderedPageFileType);
 
     if (!linkConfig) {
       return '<span class="link-not-tracked">link not tracked</span>';
     }
 
     const normalizedTitle = bundleConfig && bundleSlug
-      ? normalizePageTitle(linkConfig.bundleNodeName, bundleConfig, bundleSlug)
+      ? normalizePageTitle(linkConfig.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache)
       : linkConfig.bundleNodeName;
 
     // Highlight self-links (links back to the current page) as non-clickable
@@ -494,6 +557,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
       bundleSlug,
       routeTable,
       hostOutputDirectory: currentOutputDirectory,
+      normalizedTitleCache,
     });
     if (relativeUrl === null) {
       return '<span class="link-not-tracked">link not tracked</span>';
@@ -504,7 +568,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
       let suffix = bundleConfig.sources || href.startsWith('source://') ? rawSuffix : '';
       if (renderedPageFileType === 'md') {
         const anchor = rawSuffix.split('#')[1];
-        suffix = anchor ? markdownHrefFragment(anchor, readLinkedNote(baseContentDirectory || directory, resolvedPath)) : '';
+        suffix = anchor ? markdownHrefFragment(anchor, readLinkedNote(baseContentDirectory || directory, resolvedPath, contentCache)) : '';
       }
       return `<a href="${relativeUrl}${suffix}"${titleAttr}>${text}</a>`;
     } else if (processingMode === 'single-page') {
@@ -514,10 +578,15 @@ export function createNoteRenderer(context: NoteRenderContext) {
     return null;
   }
 
+  const fragmentHtmlCache = new Map<string, string>();
   function renderMarkdownFragmentToHtml(fragment: string): string {
+    const cached = fragmentHtmlCache.get(fragment);
+    if (cached !== undefined) return cached;
     const convertedFragment = convertWikiLinks(fragment);
-    const fragmentHtml = heldEmbeds.restore(marked(convertedFragment) as string);
-    return unwrapSingleParagraph(fragmentHtml);
+    const fragmentHtml = heldEmbeds.restore(parseMarkdown(convertedFragment));
+    const result = unwrapSingleParagraph(fragmentHtml);
+    fragmentHtmlCache.set(fragment, result);
+    return result;
   }
 
   /**
@@ -529,11 +598,13 @@ export function createNoteRenderer(context: NoteRenderContext) {
     let convertedContent = convertWikiLinks(inlineFootnotesToReferences(mdContent));
 
     // Convert :shortcode: emoji in prose (not in code, addresses or HTML tags).
-    convertedContent = replaceInProse(
-      convertedContent,
-      /:([a-z0-9_+-]+):/gi,
-      (match: string, name: string) => (nodeEmoji.has(name) ? nodeEmoji.get(name) ?? match : match)
-    );
+    if (convertedContent.includes(':') && EMOJI_SHORTCODE_TEST.test(convertedContent)) {
+      convertedContent = replaceInProse(
+        convertedContent,
+        /:([a-z0-9_+-]+):/gi,
+        (match: string, name: string) => (nodeEmoji.has(name) ? nodeEmoji.get(name) ?? match : match)
+      );
+    }
 
     if (convertedContent.startsWith('http')) {
       const lines = convertedContent.split('\n');
@@ -552,7 +623,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
 
     return withInternalLinks(
       link => markdownLinkHtml(link.isImage, link.textHtml, link.href, undefined, undefined, link.title),
-      () => withPageHeadingIds(() => withBlockAnchors(markdown, anchors, () => heldEmbeds.restore(marked(markdown) as string)))
+      () => withPageHeadingIds(() => withBlockAnchors(markdown, anchors, () => heldEmbeds.restore(parseMarkdown(markdown))))
     );
   }
 
@@ -576,7 +647,7 @@ export function renderPageToHtml(
   baseOutputFolder?: string,  // Base generated HTML directory for image output
   linkResolutionMap?: Record<string, LinkResolvedInfo>,  // Pre-computed link resolution map
   allLinkResolutionMaps?: Map<EncodedBundleNodeKey, Record<string, LinkResolvedInfo>>  // All page link resolution maps for transclusion
-): { htmlPath: string | null; htmlContent: string | null; srsCards: CollectedSrsCard[] } {
+): { htmlPath: string | null; htmlContent: string | null; finalHtml: string | null; srsCards: CollectedSrsCard[] } {
   const {
     processBacklinks = true,
     processingMode = 'each-page',
@@ -595,22 +666,36 @@ export function renderPageToHtml(
     srsEnabled = false,
     searchEnabled = false,
     folderNavigation,
+    normalizedTitleCache,
+    contentCache,
+    transformFinalHtml,
+    deferWrite = false,
+    pageTemplate,
+    copiedAssetPaths,
+    createdDirs,
+    enqueueAssetCopy,
   } = options;
 
   const mdPath = Page.findFullFilesystemPath(directory, pageName);
-  if (!fs.existsSync(mdPath)) {
+  let hasCachedRaw = false;
+  if (contentCache) {
+    const relPath = currentPageDirectory !== undefined && baseContentDirectory === contentCache.baseDir
+      ? (currentPageDirectory ? `${currentPageDirectory}/${pageName}.md` : `${pageName}.md`)
+      : path.relative(contentCache.baseDir, mdPath).split(path.sep).join('/');
+    hasCachedRaw = contentCache.rawByRelPath.has(relPath);
+  }
+  if (!hasCachedRaw && !fs.existsSync(mdPath)) {
     logger.warn(`render_page_to_html: md_path not found: ${mdPath}`);
-    return { htmlPath: null, htmlContent: null, srsCards: [] };
+    return { htmlPath: null, htmlContent: null, finalHtml: null, srsCards: [] };
   }
 
-  const rawMdContent = getMdContent(directory, pageName, true);
-  const initialMdContent = getMdContent(directory, pageName, false);
+  const initialMdContent = getMdContent(directory, pageName, false, undefined, contentCache);
 
   const page = pageNameToPage[bundleConfig?.sources ? makeBundleNodeKey(pageName, 'md', currentPageDirectory) : pageName];
 
   if (skipUninterestingLeafPages && page?.isUninterestingLeafPage()) {
     logger.debug(`Skipping ${pageName} as it is an uninteresting leaf page`);
-    return { htmlPath: null, htmlContent: null, srsCards: [] };
+    return { htmlPath: null, htmlContent: null, finalHtml: null, srsCards: [] };
   }
 
   let mdContent = customProcessPageMarkdown(initialMdContent, bundleSlug, bundleConfig);
@@ -620,6 +705,7 @@ export function renderPageToHtml(
     noteMarkdown: markdownForAnchors, pageNameToPage, bundleConfig, bundleNodeConfigs, bundleSlug, directory,
     outputFolder, baseContentDirectory, baseOutputFolder, currentPageDirectory, currentOutputDirectory,
     processingMode, skipUninterestingLeafPages, linkResolutionMap, allLinkResolutionMaps, routeTable,
+    normalizedTitleCache, contentCache, copiedAssetPaths, createdDirs, enqueueAssetCopy,
   });
 
 
@@ -662,7 +748,7 @@ export function renderPageToHtml(
       }
       
       let valueCell = convertWikiLinks(valueStr);
-      valueCell = heldEmbeds.restore(marked(valueCell) as string);
+      valueCell = heldEmbeds.restore(parseMarkdown(valueCell));
       
       if (valueCell.startsWith('<p>') && valueCell.endsWith('</p>')) {
         valueCell = valueCell.slice(3, -4);
@@ -675,6 +761,7 @@ export function renderPageToHtml(
   }
 
   if (preserveFrontmatter) {
+    const rawMdContent = getMdContent(directory, pageName, true, undefined, contentCache);
     const frontmatter = frontmatterAsDict(rawMdContent);
     const frontmatterTable = createFrontmatterTable(frontmatter);
     if (frontmatterTable) {
@@ -683,19 +770,26 @@ export function renderPageToHtml(
   }
 
   // After markdown conversion, modify the HTML to add our custom classes
-  htmlContent = htmlContent
-    .replace(/<pre><code>/g, '<pre><code class="fenced-code">')
-    .replace(/<code>/g, '<code class="inline-code">')
+  if (htmlContent.includes('<code>')) {
+    htmlContent = htmlContent
+      .replace(/<pre><code>/g, '<pre><code class="fenced-code">')
+      .replace(/<code>/g, '<code class="inline-code">');
+  }
   // After converting markdown to HTML, process mermaid diagrams
-  htmlContent = processMermaidDiagrams(htmlContent);
+  if (htmlContent.includes('language-mermaid')) {
+    htmlContent = processMermaidDiagrams(htmlContent);
+  }
 
   // Ensure a newline after block-level closing tags (</pre>, </div>) when
   // followed by an opening tag, so the next element doesn't run into them on
   // the same line. The (?=<[^/]) lookahead avoids splitting nested closing
   // tags like </div></div>.
-  htmlContent = htmlContent.replace(/<\/(pre|div)>(?=<[^/])/g, '</$1>\n');
+  if (htmlContent.includes('</pre>') || htmlContent.includes('</div>')) {
+    htmlContent = htmlContent.replace(/<\/(pre|div)>(?=<[^/])/g, '</$1>\n');
+  }
 
   // Generate backlinks HTML separately (for footer section)
+  const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
   let backlinksHtml = '';
   if (processBacklinks) {
     // Add backlinks section: the pages whose links resolved to this one.
@@ -712,7 +806,7 @@ export function renderPageToHtml(
         for (const backlink of backlinks) {
           let shouldInclude = true;
           
-          const backlinkConfig = bundleNodeConfigs.find(config => bundleNodeConfigToKey(config) === backlink);
+          const backlinkConfig = configIndex.byKey.get(backlink);
           if (!backlinkConfig || backlinkConfig.listType !== 'whitelist') {
             shouldInclude = false;
           }
@@ -727,7 +821,7 @@ export function renderPageToHtml(
             // Get the backlink's source directory for relative path calculation
             const backlinkSourceDir = backlinkConfig?.sourceGraphSubdirectory || '';
             const backlinkName = backlinkConfig!.bundleNodeName;
-            const normalizedBacklinkName = normalizePageTitle(backlinkName, bundleConfig, bundleSlug);
+            const normalizedBacklinkName = normalizePageTitle(backlinkName, bundleConfig, bundleSlug, normalizedTitleCache);
 
             if (showBacklinkContext && backlinkConfig?.fileType === 'md') {
               // Find the backlink content in its subdirectory
@@ -742,7 +836,7 @@ export function renderPageToHtml(
               const backlinkPageIdent = makeBundleNodeKey(backlinkName, 'md', backlinkSourceDir);
               const backlinkResolutionMap = allLinkResolutionMaps?.get(backlinkPageIdent);
               const backlinkInfo = backlinkContext(backlinkDir, backlinkName, pageName, currentPageDirectory,
-                backlinkResolutionMap);
+                backlinkResolutionMap, contentCache);
 
               for (const info of backlinkInfo) {
                 const anchorId = info.anchor_id;
@@ -755,7 +849,7 @@ export function renderPageToHtml(
                 const withFixedLinksAndBreaks = customProcessBacklinksMarkdown(withFixedLinks, bundleSlug, bundleConfig);
                 const html = withInternalLinks(
                   link => markdownLinkHtml(link.isImage, link.textHtml, link.href, pageName, backlinkOverrides, link.title),
-                  () => heldEmbeds.restore(marked(withFixedLinksAndBreaks) as string)
+                  () => heldEmbeds.restore(parseMarkdown(withFixedLinksAndBreaks))
                 );
                 
                 // Calculate relative path for "see in context" link
@@ -809,9 +903,9 @@ export function renderPageToHtml(
     }
   }
 
-  const template = getPageTemplate();
+  const template = pageTemplate ?? getPageTemplate();
 
-  const pageTitle = normalizePageTitle(pageName, bundleConfig, bundleSlug);
+  const pageTitle = normalizePageTitle(pageName, bundleConfig, bundleSlug, normalizedTitleCache);
 
   if (processingMode === 'single-page') {
     const anchor = anchorNameFor(pageTitle);
@@ -832,7 +926,7 @@ export function renderPageToHtml(
     for (let i = 0; i < breadcrumbPath.length; i++) {
       const pathPageTitle = breadcrumbPath[i];
       const isLast = i === breadcrumbPath.length - 1;
-      const normalizedTitle = normalizePageTitle(pathPageTitle, bundleConfig, bundleSlug);
+      const normalizedTitle = normalizePageTitle(pathPageTitle, bundleConfig, bundleSlug, normalizedTitleCache);
       
       if (isLast) {
         // Current page - no link, just text
@@ -840,8 +934,8 @@ export function renderPageToHtml(
       } else {
         // Find the source directory of this breadcrumb page to compute relative path
         const breadcrumbBundleNodeConfig = breadcrumbBundleNodeIds[i]
-          ? bundleNodeConfigs.find(c => c.bundleNodeId === breadcrumbBundleNodeIds[i])
-          : bundleNodeConfigs.find(c => c.bundleNodeName === pathPageTitle);
+          ? configIndex.byId.get(breadcrumbBundleNodeIds[i])
+          : configIndex.findByName(pathPageTitle);
         const breadcrumbSourceDir = breadcrumbBundleNodeConfig?.sourceGraphSubdirectory || '';
         const encodedBreadcrumbName = encodeURIComponent(normalizedTitle);
         const conventionalTargetPath = breadcrumbSourceDir
@@ -966,6 +1060,7 @@ export function renderPageToHtml(
   });
 
   let htmlPath: string | null = null;
+  let finalHtml: string | null = null;
 
   if (processingMode === 'each-page') {
     const htmlFilename = `${outputFilename}.html`;
@@ -974,12 +1069,18 @@ export function renderPageToHtml(
     if (bundleSlug) {
       finalContent = HooksLoader.tryExecuteHtmlPostProcessing(bundleSlug, fullPageContent, pageName, bundleConfig);
     }
-    fs.writeFileSync(htmlPath, finalContent);
+    if (transformFinalHtml) {
+      finalContent = transformFinalHtml(finalContent);
+    }
+    finalHtml = finalContent;
+    if (!deferWrite) {
+      fs.writeFileSync(htmlPath, finalContent);
+    }
 
     logger.debug(`Rendered page to HTML: ${pageName}`);
   }
 
-  return { htmlPath, htmlContent, srsCards: collectedSrsCards };
+  return { htmlPath, htmlContent, finalHtml, srsCards: collectedSrsCards };
 }
 
 export function renderGeneratedBundleNodeToHtml(args: {
@@ -996,6 +1097,10 @@ export function renderGeneratedBundleNodeToHtml(args: {
   searchEnabled?: boolean;
   hoverPreviewEnabled?: boolean;
   folderNavigation?: RenderOptions['folderNavigation'];
+  pageTemplate?: RenderOptions['pageTemplate'];
+  transformFinalHtml?: RenderOptions['transformFinalHtml'];
+  deferWrite?: boolean;
+  onFinalHtml?: (outputPath: string, html: string) => void;
 }): string {
   const outputDirectory = path.posix.dirname(args.outputRoute) === '.' ? '' : path.posix.dirname(args.outputRoute);
   const assetsPrefix = '../'.repeat(outputDirectory.split('/').filter(Boolean).length) + '_mw_assets/';
@@ -1016,7 +1121,8 @@ export function renderGeneratedBundleNodeToHtml(args: {
       browse_url: `${assetsPrefix}${CUSTOMIZATION_ASSETS_DIRECTORY}/${OPEN_KNOWLEDGE_FORMAT_ASSETS_DIR}/${OPEN_KNOWLEDGE_FORMAT_BUNDLE_DIR}/index.md`,
     });
   }
-  const fullPageContent = getPageTemplate()({
+  const template = args.pageTemplate ?? getPageTemplate();
+  const fullPageContent = template({
     content: args.bodyHtml,
     page_title: args.pageTitle,
     assets_prefix: assetsPrefix,
@@ -1052,18 +1158,25 @@ export function renderGeneratedBundleNodeToHtml(args: {
     search_enabled: args.searchEnabled === true,
   });
   const outputPath = path.join(args.outputRoot, ...args.outputRoute.split('/'));
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  const finalContent = args.bundleSlug
+  let finalContent = args.bundleSlug
     ? HooksLoader.tryExecuteHtmlPostProcessing(args.bundleSlug, fullPageContent, args.pageTitle, args.bundleConfig)
     : fullPageContent;
-  fs.writeFileSync(outputPath, finalContent);
+  if (args.transformFinalHtml) {
+    finalContent = args.transformFinalHtml(finalContent);
+  }
+  args.onFinalHtml?.(outputPath, finalContent);
+  if (!args.deferWrite) {
+    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    fs.writeFileSync(outputPath, finalContent);
+  }
   return outputPath;
 }
 
 /** Backlinks in page-name order, as a reader scans them; the key orders two pages with one name. */
 function sortedBacklinks(keys: string[], bundleNodeConfigs: BundleNodeConfig[]): string[] {
   const unique = [...new Set(keys)];
-  const names = new Map(unique.map(key => [key, bundleNodeConfigs.find(config => bundleNodeConfigToKey(config) === key)?.bundleNodeName ?? key]));
+  const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
+  const names = new Map(unique.map(key => [key, configIndex.byKey.get(key)?.bundleNodeName ?? key]));
   const name = (key: string) => names.get(key)!;
   const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
   return unique.sort((a, b) => compare(name(a), name(b)) || compare(a, b));
@@ -1085,17 +1198,19 @@ export function renderSimpleBacklinksHtml(
   routeTable?: RenderOptions['routeTable'],
   currentOutputDirectory: string = currentPageDirectory,
   fileType: string = 'excalidraw',
+  normalizedTitleCache?: Map<string, string>,
 ): string {
   const list = inverseLinks[makeBundleNodeKey(pageTitle, fileType, currentPageDirectory)] ?? [];
   const sorted = sortedBacklinks(list, bundleNodeConfigs);
   if (sorted.length === 0) return '';
 
+  const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
   let html = '<h2>Backlinks</h2>\n<ul>\n';
   for (const backlink of sorted) {
-    const cfg = bundleNodeConfigs.find(c => bundleNodeConfigToKey(c) === backlink);
+    const cfg = configIndex.byKey.get(backlink);
     if (!cfg || cfg.listType !== 'whitelist') continue;
     const sourceDir = cfg.sourceGraphSubdirectory || '';
-    const normName = normalizePageTitle(cfg.bundleNodeName, bundleConfig, bundleSlug);
+    const normName = normalizePageTitle(cfg.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache);
     const encoded = encodeURIComponent(normName);
     const conventionalTargetPath = sourceDir ? `${sourceDir}/${normName}.html` : `${normName}.html`;
     const plannedRoute = routeTable?.get(cfg.bundleNodeId);
@@ -1180,6 +1295,10 @@ type StandalonePageArgs = {
   bundleSlug?: string;
   searchEnabled: boolean;
   folderNavigation?: import('./types.js').FolderNavigationRenderOptions;
+  pageTemplate?: RenderOptions['pageTemplate'];
+  transformFinalHtml?: RenderOptions['transformFinalHtml'];
+  deferWrite?: boolean;
+  onFinalHtml?: (outputPath: string, html: string) => void;
 };
 
 /**
@@ -1228,7 +1347,7 @@ function writeStandalonePage(args: StandalonePageArgs & {
   const globalJavascriptJs = staticAssetNames?.globalJavascriptJs;
   const bundleJavascriptJs = staticAssetNames?.bundleJavascriptJs;
 
-  const template = getPageTemplate();
+  const template = args.pageTemplate ?? getPageTemplate();
 
   const fullPageContent = template({
     content: bodyHtml,
@@ -1276,7 +1395,13 @@ function writeStandalonePage(args: StandalonePageArgs & {
   if (bundleSlug) {
     finalContent = HooksLoader.tryExecuteHtmlPostProcessing(bundleSlug, fullPageContent, pageTitle, bundleConfig);
   }
-  fs.writeFileSync(htmlPath, finalContent);
+  if (args.transformFinalHtml) {
+    finalContent = args.transformFinalHtml(finalContent);
+  }
+  args.onFinalHtml?.(htmlPath, finalContent);
+  if (!args.deferWrite) {
+    fs.writeFileSync(htmlPath, finalContent);
+  }
   logger.debug(`Rendered standalone page to HTML: ${pageTitle}`);
 
   return htmlPath;
@@ -1314,6 +1439,15 @@ function contentToBlockId(content: string): string {
 function mergeFootnoteContinuations(
   blocks: ReturnType<typeof splitMarkdownBlocks>
 ): ReturnType<typeof splitMarkdownBlocks> {
+  let hasFootnote = false;
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].content.startsWith('[^')) {
+      hasFootnote = true;
+      break;
+    }
+  }
+  if (!hasFootnote) return blocks;
+
   const merged: ReturnType<typeof splitMarkdownBlocks> = [];
   let inFootnote = false;
   for (const b of blocks) {
@@ -1340,13 +1474,13 @@ function mergeFootnoteContinuations(
  *                             If provided, hashes are computed from this content to ensure
  *                             consistency between page rendering and backlink context generation.
  */
-function anchoredBlocks(mdContent: string, originalForHashing?: string): { block: BlockInfo; anchor: string }[] {
+function anchoredBlocks(mdContent: string, originalForHashing?: string): { block: BlockInfo; blockId: string; anchor: string }[] {
   const blocks = mergeFootnoteContinuations(splitMarkdownBlocks(mdContent));
-  const hashBlocks = originalForHashing
+  const hashBlocks = originalForHashing && originalForHashing !== mdContent
     ? mergeFootnoteContinuations(splitMarkdownBlocks(originalForHashing))
     : blocks;
   
-  const anchored: { block: BlockInfo; anchor: string }[] = [];
+  const anchored: { block: BlockInfo; blockId: string; anchor: string }[] = [];
   
   // Track hash occurrences to handle duplicates
   const hashCounts: Map<string, number> = new Map();
@@ -1363,15 +1497,10 @@ function anchoredBlocks(mdContent: string, originalForHashing?: string): { block
     
     // Only append increment for duplicates (second occurrence and beyond)
     const blockId = count === 0 ? `block-${baseHash}` : `block-${baseHash}-${count + 1}`;
-    anchored.push({ block, anchor: `<a id="${blockId}" class="block-anchor"></a>` });
+    anchored.push({ block, blockId, anchor: `<a id="${blockId}" class="block-anchor"></a>` });
   }
   
   return anchored;
-}
-
-/** The markdown content with each block followed by its anchor, as backlink contexts read it. */
-function addBlockAnchors(mdContent: string, originalForHashing?: string): string {
-  return anchoredBlocks(mdContent, originalForHashing).map(({ block, anchor }) => `${block.content}\n${anchor}`).join('\n\n');
 }
 
 /** A block of a backlinking page, with the links it is matched by, each found once. */
@@ -1379,12 +1508,14 @@ class BacklinkSourceBlock {
   private linkNames?: string[];
   private linkTargets?: string[];
 
-  constructor(readonly anchorId: string, readonly content: string, private readonly definitions: Links) {}
+  constructor(readonly index: number, readonly anchorId: string, readonly content: string, private readonly definitions: Links) {}
 
   /** Wikilink file names and Markdown link stems, compared with page names. */
   get links(): string[] {
     if (!this.linkNames) {
-      this.linkNames = markdownContentToPageLinkFilenames(this.content);
+      this.linkNames = this.content.includes('[[')
+        ? markdownContentToPageLinkFilenames(this.content)
+        : [];
       extractMarkdownLinkFilenames(this.content, this.linkNames, this.definitions);
     }
     return this.linkNames;
@@ -1392,10 +1523,17 @@ class BacklinkSourceBlock {
 
   /** Wikilink texts and Markdown link destinations, compared with resolved link texts. */
   get targets(): string[] {
-    this.linkTargets ??= [
-      ...[...blankOutCode(this.content).matchAll(/\[\[(.*?)\]\]/g)].map(match => match[1]),
-      ...markdownLinkDestinations(this.content, this.definitions),
-    ];
+    if (!this.linkTargets) {
+      const targets: string[] = [];
+      if (this.content.includes('[[')) {
+        for (const match of blankOutCode(this.content).matchAll(/\[\[(.*?)\]\]/g)) {
+          targets.push(match[1]);
+        }
+      }
+      const mdLinks = markdownLinkDestinations(this.content, this.definitions);
+      for (let i = 0; i < mdLinks.length; i++) targets.push(mdLinks[i]);
+      this.linkTargets = targets;
+    }
     return this.linkTargets;
   }
 }
@@ -1406,16 +1544,137 @@ class BacklinkSource {
   readonly blocks: BacklinkSourceBlock[];
   private readonly definitions: Links;
   private readonly tables = new Map<BacklinkSourceBlock, { header: string; rows: BacklinkSourceBlock[] } | null>();
+  private blocksByTargetIndex?: Map<string, BacklinkSourceBlock[]>;
+  private blocksByLinkNameIndex?: Map<string, BacklinkSourceBlock[]>;
 
   constructor(mdContent: string) {
     // Reference-style links in a block may use definitions from anywhere on the page.
     const definitions = referenceDefinitions(mdContent);
     this.definitionMarkdown = referenceDefinitionMarkdown(definitions);
-    this.blocks = addBlockAnchors(mdContent).split('\n\n').map(block => {
-      const { anchorId, content } = stripAndReturnBlockAnchorIds(block);
-      return new BacklinkSourceBlock(anchorId, content, definitions);
-    });
+    const anchored = anchoredBlocks(mdContent);
+    const blocks: BacklinkSourceBlock[] = [];
+    if (anchored.length === 0) {
+      blocks.push(new BacklinkSourceBlock(0, '', '', definitions));
+    } else {
+      for (let i = 0; i < anchored.length; i++) {
+        const { block, blockId, anchor } = anchored[i];
+        if (!block.content.includes('\n\n') && !block.content.includes('block-anchor')) {
+          blocks.push(new BacklinkSourceBlock(blocks.length, blockId, block.content.trim(), definitions));
+        } else {
+          const parts = `${block.content}\n${anchor}`.split('\n\n');
+          for (let p = 0; p < parts.length; p++) {
+            const { anchorId, content } = stripAndReturnBlockAnchorIds(parts[p]);
+            blocks.push(new BacklinkSourceBlock(blocks.length, anchorId, content, definitions));
+          }
+        }
+      }
+    }
+    this.blocks = blocks;
     this.definitions = definitions;
+  }
+
+  private getBlocksByTarget(): Map<string, BacklinkSourceBlock[]> {
+    if (!this.blocksByTargetIndex) {
+      const index = new Map<string, BacklinkSourceBlock[]>();
+      for (let i = 0; i < this.blocks.length; i++) {
+        const block = this.blocks[i];
+        const targets = block.targets;
+        if (targets.length === 0) continue;
+        const seen = targets.length > 1 ? new Set<string>() : undefined;
+        for (let t = 0; t < targets.length; t++) {
+          const target = targets[t];
+          if (seen) {
+            if (seen.has(target)) continue;
+            seen.add(target);
+          }
+          let list = index.get(target);
+          if (!list) {
+            list = [];
+            index.set(target, list);
+          }
+          list.push(block);
+        }
+      }
+      this.blocksByTargetIndex = index;
+    }
+    return this.blocksByTargetIndex;
+  }
+
+  private getBlocksByLinkName(): Map<string, BacklinkSourceBlock[]> {
+    if (!this.blocksByLinkNameIndex) {
+      const index = new Map<string, BacklinkSourceBlock[]>();
+      for (let i = 0; i < this.blocks.length; i++) {
+        const block = this.blocks[i];
+        const links = block.links;
+        if (links.length === 0) continue;
+        const seen = links.length > 1 ? new Set<string>() : undefined;
+        for (let l = 0; l < links.length; l++) {
+          const link = links[l];
+          if (seen) {
+            if (seen.has(link)) continue;
+            seen.add(link);
+          }
+          let list = index.get(link);
+          if (!list) {
+            list = [];
+            index.set(link, list);
+          }
+          list.push(block);
+        }
+      }
+      this.blocksByLinkNameIndex = index;
+    }
+    return this.blocksByLinkNameIndex;
+  }
+
+  matchingBlocksByTargets(matchingTexts: string[]): BacklinkSourceBlock[] {
+    if (matchingTexts.length === 0) return [];
+    const index = this.getBlocksByTarget();
+    if (matchingTexts.length === 1) {
+      return index.get(matchingTexts[0]) ?? [];
+    }
+    const seen = new Set<BacklinkSourceBlock>();
+    const result: BacklinkSourceBlock[] = [];
+    for (let i = 0; i < matchingTexts.length; i++) {
+      const list = index.get(matchingTexts[i]);
+      if (!list) continue;
+      for (let j = 0; j < list.length; j++) {
+        const block = list[j];
+        if (!seen.has(block)) {
+          seen.add(block);
+          result.push(block);
+        }
+      }
+    }
+    if (result.length > 1) {
+      result.sort((a, b) => a.index - b.index);
+    }
+    return result;
+  }
+
+  matchingBlocksByLinkNames(namesToMatch: string[]): BacklinkSourceBlock[] {
+    if (namesToMatch.length === 0) return [];
+    const index = this.getBlocksByLinkName();
+    if (namesToMatch.length === 1) {
+      return index.get(namesToMatch[0]) ?? [];
+    }
+    const seen = new Set<BacklinkSourceBlock>();
+    const result: BacklinkSourceBlock[] = [];
+    for (let i = 0; i < namesToMatch.length; i++) {
+      const list = index.get(namesToMatch[i]);
+      if (!list) continue;
+      for (let j = 0; j < list.length; j++) {
+        const block = list[j];
+        if (!seen.has(block)) {
+          seen.add(block);
+          result.push(block);
+        }
+      }
+    }
+    if (result.length > 1) {
+      result.sort((a, b) => a.index - b.index);
+    }
+    return result;
   }
 
   /**
@@ -1428,10 +1687,32 @@ class BacklinkSource {
       const lines = block.content.split('\n');
       this.tables.set(block, lines.length < 3 || !/^\|[\s-:|]+\|$/.test(lines[1].trim())
         ? null
-        : { header: `${lines[0]}\n${lines[1]}`, rows: lines.slice(2).map(row => new BacklinkSourceBlock('', row, this.definitions)) });
+        : { header: `${lines[0]}\n${lines[1]}`, rows: lines.slice(2).map((row, idx) => new BacklinkSourceBlock(idx, '', row, this.definitions)) });
     }
     return this.tables.get(block)!;
   }
+}
+
+const resolutionTextsByTargetPath = new WeakMap<Record<string, LinkResolvedInfo>, Map<string, string[]>>();
+
+function getResolutionTextsForTarget(resolutions: Record<string, LinkResolvedInfo>, targetPath: string): string[] {
+  let byTarget = resolutionTextsByTargetPath.get(resolutions);
+  if (!byTarget) {
+    byTarget = new Map<string, string[]>();
+    for (const [text, value] of Object.entries(resolutions)) {
+      const resolvedPath = value.link_resolved_target_path;
+      if (!resolvedPath) continue;
+      const normalized = resolvedPath.startsWith('/') ? resolvedPath.slice(1) : resolvedPath;
+      let list = byTarget.get(normalized);
+      if (!list) {
+        list = [];
+        byTarget.set(normalized, list);
+      }
+      list.push(text);
+    }
+    resolutionTextsByTargetPath.set(resolutions, byTarget);
+  }
+  return byTarget.get(targetPath) ?? [];
 }
 
 // Keyed by the page's Markdown, so a page is analysed once however many
@@ -1449,33 +1730,47 @@ function backlinkSource(mdContent: string): BacklinkSource {
   return source;
 }
 
-function backlinkContext(directory: string, backlink: string, thePageName: string, currentPageDirectory?: string, resolutions?: Record<string, LinkResolvedInfo>): BacklinkContext[] {
-  const source = backlinkSource(getMdContent(directory, backlink, false));
+function backlinkContext(
+  directory: string,
+  backlink: string,
+  thePageName: string,
+  currentPageDirectory?: string,
+  resolutions?: Record<string, LinkResolvedInfo>,
+  contentCache?: RenderContentCache
+): BacklinkContext[] {
+  const source = backlinkSource(getMdContent(directory, backlink, false, undefined, contentCache));
   const matchingBlockInfo: BacklinkContext[] = [];
 
-  // Links in source markdown may reference a page with or without a directory
-  // prefix (e.g. [[page]] vs [[dir/page]]). Build a set of names to match.
-  const namesToMatch = [thePageName];
-  const matchingTexts = new Set(Object.entries(resolutions ?? {})
-    .filter(([, value]) => value.link_resolved_target_path?.replace(/^\//, '') === `${currentPageDirectory ? `${currentPageDirectory}/` : ''}${thePageName}.md`)
-    .map(([text]) => text));
-  if (!resolutions && currentPageDirectory) {
-    namesToMatch.push(`${currentPageDirectory}/${thePageName}`);
-  }
-  const matches = (block: BacklinkSourceBlock) => resolutions
-    ? block.targets.some(text => matchingTexts.has(text))
-    : block.links.some(link => namesToMatch.includes(link));
+  let matchingBlocks: BacklinkSourceBlock[];
+  let matchesRow: (row: BacklinkSourceBlock) => boolean;
 
-  for (const block of source.blocks) {
-    if (matches(block)) {
-      // For table blocks, extract only the matching row instead of the full table.
-      const table = source.table(block);
-      const tableRow = table?.rows.find(matches);
-      matchingBlockInfo.push({
-        anchor_id: block.anchorId,
-        content: (tableRow ? `${table!.header}\n${tableRow.content}` : block.content) + source.definitionMarkdown,
-      });
-    }
+  if (resolutions) {
+    const targetPath = `${currentPageDirectory ? `${currentPageDirectory}/` : ''}${thePageName}.md`;
+    const matchingTextList = getResolutionTextsForTarget(resolutions, targetPath);
+    if (matchingTextList.length === 0) return matchingBlockInfo;
+    matchingBlocks = source.matchingBlocksByTargets(matchingTextList);
+    if (matchingBlocks.length === 0) return matchingBlockInfo;
+    const matchingTextSet = matchingTextList.length > 1 ? new Set(matchingTextList) : undefined;
+    const singleText = matchingTextList[0];
+    matchesRow = (row: BacklinkSourceBlock) => matchingTextSet
+      ? row.targets.some(text => matchingTextSet.has(text))
+      : row.targets.includes(singleText);
+  } else {
+    const namesToMatch = currentPageDirectory ? [thePageName, `${currentPageDirectory}/${thePageName}`] : [thePageName];
+    matchingBlocks = source.matchingBlocksByLinkNames(namesToMatch);
+    if (matchingBlocks.length === 0) return matchingBlockInfo;
+    matchesRow = (row: BacklinkSourceBlock) => row.links.some(link => namesToMatch.includes(link));
+  }
+
+  for (let i = 0; i < matchingBlocks.length; i++) {
+    const block = matchingBlocks[i];
+    // For table blocks, extract only the matching row instead of the full table.
+    const table = block.content.includes('|') ? source.table(block) : null;
+    const tableRow = table?.rows.find(matchesRow);
+    matchingBlockInfo.push({
+      anchor_id: block.anchorId,
+      content: (tableRow ? `${table!.header}\n${tableRow.content}` : block.content) + source.definitionMarkdown,
+    });
   }
 
   return matchingBlockInfo;

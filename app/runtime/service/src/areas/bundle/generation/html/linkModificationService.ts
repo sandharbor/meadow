@@ -17,18 +17,21 @@ limitations under the License.
 import path from 'path';
 import fs from 'fs';
 import type { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
-import { IMAGE_SIZE_PATTERN, linkTextToLinkInfo, normalizePageTitle, calculateRelativePath, escapeHtmlAttribute, readLinkedNote } from './shared.js';
-import type { LinkInfo, PageNameToPage } from './types.js';
+import { IMAGE_SIZE_PATTERN, linkTextToLinkInfo, normalizePageTitle, calculateRelativePath, escapeHtmlAttribute, readLinkedNote, copyBundleAsset } from './shared.js';
+import type { LinkInfo, PageNameToPage, RenderContentCache } from './types.js';
 import { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import type { LinkResolvedInfo } from '../../../../../../../contracts/types/shared/bundle-graph/IBundleNode.js';
 import { encodePathForUrl } from '../../../../../../../shared_code/utils/urlUtils.js';
-import { logger } from '../../../../shared/utils/logging/backendLoggingUtils.js';
-import { copyFileUnlessCurrent } from '../../../../shared/utils/dirOperations.js';
+import { logger, LogLevel } from '../../../../shared/utils/logging/backendLoggingUtils.js';
 import { IMAGE_FILE_TYPES, MEDIA_FILE_TYPES } from './constants.js';
 import { mediaFrameHtml } from './mediaPresentation.js';
 import { isStandaloneMediaFileType, renderedPageFilename } from '../../../../../../../shared_code/utils/fileTypeUtils.js';
 import { pageLinkFragment } from './pageAnchors.js';
 import type { BundleRouteTable } from './bundleRoutePlanner.js';
+import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
+
+const TRAILING_HTML_EXT_PATTERN = /\.html$/i;
+const TRAILING_MD_EXT_PATTERN = /\.md$/i;
 
 interface ResolvedTarget {
   directory: string;
@@ -63,8 +66,9 @@ export function resolveTrackedLinkHref(args: {
   targetUrlMode?: 'rendered-page' | 'source-file';
   routeTable?: BundleRouteTable;
   hostOutputDirectory?: string;
+  normalizedTitleCache?: Map<string, string>;
 }): string | null {
-  const { resolved, hostPageDirectory, bundleNodeConfigs, bundleConfig, bundleSlug } = args;
+  const { resolved, hostPageDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, normalizedTitleCache } = args;
   const targetUrlMode = args.targetUrlMode ?? 'rendered-page';
   const targetPath = resolved.link_resolved_target_path;
   if (!targetPath) return null;
@@ -77,11 +81,7 @@ export function resolveTrackedLinkHref(args: {
   const targetTitle = targetFilename.slice(0, dotIdx);
   const targetExt = targetFilename.slice(dotIdx + 1).toLowerCase();
 
-  const cfg = bundleNodeConfigs.find(c =>
-    c.bundleNodeKind === 'file' && c.bundleNodeName === targetTitle &&
-    (c.sourceGraphSubdirectory || '') === targetDir &&
-    (c.fileType || 'md') === targetExt
-  );
+  const cfg = getBundleNodeConfigIndex(bundleNodeConfigs).findFileExact(targetTitle, targetDir, targetExt);
   if (!cfg || cfg.listType !== 'whitelist') return null;
 
   if (targetUrlMode === 'rendered-page' && args.routeTable?.has(cfg.bundleNodeId)) {
@@ -91,7 +91,7 @@ export function resolveTrackedLinkHref(args: {
   let urlFilename: string;
   if (targetUrlMode === 'rendered-page' && (targetExt === 'md' || targetExt === 'html' || targetExt === 'excalidraw' || targetExt === 'pdf' || isStandaloneMediaFileType(targetExt))) {
     const normalizedTitle = bundleConfig && bundleSlug
-      ? normalizePageTitle(targetTitle, bundleConfig, bundleSlug)
+      ? normalizePageTitle(targetTitle, bundleConfig, bundleSlug, normalizedTitleCache)
       : targetTitle;
     urlFilename = renderedPageFilename(normalizedTitle, targetExt);
   } else {
@@ -222,6 +222,7 @@ export function resolvedPdfEmbedHtml(args: {
   bundleConfig?: BundleConfig;
   bundleSlug?: string;
   routeTable?: BundleRouteTable;
+  normalizedTitleCache?: Map<string, string>;
 }): string {
   const lastSlash = args.pdfPath.lastIndexOf('/');
   const directory = lastSlash >= 0 ? args.pdfPath.slice(0, lastSlash) : '';
@@ -233,6 +234,7 @@ export function resolvedPdfEmbedHtml(args: {
     bundleConfig: args.bundleConfig,
     bundleSlug: args.bundleSlug,
     routeTable: args.routeTable,
+    normalizedTitleCache: args.normalizedTitleCache,
   };
   return pdfEmbedHtml({
     fileName,
@@ -285,8 +287,9 @@ export function buildExcalidrawClientLinkData(args: {
   bundleSlug?: string;
   routeTable?: BundleRouteTable;
   hostOutputDirectory?: string;
+  normalizedTitleCache?: Map<string, string>;
 }): { tracked: Record<string, ExcalidrawTrackedLink>; untracked: string[] } {
-  const { excalidrawPageIdent, hostPageDirectory, bundleNodeConfigs, allLinkResolutionMaps, bundleConfig, bundleSlug } = args;
+  const { excalidrawPageIdent, hostPageDirectory, bundleNodeConfigs, allLinkResolutionMaps, bundleConfig, bundleSlug, normalizedTitleCache } = args;
   const tracked: Record<string, ExcalidrawTrackedLink> = {};
   const untracked: string[] = [];
   if (!allLinkResolutionMaps) return { tracked, untracked };
@@ -307,6 +310,7 @@ export function buildExcalidrawClientLinkData(args: {
       bundleSlug,
       routeTable: args.routeTable,
       hostOutputDirectory: args.hostOutputDirectory,
+      normalizedTitleCache,
     });
     if (href) {
       const entry: ExcalidrawTrackedLink = { href };
@@ -321,7 +325,7 @@ export function buildExcalidrawClientLinkData(args: {
         const dotIdx = targetFilename.lastIndexOf('.');
         if (dotIdx > 0) {
           const targetTitle = targetFilename.slice(0, dotIdx);
-          const normalizedTitle = normalizePageTitle(targetTitle, bundleConfig, bundleSlug);
+          const normalizedTitle = normalizePageTitle(targetTitle, bundleConfig, bundleSlug, normalizedTitleCache);
           if (normalizedTitle !== targetTitle) {
             entry.normalizedText = normalizedTitle;
           }
@@ -376,8 +380,11 @@ export function copyExcalidrawEmbeddedFiles(args: {
   outputDir: string;
   bundleNodeConfigs: BundleNodeConfig[];
   allLinkResolutionMaps: Map<EncodedBundleNodeKey, Record<string, LinkResolvedInfo>> | undefined;
+  copiedAssetPaths?: Set<string>;
+  createdDirs?: Set<string>;
+  enqueueAssetCopy?: (src: string, dest: string) => void;
 }): void {
-  const { excalidrawPageIdent, contentDir, outputDir, bundleNodeConfigs, allLinkResolutionMaps } = args;
+  const { excalidrawPageIdent, contentDir, outputDir, bundleNodeConfigs, allLinkResolutionMaps, copiedAssetPaths, createdDirs, enqueueAssetCopy } = args;
   if (!allLinkResolutionMaps) return;
   const map = allLinkResolutionMaps.get(excalidrawPageIdent);
   if (!map) return;
@@ -393,15 +400,16 @@ export function copyExcalidrawEmbeddedFiles(args: {
     });
     if (!href || !resolved.link_resolved_target_path) continue;
 
-    const sourcePath = path.join(contentDir, resolved.link_resolved_target_path);
     const targetPath = path.join(outputDir, resolved.link_resolved_target_path);
+    if (copiedAssetPaths?.has(targetPath)) continue;
+
+    const sourcePath = path.join(contentDir, resolved.link_resolved_target_path);
     if (!fs.existsSync(sourcePath)) {
       logger.warn(`Excalidraw embedded file not found: ${sourcePath}`);
       continue;
     }
 
-    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-    copyFileUnlessCurrent(sourcePath, targetPath);
+    copyBundleAsset(sourcePath, targetPath, copiedAssetPaths, createdDirs, enqueueAssetCopy);
   }
 }
 
@@ -457,6 +465,7 @@ export function isLinkTracked(
   // An explicit unresolved result must never fall back to a namesake elsewhere.
   if (linkResolutionMap?.[linkText] && !linkResolutionMap[linkText].link_resolved_target_path) return false;
   const linkInfo = linkInfoWithResolvedTargetType(linkText, linkResolutionMap);
+  const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
 
   if (linkInfo.type === 'image') {
     const originalImageFilename = linkInfo.filename;
@@ -465,11 +474,7 @@ export function isLinkTracked(
     );
     const imageNameWithoutExt = imageName.replace(/\.[^.]+$/, '');
     const imageExt = imageName.replace(/^.*\./, '');
-    let imageConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-      bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === imageNameWithoutExt &&
-      bundleNodeConfig.fileType === imageExt &&
-      (bundleNodeConfig.sourceGraphSubdirectory || '') === (imageSourceDir || '')
-    );
+    let imageConfig = configIndex.findFileExact(imageNameWithoutExt, imageSourceDir || '', imageExt);
 
     // Fallback: if no match found and the link had an explicit path but
     // resolveTarget couldn't determine the directory (no linkResolutionMap),
@@ -477,21 +482,14 @@ export function isLinkTracked(
     if (!imageConfig && !imageSourceDir && originalImageFilename.includes('/')) {
       const lastSlash = originalImageFilename.lastIndexOf('/');
       const explicitDir = originalImageFilename.substring(0, lastSlash);
-      imageConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-        bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === imageNameWithoutExt &&
-        bundleNodeConfig.fileType === imageExt &&
-        (bundleNodeConfig.sourceGraphSubdirectory || '') === explicitDir
-      );
+      imageConfig = configIndex.findFileExact(imageNameWithoutExt, explicitDir, imageExt);
     }
 
     // Fallback: if still no match and the original link had no explicit path,
     // try matching by title alone (the image may live in a subdirectory).
     // Mirrors the page-link fallback logic.
     if (!imageConfig && !linkResolutionMap?.[linkText] && !originalImageFilename.includes('/')) {
-      imageConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-        bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === imageNameWithoutExt &&
-        bundleNodeConfig.fileType === imageExt
-      );
+      imageConfig = configIndex.findFileByTitleAndType(imageNameWithoutExt, imageExt);
     }
 
     return imageConfig?.listType === 'whitelist';
@@ -506,13 +504,12 @@ export function isLinkTracked(
       ? resolvedFilename.slice(resolvedFilename.lastIndexOf('.') + 1).toLowerCase()
       : 'md';
     const targetFileType = resolvedExtension === 'html' ? 'html' : 'md';
-    const resolvedTitle = resolvedFilename.replace(new RegExp(`\\.${targetFileType}$`, 'i'), '');
-
-    let linkConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-      bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === resolvedTitle &&
-      (bundleNodeConfig.sourceGraphSubdirectory || '') === targetPageDirectory &&
-      (bundleNodeConfig.fileType || 'md') === targetFileType
+    const resolvedTitle = resolvedFilename.replace(
+      targetFileType === 'html' ? TRAILING_HTML_EXT_PATTERN : TRAILING_MD_EXT_PATTERN,
+      ''
     );
+
+    let linkConfig = configIndex.findFileExact(resolvedTitle, targetPageDirectory, targetFileType);
 
     const linkHasExplicitPath = originalLinkFilename.includes('/');
 
@@ -522,20 +519,13 @@ export function isLinkTracked(
     if (!linkConfig && linkHasExplicitPath && !targetPageDirectory) {
       const lastSlash = originalLinkFilename.lastIndexOf('/');
       const explicitDir = originalLinkFilename.substring(0, lastSlash);
-      linkConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-        bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === resolvedTitle &&
-        (bundleNodeConfig.sourceGraphSubdirectory || '') === explicitDir &&
-        (bundleNodeConfig.fileType || 'md') === targetFileType
-      );
+      linkConfig = configIndex.findFileExact(resolvedTitle, explicitDir, targetFileType);
     }
 
     // Fallback: title-only lookup when no explicit path was given (the page
     // may live in a subdirectory).
     if (!linkConfig && !linkResolutionMap?.[linkText] && !linkHasExplicitPath) {
-      linkConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-        bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === resolvedTitle &&
-        (bundleNodeConfig.fileType || 'md') === targetFileType
-      );
+      linkConfig = configIndex.findFileByTitleAndType(resolvedTitle, targetFileType);
     }
 
     return linkConfig?.listType === 'whitelist';
@@ -563,6 +553,11 @@ export interface LinkOrImageHtmlOptions {
   currentOutputDirectory?: string;
   /** False for a wikilink written without `!`, which shows as a link. */
   embed?: boolean;
+  normalizedTitleCache?: Map<string, string>;
+  contentCache?: RenderContentCache;
+  copiedAssetPaths?: Set<string>;
+  createdDirs?: Set<string>;
+  enqueueAssetCopy?: (src: string, dest: string) => void;
 }
 
 export function linkOrImageHtml(
@@ -588,9 +583,16 @@ export function linkOrImageHtml(
     routeTable,
     currentOutputDirectory = currentPageDirectory,
     embed = true,
+    normalizedTitleCache,
+    contentCache,
+    copiedAssetPaths,
+    createdDirs,
+    enqueueAssetCopy,
   } = options;
 
   const linkInfo = linkInfoWithResolvedTargetType(linkText, linkResolutionMap);
+  const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
+  const debugEnabled = logger.isLevelEnabled(LogLevel.Debug);
 
   if (linkInfo.type === 'image') {
     const originalImageFilename = linkInfo.filename;
@@ -612,51 +614,44 @@ export function linkOrImageHtml(
     const contentDir = baseContentDirectory || directory;
     const outputDir = baseOutputFolder || outputFolder;
 
-    const isExcalidraw = imageName.toLowerCase().endsWith('.excalidraw');
-    const isSvg = imageName.toLowerCase().endsWith('.svg');
+    const lowerImageName = imageName.toLowerCase();
+    const isExcalidraw = lowerImageName.endsWith('.excalidraw');
+    const isSvg = lowerImageName.endsWith('.svg');
 
     if (contentDir && outputDir) {
-      // Find source image from the BASE content directory with subdirectory
-      const imageSrc = imageSourceDir
-        ? path.join(contentDir, imageSourceDir, imageName)
-        : path.join(contentDir, imageName);
-
       // Determine output path - images go in their subdirectory relative to the preview root
       const imageOutputDir = imageSourceDir
         ? path.join(outputDir, imageSourceDir)
         : outputDir;
-
-      // Ensure output directory exists
-      if (imageSourceDir && !fs.existsSync(imageOutputDir)) {
-        fs.mkdirSync(imageOutputDir, { recursive: true });
-      }
-
       const imageDest = path.join(imageOutputDir, imageName);
+      const effectiveDest = isExcalidraw ? `${imageDest}.md` : imageDest;
 
-      if (isExcalidraw) {
-        // Excalidraw drawings live on disk as `<name>.excalidraw.md` (Obsidian
-        // Excalidraw plugin format), or as plain `<name>.md`. Copy the source
-        // markdown next to the embed location, as `<name>.excalidraw.md`, so
-        // the client renderer can fetch it. The actual rendering happens in
-        // the browser via excalidraw-vendor.js + meadow-excalidraw.js.
-        const drawingName = { bundleNodeName: imageName.replace(/\.excalidraw$/i, ''), fileType: 'excalidraw' };
-        const excalidrawMdSrc = path.join(path.dirname(imageSrc),
-          sourceFilenameIn(path.dirname(imageSrc), drawingName) ?? `${imageName}.md`);
-        const excalidrawMdDest = `${imageDest}.md`;
-        if (fs.existsSync(excalidrawMdSrc)) {
-          copyFileUnlessCurrent(excalidrawMdSrc, excalidrawMdDest);
-          logger.debug(`Copied excalidraw source: ${imageName}.md to ${imageOutputDir}`);
+      if (!copiedAssetPaths?.has(effectiveDest)) {
+        const imageSrc = imageSourceDir
+          ? path.join(contentDir, imageSourceDir, imageName)
+          : path.join(contentDir, imageName);
+
+        if (isExcalidraw) {
+          const drawingName = { bundleNodeName: imageName.replace(/\.excalidraw$/i, ''), fileType: 'excalidraw' };
+          const excalidrawMdSrc = path.join(path.dirname(imageSrc),
+            sourceFilenameIn(path.dirname(imageSrc), drawingName) ?? `${imageName}.md`);
+          if (fs.existsSync(excalidrawMdSrc)) {
+            copyBundleAsset(excalidrawMdSrc, effectiveDest, copiedAssetPaths, createdDirs, enqueueAssetCopy);
+            if (debugEnabled) logger.debug(`Copied excalidraw source: ${imageName}.md to ${imageOutputDir}`);
+          } else {
+            logger.warn(`Excalidraw source not found: ${excalidrawMdSrc}`);
+          }
+        } else if (fs.existsSync(imageSrc)) {
+          // Preserve link-rewritten SVGs already written by the asset pass.
+          if (!isSvg || !fs.existsSync(imageDest)) {
+            copyBundleAsset(imageSrc, imageDest, copiedAssetPaths, createdDirs, enqueueAssetCopy);
+          } else {
+            copiedAssetPaths?.add(effectiveDest);
+          }
+          if (debugEnabled) logger.debug(`Copied image: ${imageName} to ${imageOutputDir}`);
         } else {
-          logger.warn(`Excalidraw source not found: ${excalidrawMdSrc}`);
+          logger.warn(`Image not found: ${imageSrc}`);
         }
-      } else if (fs.existsSync(imageSrc)) {
-        // Preserve link-rewritten SVGs already written by the asset pass.
-        if (!imageName.toLowerCase().endsWith('.svg') || !fs.existsSync(imageDest)) {
-          copyFileUnlessCurrent(imageSrc, imageDest);
-        }
-        logger.debug(`Copied image: ${imageName} to ${imageOutputDir}`);
-      } else {
-        logger.warn(`Image not found: ${imageSrc}`);
       }
     }
 
@@ -674,6 +669,7 @@ export function linkOrImageHtml(
         bundleConfig,
         bundleSlug,
         targetUrlMode: 'source-file',
+        normalizedTitleCache,
       });
     }
     if (encodedImagePath === null) {
@@ -685,17 +681,19 @@ export function linkOrImageHtml(
 
     // The standalone Excalidraw page lives at its planned route, named from
     // the *normalized* title (the pageTitleNormalization hook can rename it).
-    const drawingTitle = imageName.replace(/\.excalidraw$/i, '');
-    const drawingHtmlName = bundleConfig && bundleSlug
-      ? normalizePageTitle(drawingTitle, bundleConfig, bundleSlug)
-      : drawingTitle;
+    const drawingTitle = isExcalidraw ? imageName.replace(/\.excalidraw$/i, '') : '';
+    const drawingHtmlName = isExcalidraw
+      ? (bundleConfig && bundleSlug
+        ? normalizePageTitle(drawingTitle, bundleConfig, bundleSlug, normalizedTitleCache)
+        : drawingTitle)
+      : '';
     const drawingPageHref = () => resolveTrackedLinkHref({
       resolved: {
         link_resolved_target_path: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName,
         link_resolved_target_directory: imageSourceDir,
       },
       hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory,
-      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable,
+      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
     }) ?? encodePathForUrl(calculateRelativePath(currentPageDirectory,
       path.posix.join(imageSourceDir || '', renderedPageFilename(drawingHtmlName, 'excalidraw'))));
 
@@ -707,7 +705,7 @@ export function linkOrImageHtml(
       const href = isExcalidraw ? drawingPageHref() : resolveTrackedLinkHref({
         resolved: { link_resolved_target_path: mediaPath, link_resolved_target_directory: imageSourceDir },
         hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory,
-        bundleNodeConfigs, bundleConfig, bundleSlug, routeTable,
+        bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
       }) ?? encodedImagePath;
       return `<a href="${href}">${escapeHtmlAttribute(text)}</a>`;
     }
@@ -750,6 +748,9 @@ export function linkOrImageHtml(
           outputDir,
           bundleNodeConfigs,
           allLinkResolutionMaps,
+          copiedAssetPaths,
+          createdDirs,
+          enqueueAssetCopy,
         });
       }
 
@@ -771,6 +772,7 @@ export function linkOrImageHtml(
           bundleSlug,
           routeTable,
           hostOutputDirectory: currentOutputDirectory,
+          normalizedTitleCache,
         });
         if (Object.keys(tracked).length > 0) {
           linksAttr = ` data-meadow-excalidraw-links="${escapeHtmlAttribute(JSON.stringify(tracked))}"`;
@@ -799,7 +801,7 @@ export function linkOrImageHtml(
       const styleAttr = frameWidth ? ` style="max-width: ${frameWidth}px"` : '';
       const svgPageHref = resolveTrackedLinkHref({
         resolved: resolvedImageInfo ?? { link_resolved_target_path: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName, link_resolved_target_directory: imageSourceDir },
-        hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, routeTable,
+        hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
       }) ?? encodedImagePath;
       const title = imageName.replace(/\.svg$/i, '');
       const titleAttr = escapeHtmlAttribute(`Open ${title}`);
@@ -823,7 +825,7 @@ export function linkOrImageHtml(
       return `<span class="meadow-svg-embed-frame${fullscreenClass}"${styleAttr}>${contentHtml}${fullscreenButton}${openHtml}</span>`;
     }
 
-    if (imageName.toLowerCase().endsWith('.pdf')) {
+    if (lowerImageName.endsWith('.pdf')) {
       return resolvedPdfEmbedHtml({
         pdfPath: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName,
         src: encodedImagePath,
@@ -836,13 +838,14 @@ export function linkOrImageHtml(
         bundleConfig,
         bundleSlug,
         routeTable,
+        normalizedTitleCache,
       });
     }
 
     const pageHref = resolveTrackedLinkHref({
       resolved: resolvedImageInfo ?? { link_resolved_target_path: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName, link_resolved_target_directory: imageSourceDir },
       hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory,
-      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable,
+      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
     });
     return mediaFrameHtml({ fileType: imageName.split('.').pop()!.toLowerCase(),
       src: `${encodedImagePath}${linkInfo.fragment ? `#${linkInfo.fragment}` : ''}`,
@@ -852,6 +855,12 @@ export function linkOrImageHtml(
   if (linkInfo.type === 'page') {
     const originalLinkFilename = linkInfo.filename;
 
+    // An explicit unresolved result must never fall back to a namesake elsewhere.
+    const resolvedInfo = linkResolutionMap?.[linkText];
+    if (resolvedInfo && !resolvedInfo.link_resolved_target_path) {
+      return '<span class="link-not-tracked">link not tracked</span>';
+    }
+
     const { directory: targetPageDirectory, filename: resolvedFilename } = resolveTarget(
       linkText, originalLinkFilename, linkResolutionMap
     );
@@ -859,31 +868,30 @@ export function linkOrImageHtml(
       ? resolvedFilename.slice(resolvedFilename.lastIndexOf('.') + 1).toLowerCase()
       : 'md';
     const targetFileType = resolvedExtension === 'html' ? 'html' : 'md';
-    const resolvedTitle = resolvedFilename.replace(new RegExp(`\\.${targetFileType}$`, 'i'), '');
-
-    // Check if the link target is a publishable (whitelisted) page
-    if (!isLinkTracked(linkText, bundleNodeConfigs, linkResolutionMap)) {
-      return '<span class="link-not-tracked">link not tracked</span>';
-    }
-
-    // Find the target page's config for rendering (need linkConfig for title normalization etc.)
-    let linkConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-      bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === resolvedTitle &&
-      (bundleNodeConfig.sourceGraphSubdirectory || '') === targetPageDirectory &&
-      (bundleNodeConfig.fileType || 'md') === targetFileType
+    const resolvedTitle = resolvedFilename.replace(
+      targetFileType === 'html' ? TRAILING_HTML_EXT_PATTERN : TRAILING_MD_EXT_PATTERN,
+      ''
     );
 
     const linkHasExplicitPath = originalLinkFilename.includes('/');
-    if (!linkConfig && !linkHasExplicitPath) {
-      linkConfig = bundleNodeConfigs.find(bundleNodeConfig =>
-        bundleNodeConfig.bundleNodeKind === 'file' && bundleNodeConfig.bundleNodeName === resolvedTitle &&
-        (bundleNodeConfig.fileType || 'md') === targetFileType
-      );
+    let linkConfig = configIndex.findFileExact(resolvedTitle, targetPageDirectory, targetFileType);
+    if (!linkConfig && linkHasExplicitPath && !targetPageDirectory) {
+      const lastSlash = originalLinkFilename.lastIndexOf('/');
+      const explicitDir = originalLinkFilename.substring(0, lastSlash);
+      linkConfig = configIndex.findFileExact(resolvedTitle, explicitDir, targetFileType);
+    }
+    if (!linkConfig && !resolvedInfo && !linkHasExplicitPath) {
+      linkConfig = configIndex.findFileByTitleAndType(resolvedTitle, targetFileType);
     }
 
-    const normalizedLinkFilename = bundleConfig && bundleSlug 
-      ? normalizePageTitle(linkConfig?.bundleNodeName || resolvedTitle, bundleConfig, bundleSlug)
-      : (linkConfig?.bundleNodeName || resolvedTitle);
+    // Check if the link target is a publishable (whitelisted) page
+    if (linkConfig?.listType !== 'whitelist') {
+      return '<span class="link-not-tracked">link not tracked</span>';
+    }
+
+    const normalizedLinkFilename = bundleConfig && bundleSlug
+      ? normalizePageTitle(linkConfig.bundleNodeName || resolvedTitle, bundleConfig, bundleSlug, normalizedTitleCache)
+      : (linkConfig.bundleNodeName || resolvedTitle);
 
     if (highlightDoNotLinkPageName && (bundleConfig?.sources
       ? targetPageDirectory === currentPageDirectory && resolvedTitle === highlightDoNotLinkPageName && targetFileType === 'md'
@@ -898,7 +906,7 @@ export function linkOrImageHtml(
       }
     }
 
-    if (normalizedLinkFilename !== originalLinkFilename) {
+    if (debugEnabled && normalizedLinkFilename !== originalLinkFilename) {
       logger.debug(`link '${originalLinkFilename}' normalized to '${normalizedLinkFilename}' in html output`);
     }
 
@@ -911,7 +919,7 @@ export function linkOrImageHtml(
     let textToDisplayInHyperlink = normalizedLinkFilename;
     if (linkInfo.alternative_name) {
       textToDisplayInHyperlink = linkInfo.alternative_name;
-    } else if (linkResolutionMap?.[linkText]?.link_resolved_by_alias || writtenAnotherWay) {
+    } else if (resolvedInfo?.link_resolved_by_alias || writtenAnotherWay) {
       textToDisplayInHyperlink = originalLinkFilename;
     }
 
@@ -920,7 +928,6 @@ export function linkOrImageHtml(
       // when the working_graph gave us a resolved entry. Fall back to the
       // older config-driven path for the rare cases where no map entry
       // exists (e.g. callers that don't pass a resolution map).
-      const resolvedInfo = linkResolutionMap?.[linkText];
       let relativeUrl: string | null = null;
       if (resolvedInfo) {
         relativeUrl = resolveTrackedLinkHref({
@@ -931,10 +938,11 @@ export function linkOrImageHtml(
           bundleSlug,
           routeTable,
           hostOutputDirectory: currentOutputDirectory,
+          normalizedTitleCache,
         });
       }
       if (relativeUrl === null) {
-        const effectiveTargetDirectory = (!linkHasExplicitPath && linkConfig?.sourceGraphSubdirectory !== undefined)
+        const effectiveTargetDirectory = (!linkHasExplicitPath && linkConfig.sourceGraphSubdirectory !== undefined)
           ? linkConfig.sourceGraphSubdirectory
           : targetPageDirectory;
         const targetPath = effectiveTargetDirectory
@@ -949,7 +957,7 @@ export function linkOrImageHtml(
       let section = '';
       if (anchor) {
         section = targetFileType === 'md'
-          ? pageLinkFragment(anchor, readLinkedNote(baseContentDirectory || directory, resolvedInfo?.link_resolved_target_path))
+          ? pageLinkFragment(anchor, readLinkedNote(baseContentDirectory || directory, resolvedInfo?.link_resolved_target_path, contentCache))
           : `#${encodeURIComponent(anchor.trim())}`;
       }
       // A bracket in the text would end marked's link text early.

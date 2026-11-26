@@ -21,54 +21,147 @@ import { Page } from './page.js';
 import { EMBEDDED_FILE_EXTENSIONS, LINK_PATTERN } from './constants.js';
 import { removeComments, removeFrontmatter } from './markdown.js';
 import { blankOutCode } from './markdownCode.js';
-import { LinkInfo } from './types.js';
+import { LinkInfo, RenderContentCache } from './types.js';
 import { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import { HooksLoader } from '../utils/hooksLoader.js';
 import { logBundleDebug, logBundleWarn } from '../../../../shared/utils/logging/bundleLogger.js';
-import { logger } from '../../../../shared/utils/logging/backendLoggingUtils.js';
+import { logger, LogLevel } from '../../../../shared/utils/logging/backendLoggingUtils.js';
+import { copyFileUnlessCurrent } from '../../../../shared/utils/dirOperations.js';
+
+/** Ensures `dir` exists on disk, skipping `fs.existsSync`/`fs.mkdirSync` when tracked in `createdDirs`. */
+export function ensureDirectoryExists(dir: string, createdDirs?: Set<string>): void {
+  if (createdDirs?.has(dir)) return;
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  if (createdDirs) {
+    let current = dir;
+    while (current && !createdDirs.has(current)) {
+      createdDirs.add(current);
+      const parent = path.dirname(current);
+      if (parent === current) break;
+      current = parent;
+    }
+  }
+}
+
+/**
+ * Copies a bundle asset from `src` to `dest`, scheduling asynchronously when
+ * `enqueueAssetCopy` is provided, skipping `copyFileUnlessCurrent`'s stat
+ * checks when per-run `copiedAssetPaths` deduplication is active, or falling
+ * back to `copyFileUnlessCurrent`.
+ */
+export function copyBundleAsset(
+  src: string,
+  dest: string,
+  copiedAssetPaths?: Set<string>,
+  createdDirs?: Set<string>,
+  enqueueAssetCopy?: (src: string, dest: string) => void
+): void {
+  ensureDirectoryExists(path.dirname(dest), createdDirs);
+  if (enqueueAssetCopy) {
+    enqueueAssetCopy(src, dest);
+  } else if (copiedAssetPaths) {
+    fs.copyFileSync(src, dest);
+  } else {
+    copyFileUnlessCurrent(src, dest);
+  }
+  copiedAssetPaths?.add(dest);
+}
+
+function relPathUnderBaseDir(baseDir: string, filePath: string): string | undefined {
+  const baseWithSep = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+  if (filePath.startsWith(baseWithSep)) {
+    const rel = filePath.slice(baseWithSep.length);
+    return path.sep === '/' ? rel : rel.split(path.sep).join('/');
+  }
+  const rel = path.relative(baseDir, filePath);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return undefined;
+  return path.sep === '/' ? rel : rel.split(path.sep).join('/');
+}
 
 /**
  * A link target's Markdown as it renders (no frontmatter or comments), for
  * finding its headings, or undefined when it is not a readable Markdown file.
  */
-export function readLinkedNote(contentDirectory: string | undefined, resolvedTargetPath: string | null | undefined): string | undefined {
+export function readLinkedNote(
+  contentDirectory: string | undefined,
+  resolvedTargetPath: string | null | undefined,
+  contentCache?: RenderContentCache
+): string | undefined {
   if (!contentDirectory || !resolvedTargetPath || !/\.md$/i.test(resolvedTargetPath)) return undefined;
   const filePath = path.join(contentDirectory, resolvedTargetPath.replace(/^\//, ''));
-  if (!fs.existsSync(filePath)) return undefined;
-  return removeComments(removeFrontmatter(fs.readFileSync(filePath, 'utf-8')));
+
+  if (contentCache) {
+    const cachedCleaned = contentCache.cleanedByPath.get(filePath);
+    if (cachedCleaned !== undefined) return cachedCleaned;
+
+    const relPath = relPathUnderBaseDir(contentCache.baseDir, filePath);
+    const cachedRaw = relPath !== undefined ? contentCache.rawByRelPath.get(relPath) : undefined;
+    const raw = cachedRaw !== undefined ? cachedRaw : readNoteFile(filePath);
+    if (raw === undefined) return undefined;
+
+    const cleaned = removeComments(removeFrontmatter(raw));
+    contentCache.cleanedByPath.set(filePath, cleaned);
+    return cleaned;
+  }
+
+  const raw = readNoteFile(filePath);
+  if (raw === undefined) return undefined;
+  return removeComments(removeFrontmatter(raw));
 }
 
-export function normalizePageTitle(pageTitle: string, bundleConfig: BundleConfig, bundleSlug?: string): string {
-  if (bundleSlug) {
-    logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Called with title: "${pageTitle}"`);
-  } else {
-    logger.debug(`[normalizeBundlePageTitle] Called with title: "${pageTitle}", bundleSlug: "${bundleSlug}"`);
+export function normalizePageTitle(
+  pageTitle: string,
+  bundleConfig: BundleConfig,
+  bundleSlug?: string,
+  normalizedTitleCache?: Map<string, string>
+): string {
+  if (normalizedTitleCache) {
+    const cached = normalizedTitleCache.get(pageTitle);
+    if (cached !== undefined) return cached;
   }
+
+  const debugEnabled = logger.isLevelEnabled(LogLevel.Debug);
+  if (debugEnabled) {
+    if (bundleSlug) {
+      logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Called with title: "${pageTitle}"`);
+    } else {
+      logger.debug(`[normalizeBundlePageTitle] Called with title: "${pageTitle}", bundleSlug: "${bundleSlug}"`);
+    }
+  }
+
+  let result = pageTitle;
 
   // First, try to use the hook if bundleSlug is provided
   if (bundleSlug) {
-    logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Attempting to execute hook`);
+    if (debugEnabled) logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Attempting to execute hook`);
     try {
       const hookResult = HooksLoader.tryExecutePageTitleNormalization(bundleSlug, pageTitle, bundleConfig);
-      logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Hook result: "${hookResult}"`);
+      if (debugEnabled) logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Hook result: "${hookResult}"`);
       // If hook returned a different result, use it
       if (hookResult !== pageTitle) {
-        logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Hook transformed "${pageTitle}" -> "${hookResult}"`);
-        return hookResult;
-      } else {
+        if (debugEnabled) logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Hook transformed "${pageTitle}" -> "${hookResult}"`);
+        result = hookResult;
+        normalizedTitleCache?.set(pageTitle, result);
+        return result;
+      } else if (debugEnabled) {
         logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Hook returned same value, no transformation`);
       }
     } catch (error) {
       // Log error but continue with default logic
       logBundleWarn(bundleSlug, `Hook execution failed, falling back to default normalization logic: ${error instanceof Error ? error.message : String(error)}`);
     }
-  } else {
+  } else if (debugEnabled) {
     logger.debug(`[normalizeBundlePageTitle] No bundleSlug provided, skipping hook execution`);
   }
 
-  if (bundleSlug) logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Final result: "${pageTitle}"`);
-  else logger.debug(`[normalizeBundlePageTitle] Final result: "${pageTitle}"`);
-  return pageTitle;
+  if (debugEnabled) {
+    if (bundleSlug) logBundleDebug(bundleSlug, `[normalizeBundlePageTitle] Final result: "${result}"`);
+    else logger.debug(`[normalizeBundlePageTitle] Final result: "${result}"`);
+  }
+  normalizedTitleCache?.set(pageTitle, result);
+  return result;
 }
 
 // A page is read for its own render and again for each page it links to.
@@ -98,7 +191,8 @@ export function getMdContent(
   directory: string,
   pageName: string,
   preserveFrontmatter = false,
-  pathForPageName?: Map<string, string>
+  pathForPageName?: Map<string, string>,
+  contentCache?: RenderContentCache
 ): string {
   let mdPath: string;
 
@@ -109,7 +203,36 @@ export function getMdContent(
     mdPath = Page.findFullFilesystemPath(directory, pageName);
   }
 
-  let mdContent = mdPath ? readNoteFile(mdPath) : undefined;
+  if (!mdPath) {
+    return '';
+  }
+
+  if (contentCache) {
+    if (!preserveFrontmatter) {
+      const cachedCleaned = contentCache.cleanedByPath.get(mdPath);
+      if (cachedCleaned !== undefined) {
+        return cachedCleaned.trimEnd();
+      }
+    }
+
+    const relPath = relPathUnderBaseDir(contentCache.baseDir, mdPath);
+    const cachedRaw = relPath !== undefined ? contentCache.rawByRelPath.get(relPath) : undefined;
+    const rawContent = cachedRaw !== undefined ? cachedRaw : readNoteFile(mdPath);
+    if (rawContent === undefined) {
+      return '';
+    }
+
+    if (preserveFrontmatter) {
+      return rawContent.trimEnd();
+    }
+
+    // The note as it is rendered: no frontmatter and no comments.
+    const cleaned = removeComments(removeFrontmatter(rawContent));
+    contentCache.cleanedByPath.set(mdPath, cleaned);
+    return cleaned.trimEnd();
+  }
+
+  let mdContent = readNoteFile(mdPath);
   if (mdContent === undefined) {
     return '';
   }

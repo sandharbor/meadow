@@ -17,22 +17,34 @@ limitations under the License.
 import fs from 'fs';
 import path from 'path';
 import { createHash } from 'crypto';
+import { Writable } from 'stream';
 import archiver from 'archiver';
 
 export const SOURCES_EXPORT_MANIFEST_FILENAME = 'sources-export-manifest.json';
 
+export interface PreloadedZipEntry {
+  relativePath: string;
+  buffer: Buffer;
+}
+
 interface CreateZipFromDirectoryOptions {
   archiveRootDirectory?: string;
+  inMemoryFiles?: ReadonlyMap<string, Buffer>;
+  preloadedEntries?: ReadonlyArray<PreloadedZipEntry>;
 }
 
 interface CreateSourcesExportZipOptions {
   archiveRootDirectory?: string;
+  inMemoryFiles?: ReadonlyMap<string, Buffer>;
+  preloadedEntries?: ReadonlyArray<PreloadedZipEntry>;
 }
 
 export interface CreateContentAddressedZipOptions {
   archiveRootDirectory?: string;
   filenamePrefix: string;
   legacyFilenamePrefixes?: string[];
+  inMemoryFiles?: ReadonlyMap<string, Buffer>;
+  preloadedEntries?: ReadonlyArray<PreloadedZipEntry>;
 }
 
 export interface WriteDownloadManifestOptions {
@@ -149,6 +161,128 @@ export async function createZipFromDirectory(
   });
 }
 
+function compareRelativePathsTreeOrder(left: string, right: string): number {
+  const leftParts = left.split('/');
+  const rightParts = right.split('/');
+  const minLen = Math.min(leftParts.length, rightParts.length);
+  for (let i = 0; i < minLen; i++) {
+    if (leftParts[i] !== rightParts[i]) {
+      return leftParts[i].localeCompare(rightParts[i]);
+    }
+  }
+  return leftParts.length - rightParts.length;
+}
+
+// Bounded cache of deterministic ZIP outputs keyed by SHA-256 of sorted
+// (archiveRootDirectory, entry names, entry raw bytes). Same bytes in always
+// produce byte-identical ZIP output (fixed date, fixed mode, level 9).
+const deterministicZipCache = new Map<string, { buffer: Buffer; sha256: string }>();
+const MAX_CACHED_ZIPS = 16;
+const MAX_CACHED_ZIP_BYTES = 16 * 1024 * 1024;
+
+function hashPreloadedZipInputs(
+  archiveRootDirectory: string | undefined,
+  sortedEntries: ReadonlyArray<PreloadedZipEntry>
+): string {
+  const inputHash = createHash('sha256');
+  inputHash.update(archiveRootDirectory ?? '');
+  inputHash.update('\0');
+  for (const entry of sortedEntries) {
+    inputHash.update(entry.relativePath);
+    inputHash.update('\0');
+    inputHash.update(String(entry.buffer.length));
+    inputHash.update('\0');
+    inputHash.update(entry.buffer);
+    inputHash.update('\0');
+  }
+  return inputHash.digest('hex');
+}
+
+async function createZipBufferFromDirectory(
+  sourceDir: string,
+  options: CreateZipFromDirectoryOptions = {}
+): Promise<{ buffer: Buffer; sha256: string }> {
+  if (!options.preloadedEntries && !fs.existsSync(sourceDir)) {
+    throw new Error(`Source directory not found: ${sourceDir}`);
+  }
+
+  const archiveRootDirectory = normalizeArchiveRootDirectory(options.archiveRootDirectory);
+  let sortedEntries: PreloadedZipEntry[] | undefined;
+  let cacheKey: string | undefined;
+  if (options.preloadedEntries) {
+    sortedEntries = [...options.preloadedEntries].sort((a, b) =>
+      compareRelativePathsTreeOrder(a.relativePath, b.relativePath)
+    );
+    cacheKey = hashPreloadedZipInputs(archiveRootDirectory, sortedEntries);
+    const cached = deterministicZipCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
+  const built = await new Promise<{ buffer: Buffer; sha256: string }>((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    const hash = createHash('sha256');
+    const collector = new Writable({
+      write(chunk: Buffer | string, _encoding, callback) {
+        const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        chunks.push(buf);
+        hash.update(buf);
+        callback();
+      },
+    });
+    const archive = archiver('zip', { zlib: { level: 9 } });
+
+    archive.on('error', (err: Error) => reject(err));
+    collector.on('error', (err: Error) => reject(err));
+    collector.on('finish', () => {
+      resolve({
+        buffer: Buffer.concat(chunks),
+        sha256: hash.digest('hex'),
+      });
+    });
+
+    archive.pipe(collector);
+
+    if (sortedEntries) {
+      for (const entry of sortedEntries) {
+        const pathSegments = entry.relativePath.split('/').filter(Boolean);
+        const name = archiveRootDirectory
+          ? [archiveRootDirectory, ...pathSegments].join('/')
+          : pathSegments.join('/');
+        archive.append(entry.buffer, {
+          name,
+          date: FIXED_ZIP_DATE,
+          mode: 0o644,
+        });
+      }
+    } else {
+      const files = walkFilesSorted(sourceDir);
+      for (const relativePath of files) {
+        const fullPath = path.join(sourceDir, relativePath);
+        const posixRel = relativePath.split(path.sep).join('/');
+        const fileContent = options.inMemoryFiles?.get(posixRel) ?? fs.readFileSync(fullPath);
+        archive.append(fileContent, {
+          name: buildArchiveEntryName(relativePath, archiveRootDirectory),
+          date: FIXED_ZIP_DATE,
+          mode: 0o644,
+        });
+      }
+    }
+
+    void archive.finalize();
+  });
+
+  if (cacheKey && built.buffer.length <= MAX_CACHED_ZIP_BYTES) {
+    deterministicZipCache.delete(cacheKey);
+    if (deterministicZipCache.size >= MAX_CACHED_ZIPS) {
+      deterministicZipCache.delete(deterministicZipCache.keys().next().value!);
+    }
+    deterministicZipCache.set(cacheKey, built);
+  }
+  return built;
+}
+
 /**
  * Creates a content-addressed ZIP of the exported source content.
  * The ZIP filename includes a hash prefix for cache-busting.
@@ -161,41 +295,41 @@ export async function createContentAddressedZip(
   outputDir: string,
   options: CreateContentAddressedZipOptions
 ): Promise<string | null> {
-  if (!fs.existsSync(sourceDir)) {
+  if (!options.preloadedEntries && !fs.existsSync(sourceDir)) {
     return null;
   }
 
-  // Generate to a temp name first, then rename with hash
-  const tempZipPath = path.join(outputDir, `${options.filenamePrefix}-temp.zip`);
-  await createZipFromDirectory(sourceDir, tempZipPath, {
+  // Stream ZIP chunks into memory while computing SHA-256 in a single pass,
+  // avoiding a temp-file write + full read-back + rename.
+  const { buffer, sha256 } = await createZipBufferFromDirectory(sourceDir, {
     archiveRootDirectory: options.archiveRootDirectory,
+    inMemoryFiles: options.inMemoryFiles,
+    preloadedEntries: options.preloadedEntries,
   });
 
-  // Hash the zip content
-  const hash = createHash('sha256');
-  const zipContent = fs.readFileSync(tempZipPath);
-  hash.update(zipContent);
-  const hashPrefix = hash.digest('hex').substring(0, 12);
-
-  // Rename to content-addressed filename
+  const hashPrefix = sha256.substring(0, 12);
   const finalFilename = `${options.filenamePrefix}-${hashPrefix}.zip`;
   const finalPath = path.join(outputDir, finalFilename);
 
+  if (!fs.existsSync(outputDir)) {
+    fs.mkdirSync(outputDir, { recursive: true });
+  }
+
   // Remove any previous content-addressed zips owned by this export type.
+  const prefixes = [options.filenamePrefix, ...(options.legacyFilenamePrefixes ?? [])];
   const existingFiles = fs.readdirSync(outputDir);
   for (const file of existingFiles) {
-    const prefixes = [options.filenamePrefix, ...(options.legacyFilenamePrefixes ?? [])];
     const shouldRemove = prefixes.some(prefix =>
       file.startsWith(`${prefix}-`) &&
       file.endsWith('.zip') &&
-      file !== `${options.filenamePrefix}-temp.zip`
+      file !== finalFilename
     );
     if (shouldRemove) {
       fs.unlinkSync(path.join(outputDir, file));
     }
   }
 
-  fs.renameSync(tempZipPath, finalPath);
+  await fs.promises.writeFile(finalPath, buffer);
 
   return finalFilename;
 }
@@ -216,6 +350,8 @@ export async function createSourcesExportZip(
     archiveRootDirectory: options.archiveRootDirectory,
     filenamePrefix: 'sources-export',
     legacyFilenamePrefixes: ['markdown-export'],
+    inMemoryFiles: options.inMemoryFiles,
+    preloadedEntries: options.preloadedEntries,
   });
 }
 

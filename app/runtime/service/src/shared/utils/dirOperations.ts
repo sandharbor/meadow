@@ -131,8 +131,8 @@ function existingEntry(file: string): fs.BigIntStats | undefined {
   }
 }
 
-function sameBytes(file: string, size: number, bytes: () => Buffer): boolean {
-  return size === fs.statSync(file).size && fs.readFileSync(file).equals(bytes());
+function sameBytesWithSize(file: string, existingSize: bigint, expectedSize: number, bytes: () => Buffer): boolean {
+  return existingSize === BigInt(expectedSize) && fs.readFileSync(file).equals(bytes());
 }
 
 // File → its stamp and a digest of what it holds, recorded when a rebuild
@@ -140,10 +140,22 @@ function sameBytes(file: string, size: number, bytes: () => Buffer): boolean {
 const knownContents = new Map<string, string>();
 const MAX_KNOWN_CONTENTS = 50_000;
 
-function rememberContents(file: string, digest: string): void {
+// File → its stamp and exact string content for fast equality checks before SHA-256.
+const knownStrings = new Map<string, { stamp: string; content: string }>();
+const MAX_KNOWN_STRINGS = 10_000;
+const MAX_REMEMBERED_STRING_LENGTH = 256_000;
+
+function rememberContentsWithStamp(file: string, stamp: string, digest: string): void {
   knownContents.delete(file);
   if (knownContents.size >= MAX_KNOWN_CONTENTS) knownContents.delete(knownContents.keys().next().value!);
-  knownContents.set(file, `${fileStamp(fs.lstatSync(file, { bigint: true }))}|${digest}`);
+  knownContents.set(file, `${stamp}|${digest}`);
+}
+
+function rememberStringWithStamp(file: string, stamp: string, content: string): void {
+  knownStrings.delete(file);
+  if (content.length > MAX_REMEMBERED_STRING_LENGTH) return;
+  if (knownStrings.size >= MAX_KNOWN_STRINGS) knownStrings.delete(knownStrings.keys().next().value!);
+  knownStrings.set(file, { stamp, content });
 }
 
 /**
@@ -155,6 +167,8 @@ function rememberContents(file: string, digest: string): void {
  */
 export class DirectoryRebuild {
   private readonly previous: string[] = [];
+  private readonly existingDirs = new Set<string>(['']);
+  private readonly existingEntries = new Set<string>();
   private readonly written = new Set<string>(['']);
   private readonly writeMode = 0o666 & ~process.umask();
 
@@ -162,9 +176,21 @@ export class DirectoryRebuild {
     const entry = existingEntry(root);
     if (entry && !entry.isDirectory()) fs.rmSync(root, { recursive: true, force: true });
     if (entry?.isDirectory()) {
-      for (const name of fs.readdirSync(root, { recursive: true })) this.previous.push(String(name));
+      this.scanPrevious(root, '');
     }
     fs.mkdirSync(root, { recursive: true });
+  }
+
+  private scanPrevious(directory: string, relativePrefix: string): void {
+    for (const dirent of fs.readdirSync(directory, { withFileTypes: true })) {
+      const rel = relativePrefix ? join(relativePrefix, dirent.name) : dirent.name;
+      this.previous.push(rel);
+      this.existingEntries.add(rel);
+      if (dirent.isDirectory()) {
+        this.existingDirs.add(rel);
+        this.scanPrevious(join(directory, dirent.name), rel);
+      }
+    }
   }
 
   private relative(file: string): string {
@@ -180,20 +206,53 @@ export class DirectoryRebuild {
   }
 
   /** Keep `file` if it is a file with `mode` holding the bytes `digest` names; otherwise create it with `write`. */
-  private keepOrWrite(file: string, mode: bigint, digest: string, sameBytesAs: (file: string) => boolean, write: () => void): void {
+  private keepOrWrite(
+    file: string,
+    mode: bigint,
+    digest: string,
+    sameBytesAs: (entry: fs.BigIntStats) => boolean,
+    write: () => void
+  ): void {
     this.mkdir(dirname(file));
-    const keep = (entry: fs.BigIntStats) => entry.isFile() && (entry.mode & 0o7777n) === mode
-      && (knownContents.get(file) === `${fileStamp(entry)}|${digest}` || sameBytesAs(file));
-    if (this.replace(file, keep)) write();
-    rememberContents(file, digest);
-    this.written.add(this.relative(file));
+    const rel = this.relative(file);
+    const entry = this.existingEntries.has(rel) ? existingEntry(file) : undefined;
+    const entryStamp = entry ? fileStamp(entry) : undefined;
+    let alreadyKnown = false;
+    let kept = false;
+    if (entry && entry.isFile() && (entry.mode & 0o7777n) === mode && entryStamp !== undefined) {
+      if (knownContents.get(file) === `${entryStamp}|${digest}`) {
+        alreadyKnown = true;
+        kept = true;
+      } else if (sameBytesAs(entry)) {
+        kept = true;
+      }
+    }
+    if (!kept) {
+      if (entry) fs.rmSync(file, { recursive: true, force: true });
+      write();
+      knownStrings.delete(file);
+      this.existingEntries.add(rel);
+    }
+    if (!alreadyKnown) {
+      const finalStamp = kept && entryStamp !== undefined ? entryStamp : fileStamp(fs.lstatSync(file, { bigint: true }));
+      rememberContentsWithStamp(file, finalStamp, digest);
+    }
+    this.written.add(rel);
   }
 
   mkdir(directory: string): void {
     const name = this.relative(directory);
     if (this.written.has(name)) return;
     this.mkdir(dirname(directory));
-    if (this.replace(directory, entry => entry.isDirectory())) fs.mkdirSync(directory);
+    if (!this.existingDirs.has(name)) {
+      if (!this.existingEntries.has(name)) {
+        fs.mkdirSync(directory);
+      } else if (this.replace(directory, entry => entry.isDirectory())) {
+        fs.mkdirSync(directory);
+      }
+      this.existingDirs.add(name);
+      this.existingEntries.add(name);
+    }
     this.written.add(name);
   }
 
@@ -203,24 +262,63 @@ export class DirectoryRebuild {
 
   /** Keep `file` if it holds `content` with `mode`; otherwise create it with `write`. */
   writeFileWith(file: string, content: string, mode: number, write: () => void): void {
+    this.mkdir(dirname(file));
+    const rel = this.relative(file);
+    const expectedMode = BigInt(mode);
+    const entry = this.existingEntries.has(rel) ? existingEntry(file) : undefined;
+    const entryStamp = entry ? fileStamp(entry) : undefined;
+    const isMatchingFile = Boolean(entry && entry.isFile() && (entry.mode & 0o7777n) === expectedMode);
+
+    if (isMatchingFile && entryStamp !== undefined) {
+      const previous = knownStrings.get(file);
+      if (previous && previous.stamp === entryStamp && previous.content === content) {
+        this.written.add(rel);
+        return;
+      }
+    }
+
     const digest = createHash('sha256').update(content).digest('hex');
-    this.keepOrWrite(file, BigInt(mode), digest,
-      existing => sameBytes(existing, Buffer.byteLength(content), () => Buffer.from(content)), write);
+    let alreadyKnown = false;
+    let kept = false;
+    if (isMatchingFile && entry && entryStamp !== undefined) {
+      if (knownContents.get(file) === `${entryStamp}|${digest}`) {
+        alreadyKnown = true;
+        kept = true;
+      } else if (sameBytesWithSize(file, entry.size, Buffer.byteLength(content), () => Buffer.from(content))) {
+        kept = true;
+      }
+    }
+    if (!kept) {
+      if (entry) fs.rmSync(file, { recursive: true, force: true });
+      write();
+      this.existingEntries.add(rel);
+    }
+    const finalStamp = kept && entryStamp !== undefined ? entryStamp : fileStamp(fs.lstatSync(file, { bigint: true }));
+    if (!alreadyKnown) {
+      rememberContentsWithStamp(file, finalStamp, digest);
+    }
+    rememberStringWithStamp(file, finalStamp, content);
+    this.written.add(rel);
   }
 
   copyFile(source: string, file: string): void {
     const sourceEntry = fs.statSync(source, { bigint: true });
     this.keepOrWrite(file, sourceEntry.mode & 0o7777n, `copy of ${fileStamp(sourceEntry)}`,
-      existing => sameBytes(existing, Number(sourceEntry.size), () => fs.readFileSync(source)),
+      existing => sameBytesWithSize(file, existing.size, Number(sourceEntry.size), () => fs.readFileSync(source)),
       () => fs.copyFileSync(source, file));
   }
 
   /** Copy an entry that is neither a file nor a directory, as `fs.cpSync` does. */
   copyOther(source: string, file: string): void {
     this.mkdir(dirname(file));
-    fs.rmSync(file, { recursive: true, force: true });
+    const rel = this.relative(file);
+    if (this.existingEntries.has(rel)) {
+      fs.rmSync(file, { recursive: true, force: true });
+    }
     fs.cpSync(source, file, { recursive: true });
-    this.written.add(this.relative(file));
+    knownStrings.delete(file);
+    this.existingEntries.add(rel);
+    this.written.add(rel);
   }
 
   /** Remove each previous entry that was not written again. */
@@ -228,8 +326,10 @@ export class DirectoryRebuild {
     for (const name of this.previous) {
       // A directory that was not written again holds nothing that was.
       const parent = dirname(name) === '.' ? '' : dirname(name);
-      if (!this.written.has(name) && this.written.has(parent) && existingEntry(join(this.root, name))) {
-        fs.rmSync(join(this.root, name), { recursive: true, force: true });
+      if (!this.written.has(name) && this.written.has(parent)) {
+        const target = join(this.root, name);
+        fs.rmSync(target, { recursive: true, force: true });
+        knownStrings.delete(target);
       }
     }
   }

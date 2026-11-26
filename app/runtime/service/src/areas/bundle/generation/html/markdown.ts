@@ -115,6 +115,7 @@ export function inlineFootnotesToReferences(markdown: string): string {
 // Text that is part of an address or an HTML tag rather than prose: a
 // Markdown link destination, an autolink or HTML tag, or a bare URL.
 const ADDRESS_OR_TAG = /\]\([^)]*\)|<[^>\n]*>|\bhttps?:\/\/[^\s<>()]+/g;
+const HEADING_LINE = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
 /** Like replaceOutsideCode, but also leaves addresses and HTML tags as written. */
 export function replaceInProse(
@@ -123,6 +124,9 @@ export function replaceInProse(
   replacer: (substring: string, ...args: string[]) => string
 ): string {
   return mapOutsideCode(markdown, text => {
+    if (!text.includes('](') && !text.includes('<') && !text.includes('http')) {
+      return text.replace(pattern, replacer);
+    }
     let out = '';
     let cursor = 0;
     for (const address of text.matchAll(ADDRESS_OR_TAG)) {
@@ -158,57 +162,65 @@ export function splitMarkdownBlocks(markdownText: string): BlockInfo[] {
   // the line range it covers, is kept whole. An HTML block right after a
   // paragraph line stays with that paragraph, as a card's review comment
   // (`<!--SR:…-->`) stays with its card.
-  const wholeBlockLines: { first: number; last: number; type: BlockInfo['type'] }[] = [];
+  const lineStarts: number[] = new Array(lines.length);
   let offset = 0;
-  const lineStarts = lines.map(line => {
-    const start = offset;
-    offset += line.length + 1;
-    return start;
-  });
+  for (let i = 0; i < lines.length; i++) {
+    lineStarts[i] = offset;
+    offset += lines[i].length + 1;
+  }
   const lineEnd = (index: number) => lineStarts[index] + lines[index].length;
-  for (const range of findCodeRanges(markdownText, { htmlBlocks: true }).filter(r => r.kind === 'block' || r.kind === 'html')) {
-    const first = lineStarts.indexOf(range.start);
+
+  const wholeBlockByFirstLine = new Map<number, { first: number; last: number; type: BlockInfo['type'] }>();
+  const codeRanges = findCodeRanges(markdownText, { htmlBlocks: true });
+  let lineIdx = 0;
+  for (let r = 0; r < codeRanges.length; r++) {
+    const range = codeRanges[r];
+    if (range.kind !== 'block' && range.kind !== 'html') continue;
+    while (lineIdx < lineStarts.length && lineStarts[lineIdx] < range.start) lineIdx++;
+    if (lineIdx >= lineStarts.length || lineStarts[lineIdx] !== range.start) continue;
+    const first = lineIdx;
     let last = first;
     while (last + 1 < lines.length && lineStarts[last + 1] < range.end) last++;
-    wholeBlockLines.push({ first, last, type: range.kind === 'block' ? 'code' : 'paragraph' });
+    wholeBlockByFirstLine.set(first, { first, last, type: range.kind === 'block' ? 'code' : 'paragraph' });
+    lineIdx = last + 1;
   }
 
+  const hasWholeBlocks = wholeBlockByFirstLine.size > 0;
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
 
-    const wholeBlock = wholeBlockLines.find(block => block.first === index &&
-      (block.type === 'code' || currentBlock.length === 0));
-    if (wholeBlock) {
-      if (currentBlock.length > 0) {
-        blocks.push({ type: currentType!, content: currentBlock.join('\n'), end: lineEnd(currentLast) });
-        currentBlock = [];
-        currentType = null;
+    if (hasWholeBlocks) {
+      const candidate = wholeBlockByFirstLine.get(index);
+      if (candidate && (candidate.type === 'code' || currentBlock.length === 0)) {
+        if (currentBlock.length > 0) {
+          blocks.push({ type: currentType!, content: currentBlock.join('\n'), end: lineEnd(currentLast) });
+          currentBlock = [];
+          currentType = null;
+        }
+        blocks.push({
+          type: candidate.type,
+          content: lines.slice(candidate.first, candidate.last + 1).join('\n'),
+          end: lineEnd(candidate.last),
+        });
+        index = candidate.last;
+        continue;
       }
-      blocks.push({
-        type: wholeBlock.type,
-        content: lines.slice(wholeBlock.first, wholeBlock.last + 1).join('\n'),
-        end: lineEnd(wholeBlock.last),
-      });
-      index = wholeBlock.last;
-      continue;
     }
 
     // Handle headers: `#` to `######` and a space, so a `#tag` line is text
-    if (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line)) {
+    const firstChar = line.charCodeAt(0);
+    if ((firstChar === 35 || firstChar === 32) && HEADING_LINE.test(line)) {
       if (currentBlock.length > 0) {
         blocks.push({ type: currentType!, content: currentBlock.join('\n'), end: lineEnd(currentLast) });
         currentBlock = [];
       }
-      currentType = 'header';
-      currentBlock.push(line);
-      blocks.push({ type: currentType, content: currentBlock.join('\n'), end: lineEnd(index) });
-      currentBlock = [];
+      blocks.push({ type: 'header', content: line, end: lineEnd(index) });
       currentType = null;
       continue;
     }
 
     // Handle paragraphs
-    if (line.trim()) {
+    if (line.length > 0 && line.trim()) {
       if (!currentType) {
         currentType = 'paragraph';
       }

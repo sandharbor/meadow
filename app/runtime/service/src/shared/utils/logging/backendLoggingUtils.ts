@@ -91,6 +91,13 @@ export class Logger {
     return this.minLevel;
   }
 
+  /**
+   * Check whether messages at the given level will be emitted
+   */
+  isLevelEnabled(level: LogLevel): boolean {
+    return this.shouldLog(level);
+  }
+
   private shouldLog(level: LogLevel): boolean {
     return Logger.levelPriority[level] >= Logger.levelPriority[this.minLevel];
   }
@@ -187,19 +194,27 @@ export class PrefixedLogger {
     this.prefix = prefix;
   }
 
+  isLevelEnabled(level: LogLevel): boolean {
+    return this.parent.isLevelEnabled(level);
+  }
+
   debug(message: string, error?: unknown): void {
+    if (!this.parent.isLevelEnabled(LogLevel.Debug)) return;
     this.parent.debug(`[${this.prefix}] ${message}`, error);
   }
 
   info(message: string, error?: unknown): void {
+    if (!this.parent.isLevelEnabled(LogLevel.Info)) return;
     this.parent.info(`[${this.prefix}] ${message}`, error);
   }
 
   warn(message: string, error?: unknown): void {
+    if (!this.parent.isLevelEnabled(LogLevel.Warn)) return;
     this.parent.warn(`[${this.prefix}] ${message}`, error);
   }
 
   error(message: string, error?: unknown): void {
+    if (!this.parent.isLevelEnabled(LogLevel.Error)) return;
     this.parent.error(`[${this.prefix}] ${message}`, error);
   }
 }

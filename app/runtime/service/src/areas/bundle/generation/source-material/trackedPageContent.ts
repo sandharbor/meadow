@@ -31,12 +31,13 @@ import { loadBundleConfig } from '../../../../shared/utils/bundleConfigUtils.js'
 import { loadAppConfig } from '../../../../../../../shared_code/utils/appConfigUtils.js';
 import { resolveEffectiveGenerationOptions } from '../../../../../../../shared_code/utils/generationOptionsUtils.js';
 import { getConfigDirectory } from '../../../../shared/bundle-config/bundleConfigPaths.js';
+import type { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import {
-  extractObsidianTagsFromMarkdown,
-  listMarkdownFilesRecursive,
   normalizeTagToKey,
-  rewriteObsidianTagsToWikiLinks,
-  tagKeyToPageTitle
+  rewriteObsidianTagsFromScan,
+  scanObsidianTags,
+  tagKeyToPageTitle,
+  type ObsidianTagScanResult,
 } from './tagPages.js';
 import {
   ensureSrsCardGuidsInMarkdown,
@@ -56,6 +57,55 @@ export interface PreparedGenerationSourceMaterial {
   sourceContentDirectory: string;
   bundleNodeConfigPath: string;
   tagPageCount: number;
+  /** Prepared markdown contents keyed by POSIX relative path under `sourceContentDirectory`. */
+  markdownByRelativePath?: Map<string, string>;
+  /** Absolute file paths present under `sourceContentDirectory` (avoids re-walking downstream). */
+  preparedFileList?: string[];
+  /** In-memory bundle node configs matching `bundleNodeConfigPath` (avoids re-parsing YAML). */
+  bundleNodeConfigs?: BundleNodeConfig[];
+}
+
+interface WalkedSourceEntry {
+  relativePath: string;
+  fullPath: string;
+  kind: 'file' | 'other';
+  isMarkdown: boolean;
+}
+
+function walkSourceTreeOnce(
+  rootDir: string,
+  excludeTopDirName: string
+): { dirs: string[]; entries: WalkedSourceEntry[] } {
+  const dirs: string[] = [''];
+  const entries: WalkedSourceEntry[] = [];
+  const visit = (relativeDirectory: string) => {
+    const absoluteDir = relativeDirectory ? path.join(rootDir, relativeDirectory) : rootDir;
+    for (const ent of fs.readdirSync(absoluteDir, { withFileTypes: true })) {
+      const relativePath = relativeDirectory ? path.join(relativeDirectory, ent.name) : ent.name;
+      if (relativePath === excludeTopDirName) continue;
+      const fullPath = path.join(rootDir, relativePath);
+      if (ent.isDirectory()) {
+        dirs.push(relativePath);
+        visit(relativePath);
+      } else if (ent.isFile()) {
+        entries.push({
+          relativePath,
+          fullPath,
+          kind: 'file',
+          isMarkdown: ent.name.toLowerCase().endsWith('.md'),
+        });
+      } else {
+        entries.push({
+          relativePath,
+          fullPath,
+          kind: 'other',
+          isMarkdown: false,
+        });
+      }
+    }
+  };
+  visit('');
+  return { dirs, entries };
 }
 
 function generatedTagBundleNodeId(
@@ -214,7 +264,11 @@ function cleanupPreparedGenerationSourceMaterial(bundleDirectory: string): void 
  */
 export function prepareGenerationSourceMaterial(
   bundleDirectory: string,
-  options: { tagsEnabled: boolean }
+  options: {
+    tagsEnabled: boolean;
+    bundleConfig?: BundleConfig;
+    preloadedMarkdownByRelPath?: ReadonlyMap<string, string>;
+  }
 ): PreparedGenerationSourceMaterial {
   const trackedPageContentDir = BundleConfigPaths.getTrackedPageContentDir(bundleDirectory);
   const persistedBundleNodeConfigPath = BundleConfigPaths.getBundleNodeConfigFile(bundleDirectory);
@@ -235,15 +289,27 @@ export function prepareGenerationSourceMaterial(
     return fallback;
   }
 
-  const bundleConfig = loadBundleConfig(bundleDirectory);
+  const bundleConfig = options.bundleConfig ?? loadBundleConfig(bundleDirectory);
   const storedNodes = parseBundleNodeConfig(fs.readFileSync(baseBundleNodeConfigPath, 'utf8'));
   const prepareBase = () => {
     cleanupPreparedGenerationSourceMaterial(bundleDirectory);
-    if (!bundleConfig.sources) return storedNodes;
+    if (!bundleConfig.sources) {
+      fallback = {
+        ...fallback,
+        bundleNodeConfigs: storedNodes,
+      };
+      return storedNodes;
+    }
     const projected = projectTrackedSourceOutput(bundleConfig, storedNodes, trackedPageContentDir, preparedSourceContentDir);
+    const projectedForGen = projectBundleNodeConfigsForGeneration(projected);
     fs.mkdirSync(path.dirname(preparedBundleNodeConfigPath), { recursive: true });
-    fs.writeFileSync(preparedBundleNodeConfigPath, stringifyBundleNodeConfig(projectBundleNodeConfigsForGeneration(projected)));
-    fallback = { sourceContentDirectory: preparedSourceContentDir, bundleNodeConfigPath: preparedBundleNodeConfigPath, tagPageCount: 0 };
+    fs.writeFileSync(preparedBundleNodeConfigPath, stringifyBundleNodeConfig(projectedForGen));
+    fallback = {
+      sourceContentDirectory: preparedSourceContentDir,
+      bundleNodeConfigPath: preparedBundleNodeConfigPath,
+      tagPageCount: 0,
+      bundleNodeConfigs: projectedForGen,
+    };
     return projected;
   };
   // A single source's tag pages rebuild the prepared copy in place below.
@@ -254,16 +320,21 @@ export function prepareGenerationSourceMaterial(
   try {
     const nonTagConfigs = bundleNodeConfigs.filter(c => (c.sourceGraphSubdirectory || '') !== tagPagesSubdirName);
 
-    // 1) Scan tracked markdown for Obsidian-style #tags
-    const trackedMarkdownFiles = listMarkdownFilesRecursive(fallback.sourceContentDirectory, { excludeDirNames: new Set([tagPagesSubdirName]) });
+    // 1) Walk source tree ONCE and scan tracked markdown once for Obsidian-style #tags
+    const walked = walkSourceTreeOnce(fallback.sourceContentDirectory, tagPagesSubdirName);
     const tagKeyToExampleBody = new Map<string, string>();
     const trackedMarkdown = new Map<string, string>();
+    const trackedScans = new Map<string, ObsidianTagScanResult>();
+    const preloaded = !bundleConfig.sources ? options.preloadedMarkdownByRelPath : undefined;
 
-    for (const filePath of trackedMarkdownFiles) {
-      const md = fs.readFileSync(filePath, 'utf8');
-      trackedMarkdown.set(path.relative(fallback.sourceContentDirectory, filePath), md);
-      const found = extractObsidianTagsFromMarkdown(md);
-      for (const [key, exampleBody] of found.entries()) {
+    for (const entry of walked.entries) {
+      if (!entry.isMarkdown) continue;
+      const posixRel = entry.relativePath.split(path.sep).join('/');
+      const md = preloaded?.get(posixRel) ?? fs.readFileSync(entry.fullPath, 'utf8');
+      trackedMarkdown.set(entry.relativePath, md);
+      const scan = scanObsidianTags(md);
+      trackedScans.set(entry.relativePath, scan);
+      for (const [key, exampleBody] of scan.tagKeyToExample.entries()) {
         if (!tagKeyToExampleBody.has(key)) tagKeyToExampleBody.set(key, exampleBody);
       }
     }
@@ -275,11 +346,20 @@ export function prepareGenerationSourceMaterial(
 
     if (desiredTagPageTitles.length === 0) {
       if (rebuildInPlace) cleanupPreparedGenerationSourceMaterial(bundleDirectory);
-      return fallback;
+      const markdownByRelativePath = new Map<string, string>();
+      for (const [relPath, md] of trackedMarkdown) {
+        markdownByRelativePath.set(relPath.split(path.sep).join('/'), md);
+      }
+      return {
+        ...fallback,
+        bundleNodeConfigs: fallback.bundleNodeConfigs ?? storedNodes,
+        markdownByRelativePath,
+        preparedFileList: walked.entries.filter(e => e.kind === 'file').map(e => e.fullPath),
+      };
     }
 
     const assignedIds = new Set<string>(bundleNodeConfigs.map(config => config.bundleNodeId));
-    const bundleIdentity = loadBundleConfig(bundleDirectory).bundleGuid || path.basename(bundleDirectory);
+    const bundleIdentity = bundleConfig.bundleGuid || path.basename(bundleDirectory);
     const desiredTagPageConfigs: BundleNodeConfig[] = desiredTagPageTitles.map(bundleNodeName => {
       const bundleNodeId = generatedTagBundleNodeId(bundleIdentity, bundleNodeName, assignedIds);
       assignedIds.add(bundleNodeId);
@@ -301,39 +381,53 @@ export function prepareGenerationSourceMaterial(
       `<!-- auto-generated tag page for #${exampleBody || tagKey} -->\n`;
 
     // 3) Write the prepared page config snapshot with only current tag pages
+    const preparedBundleNodeConfigs = projectBundleNodeConfigsForGeneration([
+      ...nonTagConfigs,
+      ...desiredTagPageConfigs,
+    ]);
     fs.mkdirSync(path.dirname(preparedBundleNodeConfigPath), { recursive: true });
     fs.writeFileSync(
       preparedBundleNodeConfigPath,
-      stringifyBundleNodeConfig(projectBundleNodeConfigsForGeneration([
-        ...nonTagConfigs,
-        ...desiredTagPageConfigs,
-      ])),
+      stringifyBundleNodeConfig(preparedBundleNodeConfigs),
       'utf8'
     );
 
+    const preparedMarkdownByRelPath = new Map<string, string>();
+    const preparedFileList: string[] = [];
+
     if (rebuildInPlace) {
-      // 4) Copy tracked content into the generation-prepared source tree, with
-      // tags in its markdown rewritten to wikilinks pointing at tag pages, and
-      // the tag pages written into prepared_source_content/x-tagpages.
+      // 4) Copy tracked content into the generation-prepared source tree using the
+      // already-walked directory & entry lists (zero second directory walk).
       const prepared = new DirectoryRebuild(preparedSourceContentDir);
-      const copyTree = (relativeDirectory: string) => {
+      for (const relativeDirectory of walked.dirs) {
         prepared.mkdir(path.join(preparedSourceContentDir, relativeDirectory));
-        for (const entry of fs.readdirSync(path.join(trackedPageContentDir, relativeDirectory), { withFileTypes: true })) {
-          const relativePath = path.join(relativeDirectory, entry.name);
-          if (relativePath === tagPagesSubdirName) continue;
-          const source = path.join(trackedPageContentDir, relativePath);
-          const destination = path.join(preparedSourceContentDir, relativePath);
-          const markdown = trackedMarkdown.get(relativePath);
-          if (entry.isDirectory()) copyTree(relativePath);
-          else if (markdown !== undefined) prepared.writeFile(destination, rewriteObsidianTagsToWikiLinks(markdown, tagBodyToPageTitle));
-          else if (entry.isFile()) prepared.copyFile(source, destination);
-          else prepared.copyOther(source, destination);
+      }
+      for (const entry of walked.entries) {
+        const destination = path.join(preparedSourceContentDir, entry.relativePath);
+        const markdown = entry.isMarkdown ? trackedMarkdown.get(entry.relativePath) : undefined;
+        if (markdown !== undefined) {
+          const scan = trackedScans.get(entry.relativePath);
+          const finalMarkdown = scan?.hasTags
+            ? rewriteObsidianTagsFromScan(markdown, scan, tagBodyToPageTitle)
+            : markdown;
+          prepared.writeFile(destination, finalMarkdown);
+          preparedMarkdownByRelPath.set(entry.relativePath.split(path.sep).join('/'), finalMarkdown);
+          preparedFileList.push(destination);
+        } else if (entry.kind === 'file') {
+          prepared.copyFile(entry.fullPath, destination);
+          preparedFileList.push(destination);
+        } else {
+          prepared.copyOther(entry.fullPath, destination);
         }
-      };
-      copyTree('');
+      }
       prepared.mkdir(tagPagesDir);
       for (const [tagKey, exampleBody] of tagKeyToExampleBody.entries()) {
-        prepared.writeFile(path.join(tagPagesDir, `${tagKeyToPageTitle(tagKey)}.md`), tagPageContent(tagKey, exampleBody));
+        const tagFilename = `${tagKeyToPageTitle(tagKey)}.md`;
+        const content = tagPageContent(tagKey, exampleBody);
+        const tagFilePath = path.join(tagPagesDir, tagFilename);
+        prepared.writeFile(tagFilePath, content);
+        preparedMarkdownByRelPath.set(`${tagPagesSubdirName}/${tagFilename}`, content);
+        preparedFileList.push(tagFilePath);
       }
       prepared.finish();
     } else {
@@ -342,16 +436,33 @@ export function prepareGenerationSourceMaterial(
         fs.rmSync(tagPagesDir, { recursive: true, force: true });
       }
       fs.mkdirSync(tagPagesDir, { recursive: true });
+      for (const entry of walked.entries) {
+        if (entry.kind === 'file') {
+          preparedFileList.push(entry.fullPath);
+        }
+      }
       for (const [tagKey, exampleBody] of tagKeyToExampleBody.entries()) {
-        fs.writeFileSync(path.join(tagPagesDir, `${tagKeyToPageTitle(tagKey)}.md`), tagPageContent(tagKey, exampleBody), 'utf8');
+        const tagFilename = `${tagKeyToPageTitle(tagKey)}.md`;
+        const content = tagPageContent(tagKey, exampleBody);
+        const tagFilePath = path.join(tagPagesDir, tagFilename);
+        fs.writeFileSync(tagFilePath, content, 'utf8');
+        preparedMarkdownByRelPath.set(`${tagPagesSubdirName}/${tagFilename}`, content);
+        preparedFileList.push(tagFilePath);
       }
 
       // 5) Rewrite tags in prepared markdown to wikilinks pointing at tag pages
       for (const [relativePath, original] of trackedMarkdown) {
-        const rewritten = rewriteObsidianTagsToWikiLinks(original, tagBodyToPageTitle);
+        const scan = trackedScans.get(relativePath);
+        const posixRel = relativePath.split(path.sep).join('/');
+        if (!scan?.hasTags) {
+          preparedMarkdownByRelPath.set(posixRel, original);
+          continue;
+        }
+        const rewritten = rewriteObsidianTagsFromScan(original, scan, tagBodyToPageTitle);
         if (rewritten !== original) {
           fs.writeFileSync(path.join(preparedSourceContentDir, relativePath), rewritten, 'utf8');
         }
+        preparedMarkdownByRelPath.set(posixRel, rewritten);
       }
     }
 
@@ -361,6 +472,9 @@ export function prepareGenerationSourceMaterial(
       sourceContentDirectory: preparedSourceContentDir,
       bundleNodeConfigPath: preparedBundleNodeConfigPath,
       tagPageCount: desiredTagPageTitles.length,
+      markdownByRelativePath: preparedMarkdownByRelPath,
+      preparedFileList,
+      bundleNodeConfigs: preparedBundleNodeConfigs,
     };
   } catch (err) {
     prepareBase();

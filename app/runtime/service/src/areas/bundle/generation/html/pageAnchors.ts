@@ -91,8 +91,11 @@ export function plainText(tokens: Token[]): string {
 export const headingIds: MarkedExtension = {
   renderer: {
     heading({ tokens, depth }) {
+      if (!pageHeadingSlugs) {
+        return false;
+      }
       const slug = headingSlug(plainText(tokens));
-      if (!pageHeadingSlugs || !slug) {
+      if (!slug) {
         return false;
       }
       const repeats = pageHeadingSlugs.get(slug) ?? 0;
@@ -110,6 +113,7 @@ export const headingIds: MarkedExtension = {
  * table, list or quote; a caret elsewhere in a sentence is ordinary text.
  */
 export function styleBlockIds(markdown: string, { linkable }: { linkable: boolean }): string {
+  if (!markdown.includes('^')) return markdown;
   return replaceOutsideCode(
     markdown,
     /(^|[ \t])\^([a-zA-Z0-9][a-zA-Z0-9_-]*)(?=[ \t]*$)/gm,
@@ -139,13 +143,21 @@ const CUSTOM_HEADING_ID = /(?: +|^)\{#([a-z][\w-]*)\}(?: +|$)/i;
 // Headings are found with a plain marked instance, so finding them never
 // disturbs the page renderer's extensions.
 const headingLexer = new Marked({ gfm: true });
+const recentNoteHeadings = new Map<string, NoteHeading[]>();
+const MAX_RECENT_NOTE_HEADINGS = 512;
 
 /**
  * A note's headings in order, with the ids the page renderer gives them: an
  * explicit `{#id}`, or the heading's slug, numbered `-1`, `-2`, … when repeated.
  */
 export function noteHeadings(markdown: string): NoteHeading[] {
-  const text = markdown.replace(/\r\n?/g, '\n');
+  if (!markdown.includes('#') && !markdown.includes('=') && !markdown.includes('-')) {
+    return [];
+  }
+  const cached = recentNoteHeadings.get(markdown);
+  if (cached) return cached;
+
+  const text = markdown.includes('\r') ? markdown.replace(/\r\n?/g, '\n') : markdown;
   const headings: NoteHeading[] = [];
   const slugs = new Map<string, number>();
   const visit = (tokens: Token[], topLevel: boolean, offset: number) => {
@@ -177,11 +189,21 @@ export function noteHeadings(markdown: string): NoteHeading[] {
   visit(headingLexer.lexer(text), true, 0);
 
   // A top-level section ends at the next top-level heading of the same or a higher level.
-  headings.forEach((heading, index) => {
-    if (!heading.section) return;
-    const next = headings.slice(index + 1).find(h => h.section && h.depth <= heading.depth);
-    if (next?.section) heading.section.end = next.section.start;
-  });
+  for (let index = 0; index < headings.length; index++) {
+    const heading = headings[index];
+    if (!heading.section) continue;
+    for (let j = index + 1; j < headings.length; j++) {
+      const next = headings[j];
+      if (next.section && next.depth <= heading.depth) {
+        heading.section.end = next.section.start;
+        break;
+      }
+    }
+  }
+  if (recentNoteHeadings.size >= MAX_RECENT_NOTE_HEADINGS) {
+    recentNoteHeadings.delete(recentNoteHeadings.keys().next().value!);
+  }
+  recentNoteHeadings.set(markdown, headings);
   return headings;
 }
 
@@ -192,18 +214,24 @@ export function noteHeadings(markdown: string): NoteHeading[] {
  * the ones under the previous one. The first match wins.
  */
 export function findHeading(headings: NoteHeading[], chain: string[]): NoteHeading | undefined {
-  let scope = headings;
+  let scopeStart = 0;
+  let scopeEnd = headings.length;
   let found: NoteHeading | undefined;
   for (const name of chain) {
     const slug = headingSlug(name);
-    found = scope.find(heading => headingSlug(heading.text) === slug);
-    if (!found) return undefined;
-    const under: NoteHeading[] = [];
-    for (const heading of headings.slice(headings.indexOf(found) + 1)) {
-      if (heading.depth <= found.depth) break;
-      under.push(heading);
+    let foundIndex = -1;
+    for (let i = scopeStart; i < scopeEnd; i++) {
+      if (headingSlug(headings[i].text) === slug) {
+        foundIndex = i;
+        break;
+      }
     }
-    scope = under;
+    if (foundIndex < 0) return undefined;
+    found = headings[foundIndex];
+    scopeStart = foundIndex + 1;
+    let end = scopeStart;
+    while (end < headings.length && headings[end].depth > found.depth) end++;
+    scopeEnd = end;
   }
   return found;
 }

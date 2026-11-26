@@ -15,8 +15,31 @@ limitations under the License.
 */
 
 import { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
+import type { EncodedBundleNodeKey } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeKey.js';
 import type { BundleRouteTable } from './bundleRoutePlanner.js';
 export { makeBundleNodeKey, bundleNodeConfigToKey } from '../../../../shared/bundle-node/nodeKeys.js';
+
+export interface RenderContentCache {
+  /** Raw markdown text keyed by POSIX relative path under `baseDir` (without a leading slash). */
+  rawByRelPath: Map<string, string>;
+  /** Cleaned markdown text (frontmatter and comments removed) keyed by absolute file path. */
+  cleanedByPath: Map<string, string>;
+  /** Base directory that `rawByRelPath` keys are relative to. */
+  baseDir: string;
+}
+
+export interface PrepareScrubbedSourceResult {
+  /** Scrubbed markdown text keyed by POSIX relative path (without a leading slash). */
+  scrubbedMarkdownByRelPath: Map<string, string>;
+  /** POSIX relative paths of all files kept in the scrubbed source directory. */
+  keptGraphPaths: Set<string>;
+  /** Lowercased NFC basenames and stems of files omitted during scrubbing. */
+  omittedFileStems: Set<string>;
+  /** Per-page set of wikilink inner texts replaced during scrubbing. */
+  scrubbedWikilinksByPage: Map<EncodedBundleNodeKey, Set<string>>;
+  /** True if any kept Excalidraw file was modified during scrubbing. */
+  excalidrawModified: boolean;
+}
 
 export interface BundleNodeConfigMap {
   [pageKey: string]: BundleNodeConfig;
@@ -69,6 +92,22 @@ export interface RenderOptions {
   srsEnabled?: boolean;
   searchEnabled?: boolean;
   folderNavigation?: FolderNavigationRenderOptions;
+  /** Per-generation cache for `normalizePageTitle` results. */
+  normalizedTitleCache?: Map<string, string>;
+  /** Per-generation in-memory markdown content cache. */
+  contentCache?: RenderContentCache;
+  /** Optional final HTML transform run before writing (e.g. version-awareness injection). */
+  transformFinalHtml?: (html: string) => string;
+  /** When true, skip synchronous disk write and let the caller write the returned HTML. */
+  deferWrite?: boolean;
+  /** Pre-compiled Handlebars page template reused across pages in a generation run. */
+  pageTemplate?: (ctx: Record<string, unknown>) => string;
+  /** Per-generation set of destination asset paths already copied during this run. */
+  copiedAssetPaths?: Set<string>;
+  /** Per-generation set of output directories known to already exist on disk. */
+  createdDirs?: Set<string>;
+  /** Optional async asset copy scheduler so embedded assets avoid synchronous stat/copy. */
+  enqueueAssetCopy?: (src: string, dest: string) => void;
 }
 
 export interface FolderNavigationPage {

@@ -32,28 +32,34 @@ const START_TAG = /<([A-Za-z][^\s/>]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^
 const ATTRIBUTE = /\s+([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
 const ADDRESS_ATTRIBUTES = new Set(['href', 'src', 'action', 'formaction', 'data', 'xlink:href', 'poster', 'background']);
 const SCRIPT_ADDRESS = /^(?:java|vb)script:/i;
+const MAY_CONTAIN_SCRIPT = /script|\son|href|src|action|data|poster|background/i;
+const HAS_SCRIPT_TAG = /<\/?script\b/i;
 
 function runsScript(name: string, rawValue: string | undefined): boolean {
   const lower = name.toLowerCase();
   if (lower.startsWith('on') || lower === 'srcdoc') return true;
   if (!ADDRESS_ATTRIBUTES.has(lower) || rawValue === undefined) return false;
+  if (!rawValue.includes(':') && !rawValue.includes('&')) return false;
   // Browsers decode entities and ignore whitespace and control characters in a scheme.
-  const value = he.decode(rawValue.replace(/^["']|["']$/g, '')).replace(/[\u0000- ]/g, '');
+  const unquoted = rawValue.replace(/^["']|["']$/g, '');
+  const decoded = unquoted.includes('&') ? he.decode(unquoted) : unquoted;
+  const value = decoded.replace(/[\u0000- ]/g, '');
   return SCRIPT_ADDRESS.test(value);
 }
 
 export function removeScripts(html: string): string {
-  return html
-    .replace(SCRIPT_ELEMENT, '')
-    .replace(START_TAG, (tag: string, name: string, attributes: string, end: string) => {
-      let removed = false;
-      const kept = attributes.replace(ATTRIBUTE, (attribute: string, attributeName: string, value?: string) => {
-        if (!runsScript(attributeName, value)) return attribute;
-        removed = true;
-        return '';
-      });
-      return removed ? `<${name}${kept}${end}>` : tag;
+  if (!html.includes('<') || !MAY_CONTAIN_SCRIPT.test(html)) return html;
+  const withoutScripts = HAS_SCRIPT_TAG.test(html) ? html.replace(SCRIPT_ELEMENT, '') : html;
+  return withoutScripts.replace(START_TAG, (tag: string, name: string, attributes: string, end: string) => {
+    if (!attributes) return tag;
+    let removed = false;
+    const kept = attributes.replace(ATTRIBUTE, (attribute: string, attributeName: string, value?: string) => {
+      if (!runsScript(attributeName, value)) return attribute;
+      removed = true;
+      return '';
     });
+    return removed ? `<${name}${kept}${end}>` : tag;
+  });
 }
 
 /** Applies removeScripts to the raw HTML in Markdown that marked renders. */

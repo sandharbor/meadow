@@ -50,6 +50,7 @@ export function clearBundleGuidCache(bundleSlug?: string): void {
 
 /** Internal: Adds [bundle GUID] prefix and delegates to main logger. */
 function _logBundle(bundleSlug: string, message: string, level: LogLevel): void {
+  if (!logger.isLevelEnabled(level)) return;
   const bundleGuid = _loadBundleGuid(bundleSlug);
   logger.log(level, `[bundle ${bundleGuid}] ${message}`);
 }
