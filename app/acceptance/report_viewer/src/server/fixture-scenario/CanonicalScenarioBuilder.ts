@@ -194,6 +194,11 @@ export class CanonicalScenarioBuilder {
   // alongside acceptance concepts.
   addKeyFrame(docId: string, filename: string): void {
     this.keyFrames.push({ docId, filename, timestamp: this.current().atIso });
+    // Explicit synthetic placeholder, not a captured Meadow screen. Keep the
+    // canonical fixture's declared media complete for static-export verification.
+    writeFileSync(path.join(this.testDir, filename), Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64',
+    ));
   }
 
   // Write keyframes.json. Called by the orchestrator at the end.

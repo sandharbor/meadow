@@ -1,3 +1,4 @@
+import { reportAssetUrl } from '../staticExport.ts'
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { useEffect, useRef, useState } from 'react';
@@ -95,7 +96,7 @@ export function ScenarioDocumentation({ runId, scenario, sections, options, docu
       </div>;
       if (event.kind === 'screenshot') {
         const name = documentNames[event.docId] ?? event.docId;
-        const url = `/api/${encodeURIComponent(runId)}/${encodeURIComponent(scenario)}/keyframe-file/${encodeURIComponent(event.filename)}`;
+        const url = reportAssetUrl(`/api/${encodeURIComponent(runId)}/${encodeURIComponent(scenario)}/keyframe-file/${encodeURIComponent(event.filename)}`);
         return options.screenshots && <figure key={index} className="max-w-xs">
           <a href={url} target="_blank" rel="noreferrer" aria-label={`Enlarge screenshot: ${name}`}>
             <img src={url} loading="lazy" alt={name} className="h-auto w-full rounded border border-neutral-200 hover:border-brand-400" />

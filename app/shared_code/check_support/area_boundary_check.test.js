@@ -25,6 +25,26 @@ test('source discovery skips third-party renderers vendored for generated bundle
   const appScript = f.write(`${shared}/meadow-pdf.js`, 'window.MeadowPdf;');
   assert.deepEqual(walkBoundarySources(path.join(f.directory, 'app')), [appScript]);
 });
+test('source discovery retains real sources when a test repository entry disappears after enumeration', t => {
+  const f = fixture(t);
+  const source = f.write('app/source.ts', 'export const value = 1;');
+  const transient = f.write('app/native-generated/pages/unchanged.md', 'temporary test data');
+  const read = fs.readdirSync;
+  t.mock.method(fs, 'readdirSync', (directory, ...args) => {
+    const entries = read(directory, ...args);
+    if (directory === path.dirname(transient)) fs.rmSync(transient);
+    return entries;
+  });
+  fs.symlinkSync(path.join(f.directory, 'vanished-repository'), path.join(f.directory, 'app/transient-link'));
+  assert.deepEqual(walkBoundarySources(path.join(f.directory, 'app')), [source]);
+});
+test('source discovery still reports read failures other than removed entries', t => {
+  const f = fixture(t);
+  const directory = path.join(f.directory, 'app');
+  fs.mkdirSync(directory);
+  t.mock.method(fs, 'readdirSync', () => { throw Object.assign(new Error('Permission denied'), { code: 'EACCES' }); });
+  assert.throws(() => walkBoundarySources(directory), /Permission denied/);
+});
 function fixture(t) {
   const directory = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'area-boundaries-')));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));

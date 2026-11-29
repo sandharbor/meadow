@@ -4,13 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "e2e:export": "playwright test -c e2e/export.playwright.config.ts",
     "start": "concurrently \"npm run server\" \"npm run client\"",
     "server": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --preserve-symlinks --preserve-symlinks-main\" node node_modules/nodemon/bin/nodemon.js --ext ts,js,json --exec \"node node_modules/tsx/dist/cli.mjs\" src/server/index.ts",
     "client": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",
     "e2e": "playwright test -c e2e/playwright.config.ts",
-    "e2e:install": "playwright install chromium"
+    "e2e:install": "playwright install chromium",
+    "e2e:reference:local": "REPORT_WEBSITE_TARGET=local playwright test -c e2e/export.playwright.config.ts",
+    "e2e:reference": "npm run e2e:reference:local && npm run e2e:export"
   },
   "dependencies": {
     "@types/prismjs": "^1.26.6",

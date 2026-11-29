@@ -1,0 +1,20 @@
+/* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
+export interface ExportResource { file: string; status: number; contentType: string }
+export interface SpecRunExport {
+  version: 1;
+  runIds: string[];
+  exportedAt: string;
+  viewerRevision: string;
+  viewerUncommitted: boolean;
+  resources: Record<string, ExportResource>;
+  /** File lookup tables are fetched only when a visitor opens a historical file. */
+  gitFileTrees?: Record<string, string>;
+}
+
+/** Query ordering is irrelevant; escaped file paths remain a single URL segment. */
+export function exportResourceKey(input: string): string {
+  const url = new URL(input, 'https://meadow.invalid');
+  url.searchParams.sort();
+  const pathname = url.pathname.replace(/(\/keyframe-file\/)(.*)$/, (_match, prefix: string, file: string) => prefix + file.replace(/%2f/gi, '/'));
+  return pathname.replace(/%[a-f0-9]{2}/gi, value => value.toUpperCase()) + url.search;
+}

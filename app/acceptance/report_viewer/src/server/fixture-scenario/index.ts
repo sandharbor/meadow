@@ -29,7 +29,6 @@ export const FIXTURE_RUN_ID = "__fixture";
 export const FIXTURE_TEST_SLUG = "canonical";
 
 const ARTIFACTS_BASE = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
-const FIXTURE_DIR = path.join(ARTIFACTS_BASE, FIXTURE_RUN_ID, FIXTURE_TEST_SLUG);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK_VIDEO_PATH = path.join(HERE, "assets", "mock-video.webm");
@@ -40,7 +39,7 @@ const SCENARIO_SOURCE_PATH = path.join(HERE, "canonical-scenario.ts");
 // ordering does.
 const EPOCH_ISO = "2026-01-01T12:00:00.000Z";
 
-function writeFixtureTelemetry(): void {
+function writeFixtureTelemetry(FIXTURE_DIR: string): void {
   const epochMs = new Date(EPOCH_ISO).getTime();
   const line = (
     offsetMs: number,
@@ -93,7 +92,8 @@ function writeFixtureTelemetry(): void {
   writeFileSync(path.join(FIXTURE_DIR, "backend-telemetry.jsonl"), `${events.join("\n")}\n`);
 }
 
-export async function generateFixtureScenario(): Promise<string> {
+export async function generateFixtureScenario(artifactsRoot = path.dirname(ARTIFACTS_BASE)): Promise<string> {
+  const FIXTURE_DIR = path.join(artifactsRoot, 'current', FIXTURE_RUN_ID, FIXTURE_TEST_SLUG);
   // Wipe and recreate so each refresh starts from a known-empty state.
   if (existsSync(FIXTURE_DIR)) {
     rmSync(FIXTURE_DIR, { recursive: true, force: true });
@@ -106,7 +106,7 @@ export async function generateFixtureScenario(): Promise<string> {
   buildCanonicalScenario(builder);
   builder.finalize();
   builder.flushKeyFrames();
-  writeFixtureTelemetry();
+  writeFixtureTelemetry(FIXTURE_DIR);
 
   // Required scalar files the assembler reads.
   writeFileSync(path.join(FIXTURE_DIR, "start-time.txt"), builder.ticker.startIso());

@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 import { useState, useEffect } from 'react'
+import { isStaticExport } from '../staticExport.ts'
 import { Link } from 'react-router-dom'
 import { categorizeScenarios, StatusBadge } from './scenarioCategories.tsx'
 
@@ -112,7 +113,7 @@ export default function RunsList() {
     <div className="max-w-3xl mx-auto p-6">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-bold text-neutral-800">Test Runs</h2>
-        <button
+        {!isStaticExport() && <button
           onClick={() => setArchiveMode(!archiveMode)}
           className={`text-xs px-3 py-1 rounded border transition-colors ${
             archiveMode
@@ -121,7 +122,7 @@ export default function RunsList() {
           }`}
         >
           {archiveMode ? 'Cancel' : 'Archive…'}
-        </button>
+        </button>}
       </div>
       <div className="space-y-2">
         {runs.map((run) => {

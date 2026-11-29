@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "export:website": "NODE_OPTIONS=\"${NODE_OPTIONS:-} --preserve-symlinks --preserve-symlinks-main\" node node_modules/tsx/dist/cli.mjs src/exportWebsite.ts",
     "postinstall": "node scripts/ensure-node-pty.mjs && node scripts/link-agent-eval-package-views.mjs",
     "test": "npx playwright test",
     "test:headed": "npx playwright test --headed",

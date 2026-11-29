@@ -1,5 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { useCallback, useEffect, useState } from 'react';
+import { isStaticExport } from '../staticExport.ts';
 import { Link } from 'react-router-dom';
 import { emptyReviews, findReview, type ReviewData } from '../../scenarioReviews.js';
 export function useScenarioReviews() {
@@ -63,6 +64,7 @@ export function ReviewActions({ runId, scenario, reviews, update, onDone }: {
 }
 export function ScenarioReviewMenu(props: Parameters<typeof ReviewActions>[0]) {
   const [open, setOpen] = useState(false);
+  if (isStaticExport()) return null;
   return <div className="relative">
     <button aria-label={`Review actions for ${props.scenario.testName}`} aria-expanded={open}
       className="cursor-pointer rounded px-2 text-neutral-500 hover:bg-neutral-100" onClick={() => setOpen(!open)}>…</button>

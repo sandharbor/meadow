@@ -1,3 +1,4 @@
+import { reportAssetUrl } from '../staticExport.ts'
 import { useGitBranches, type BranchRevision } from './useGitBranches'
 /*
 Copyright 2026 Sand Harbor Software, LLC
@@ -1003,23 +1004,28 @@ export default function ScenarioViewer() {
     }
 
     const snap = s3Commits[currentS3Index]
+    let cancelled = false
     fetchS3Data(snap.commitHash)
       .then((objects) => {
+        if (cancelled) return
         setS3Objects(objects)
-        setCurrentS3Key((prev) => (prev && prev in objects) ? prev : null)
+        // Tick history includes removed objects and their previous contents.
+        // A background commit read must not clear that tick's selection.
+        if (ticks.length === 0) setCurrentS3Key((prev) => (prev && prev in objects) ? prev : null)
       })
-      .catch(() => setS3Objects({}))
+      .catch(() => { if (!cancelled) setS3Objects({}) })
 
     // Fetch previous commit for diffing
     if (currentS3Index > 0) {
       const prevSnap = s3Commits[currentS3Index - 1]
       fetchS3Data(prevSnap.commitHash)
-        .then((objects) => setPrevS3Objects(objects))
-        .catch(() => setPrevS3Objects({}))
+        .then((objects) => { if (!cancelled) setPrevS3Objects(objects) })
+        .catch(() => { if (!cancelled) setPrevS3Objects({}) })
     } else {
       setPrevS3Objects({})
     }
-  }, [currentS3Index, s3Commits, fetchS3Data])
+    return () => { cancelled = true }
+  }, [currentS3Index, s3Commits, fetchS3Data, ticks.length])
 
   useEffect(() => {
     setS3DiffMode(true)
@@ -2098,7 +2104,7 @@ export default function ScenarioViewer() {
               syncToVideoTime()
             }}
           >
-            <source src={`${API}/video.webm`} type="video/webm" />
+            <source src={reportAssetUrl(`${API}/video.webm`)} type="video/webm" />
           </video>
           <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs lg:flex-nowrap lg:items-start">
             <button
@@ -2201,7 +2207,8 @@ export default function ScenarioViewer() {
                             return (
                               <img
                                 key={`${kf.filename}:${kf.docId}`}
-                                src={`${API}/keyframe-file/${kf.filename}`}
+                                src={reportAssetUrl(`${API}/keyframe-file/${kf.filename}`)}
+                                alt={`Screenshot: ${concepts.find(concept => concept.id === kf.docId)?.name ?? kf.docId}`}
                                 className={`block cursor-pointer transition-all border ${
                                   highlighted ? 'ring-2 ring-brand-500 opacity-100 border-brand-500' :
                                   isHighlighted ? 'opacity-40 border-neutral-300' : 'opacity-100 hover:ring-1 hover:ring-brand-300 border-neutral-400'
@@ -2259,7 +2266,7 @@ export default function ScenarioViewer() {
               >
                 <div className="bg-white rounded-lg shadow-xl border border-neutral-200 overflow-hidden">
                   <img
-                    src={`${API}/keyframe-file/${hoveredKeyFrame.filename}`}
+                    src={reportAssetUrl(`${API}/keyframe-file/${hoveredKeyFrame.filename}`)}
                     className="block"
                     style={{ width: popupWidth, height: 'auto' }}
                   />
@@ -2741,6 +2748,8 @@ export default function ScenarioViewer() {
             )}
             <pre
               ref={testCodeRef}
+              role="region"
+              aria-label="Test source"
               className="flex-1 min-h-0 overflow-auto m-0 text-xs leading-relaxed"
             >
               {displayedProse && <div role="region" aria-label="Scenario name and description"
@@ -2851,7 +2860,7 @@ export default function ScenarioViewer() {
                                   event.stopPropagation()
                                   if (frame.timestamp && videoRef.current) videoRef.current.currentTime = Math.max(0, toVideoTime(new Date(frame.timestamp).getTime()))
                                 }}>
-                                <img src={`${API}/keyframe-file/${frame.filename}`} alt="" className="h-7 w-11 rounded-sm border border-neutral-200 object-cover" />
+                                <img src={reportAssetUrl(`${API}/keyframe-file/${frame.filename}`)} alt="" className="h-7 w-11 rounded-sm border border-neutral-200 object-cover" />
                                 {concept?.name ?? frame.docId}
                                 </button>
                                 </DocumentPillFrame>
@@ -3833,6 +3842,8 @@ function ResourceChangePane({
   return (
     <div
       data-testid={testId}
+      role="region"
+      aria-label={title}
       className="min-h-[220px] flex-1 flex flex-col overflow-hidden border-b border-neutral-200 last:border-b-0"
     >
       <div
@@ -3934,7 +3945,7 @@ function ResourceChangePane({
             />
           )}
         </div>
-        <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
+        <div role="region" aria-label={`${title} contents`} className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">
           <ResourceContentViewer
             view={contentView}
             diffMode={diffMode}
@@ -4452,6 +4463,10 @@ function TreeNodeView({ node, prefix, depth, changedSet, addedSet, removedSet, f
             return (
               <div
                 key={fullPath}
+                role="button"
+                tabIndex={0}
+                aria-label={fullPath}
+                onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onSelectFile(fullPath) } }}
                 data-file-path={fullPath}
                 data-file-status={status}
                 {...(isIgnored && { 'data-file-ignored': 'true' })}
@@ -4473,6 +4488,10 @@ function TreeNodeView({ node, prefix, depth, changedSet, addedSet, removedSet, f
           return (
             <div
               key={fullPath}
+              role="button"
+              tabIndex={0}
+              aria-label={fullPath}
+              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.stopPropagation(); onSelectFile(fullPath) } }}
               className={`py-0.5 cursor-pointer whitespace-nowrap overflow-hidden text-ellipsis hover:bg-neutral-100 ${
                 isSelected ? 'bg-neutral-200 text-neutral-900' : ''
               } ${isAdded ? 'text-green-600' : isRemoved ? 'text-red-500 line-through opacity-70' : isChanged ? 'text-yellow-600' : ''}`}

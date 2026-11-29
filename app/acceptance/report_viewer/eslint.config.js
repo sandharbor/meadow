@@ -32,7 +32,7 @@ export default [
     }
   },
   {
-    files: ['src/server/**/*.ts'],
+    files: ['src/server/**/*.ts', 'src/staticExport.ts'],
     languageOptions: {
       parser: typescriptParser,
       parserOptions: {
@@ -45,9 +45,12 @@ export default [
         __dirname: 'readonly',
         __filename: 'readonly',
         Buffer: 'readonly',
+        fetch: 'readonly',
+        URL: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
-        global: 'readonly'
+        global: 'readonly',
+        URLSearchParams: 'readonly'
       }
     },
     plugins: {
@@ -90,6 +93,7 @@ export default [
         Event: 'readonly',
         Response: 'readonly',
         RequestInit: 'readonly',
+        URL: 'readonly',
         ResizeObserver: 'readonly',
       }
     },
@@ -127,6 +131,8 @@ export default [
         __dirname: 'readonly',
         __filename: 'readonly',
         Buffer: 'readonly',
+        fetch: 'readonly',
+        URL: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
         HTMLVideoElement: 'readonly',

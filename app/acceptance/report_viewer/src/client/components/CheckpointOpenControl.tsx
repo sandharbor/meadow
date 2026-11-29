@@ -1,6 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { useEffect, useRef, useState } from 'react'
+import { isStaticExport } from '../staticExport.ts'
 import { resolveDevToolsUrl } from '../devTools.ts'
 
 type ServiceTarget = 'local' | 'hosted'
@@ -33,6 +34,7 @@ export function CheckpointOpenControl({ runId, scenario, index }: { runId: strin
   const container = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (isStaticExport()) { setUnavailable('Opening this checkpoint requires a Meadow runtime.'); return }
     let cancelled = false
     setOption(null); setUnavailable(null); setStatus(null)
     resolveDevToolsUrl()

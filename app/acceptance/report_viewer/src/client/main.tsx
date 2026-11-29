@@ -16,7 +16,10 @@ limitations under the License.
 
 import React, { useEffect, useRef, useState } from 'react'
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter, Routes, Route, Link, useNavigate, useParams, useMatch } from 'react-router-dom'
+import { installExportDataSource, isStaticExport } from './staticExport.ts'
+installExportDataSource()
+const ReportRouter = isStaticExport() ? HashRouter : BrowserRouter
+import { BrowserRouter, HashRouter, Routes, Route, Link, useNavigate, useParams, useMatch } from 'react-router-dom'
 import ConceptPage from './components/ConceptPage.tsx'
 import RunsList from './components/RunsList.tsx'
 import RunDetail from './components/RunDetail.tsx'
@@ -152,7 +155,9 @@ const AgentBreadcrumbs: React.FC = () => {
 // context-aware: "Copy path" shows only on a scenario page, but "Open test
 // scenario artifact" is reachable from anywhere so the user can jump to the
 // regenerable fixture from the runs list, a run detail, or another scenario.
-const AppActionsMenu: React.FC = () => {
+const AppActionsMenu: React.FC = () => isStaticExport() ? null : <LiveAppActionsMenu />
+
+const LiveAppActionsMenu: React.FC = () => {
   const match = useMatch('/:runId/:testSlug')
   const { runId, testSlug } = match && !['agents', 'concepts'].includes(match.params.runId ?? '') ? match.params : {}
   const onScenario = Boolean(runId && testSlug)
@@ -248,9 +253,9 @@ const ReportsNavigation: React.FC = () => {
         <Link to="/" className="rounded px-2 py-1 font-semibold text-neutral-600 hover:bg-white hover:text-neutral-900">
           E2E runs
         </Link>
-        <Link to="/agents" className="rounded px-2 py-1 font-semibold text-neutral-600 hover:bg-white hover:text-neutral-900">
+        {!isStaticExport() && <Link to="/agents" className="rounded px-2 py-1 font-semibold text-neutral-600 hover:bg-white hover:text-neutral-900">
           Agent evaluations
-        </Link>
+        </Link>}
       </div>
     </>
   )
@@ -262,7 +267,7 @@ const AppHeader: React.FC = () => {
   const agentRunListing = useMatch('/agents/:runId')
   const scenario = useMatch('/:runId/:testSlug')
   const onScenario = Boolean(scenario && !['agents', 'concepts'].includes(scenario.params.runId ?? ''))
-  const showOpenDev = Boolean(reportsHome || runListing || agentRunListing)
+  const showOpenDev = !isStaticExport() && Boolean(reportsHome || runListing || agentRunListing)
   return (
     <header className={`bg-white border-b border-neutral-200 px-4 py-2 items-center flex-shrink-0 ${onScenario ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 lg:flex lg:gap-4' : 'flex gap-4'}`}>
       <Routes>
@@ -286,7 +291,7 @@ const AppHeader: React.FC = () => {
 
 const App: React.FC = () => {
   return (
-    <BrowserRouter basename={document.querySelector('meta[name="meadow-report-base"]')?.getAttribute('content') || '/'} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <ReportRouter basename={isStaticExport() ? '/' : document.querySelector('meta[name="meadow-report-base"]')?.getAttribute('content') || '/'} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <div className="h-full flex flex-col">
         <AppHeader />
         <div className="flex-1 min-h-0">
@@ -301,7 +306,7 @@ const App: React.FC = () => {
           </Routes>
         </div>
       </div>
-    </BrowserRouter>
+    </ReportRouter>
   )
 }
 

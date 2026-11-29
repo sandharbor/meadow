@@ -16,14 +16,28 @@ const isTest = file => /(?:^|\/)(?:test|tests|__tests__)\/|\.(?:test|spec)\.[^.]
 const isSource = file => extensions.test(file) && !vendoredBundleAssets.test(file)
   && !file.split(path.sep).some(part => excludedFolders.has(part));
 export function walkBoundarySources(directory, seen = new Set()) {
-  if (!fs.existsSync(directory)) return [];
-  const real = canonical(directory);
-  if (seen.has(real)) return [];
-  seen.add(real);
-  return fs.readdirSync(directory).flatMap(name => {
+  let entries;
+  try {
+    if (!fs.existsSync(directory)) return [];
+    const real = canonical(directory);
+    if (seen.has(real)) return [];
+    seen.add(real);
+    entries = fs.readdirSync(directory);
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+  return entries.flatMap(name => {
     if (excludedFolders.has(name)) return [];
     const file = path.join(directory, name);
-    return fs.statSync(file).isDirectory() ? walkBoundarySources(file, seen) : isSource(file) ? [canonical(file)] : [];
+    try {
+      return fs.statSync(file).isDirectory() ? walkBoundarySources(file, seen) : isSource(file) ? [canonical(file)] : [];
+    } catch (error) {
+      // Native tests rebuild their temporary repositories during quickcheck.
+      // A vanished entry is no longer a source; other read errors still fail.
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
   });
 }
 

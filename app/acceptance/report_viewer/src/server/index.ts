@@ -1,3 +1,5 @@
+import { gitChangedFiles, gitFileContentAtRevision, gitFilesAtRevision } from './gitFiles.ts';
+import { keyframeFilePath } from './keyframeFiles.ts';
 import { readGitBranches } from './gitBranches.js';
 /*
 Copyright 2026 Sand Harbor Software, LLC
@@ -23,6 +25,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync 
 import { execFileSync, execSync } from "child_process";
 import os from "os";
 import path from "path";
+import { pathToFileURL } from 'node:url';
 import { readConceptImplementations } from '../../../e2e/src/artifacts/conceptImplementations.js';
 import { testSourceDisplay } from '../testSourceDisplay.ts';
 import { testSourceLocations, checkpointSourceBlocks } from '../testSourceLocations.ts';
@@ -56,7 +59,7 @@ import { readBoundaryMap, boundaryDocument } from './boundaryMap.ts';
 
 const documentRegistry = await loadDocumentRegistry();
 
-const ARTIFACTS_ROOT = path.join(os.homedir(), "meadow-e2e-artifacts");
+const ARTIFACTS_ROOT = process.env.REPORT_VIEWER_ARTIFACTS_ROOT || path.join(os.homedir(), "meadow-e2e-artifacts");
 const CURRENT_ARTIFACTS_ROOT = path.join(ARTIFACTS_ROOT, "current");
 const ARCHIVED_ARTIFACTS_ROOT = path.join(ARTIFACTS_ROOT, "archived");
 const AGENT_EVAL_ARTIFACTS_ROOT = process.env.AGENT_EVAL_ARTIFACTS_ROOT
@@ -66,7 +69,7 @@ const CURRENT_AGENT_EVAL_ARTIFACTS_ROOT = path.join(
   "current",
 );
 
-const app = express();
+export const app = express();
 app.use(express.json({ limit: '16kb' }));
 const scenarioReviews = new ScenarioReviewStore(path.join(ARTIFACTS_ROOT, 'scenario-reviews.json'));
 app.get('/api/scenario-reviews', (_req, res) => {
@@ -328,7 +331,7 @@ async function ensureFreshFixtureScenario(): Promise<void> {
   if (upToDate) return;
 
   fixtureRegenInflight = (async () => {
-    await generateFixtureScenario();
+    await generateFixtureScenario(ARTIFACTS_ROOT);
     fixtureLastSourceMtime = sourceMtime;
   })().finally(() => {
     fixtureRegenInflight = null;
@@ -381,6 +384,7 @@ app.get('/api/concepts', (req, res) => {
 });
 
 const conceptAppRoot = path.resolve(import.meta.dirname, '../../../..');
+const exportImplementations = process.env.REPORT_VIEWER_EXPORT === '1' ? readConceptImplementations(conceptAppRoot) : undefined;
 let boundaryCache: ReturnType<typeof readBoundaryMap> | undefined;
 let boundaryCacheTime = 0;
 function currentBoundaries(refresh = false) {
@@ -398,7 +402,7 @@ app.get('/api/concepts/:conceptId', (req, res) => {
   try {
     const catalog = reportDocuments(req.query.run);
     const code = req.params.conceptId.startsWith('code-boundary/') ? currentBoundaries().entries.find(entry => entry.id === req.params.conceptId) : undefined;
-    const implementations = readConceptImplementations(conceptAppRoot);
+    const implementations = exportImplementations ?? readConceptImplementations(conceptAppRoot);
     const linkedIds = code ? new Set(implementations.entries.filter(entry => entry.file === code.implementationFile && (entry.symbol === code.implementationSymbol || entry.symbol.startsWith(`${code.implementationSymbol}.`))).map(entry => entry.conceptId)) : new Set<string>();
     const explanations = catalog.documents.filter(doc => linkedIds.has(doc.id)).map(doc => ({ id: doc.id, name: doc.name }));
     const document = code ? boundaryDocument(code, explanations) : catalog.documents.find(value => value.id === req.params.conceptId);
@@ -412,7 +416,7 @@ app.get('/api/concepts/:conceptId', (req, res) => {
   } catch (error) { return res.status(500).json({ error: String(error) }); }
 });
 app.get('/api/concepts/:conceptId/implementation', (req, res) => {
-  const entry = readConceptImplementations(conceptAppRoot).entries.find(value => value.conceptId === req.params.conceptId
+  const entry = (exportImplementations ?? readConceptImplementations(conceptAppRoot)).entries.find(value => value.conceptId === req.params.conceptId
     && value.file === req.query.file && String(value.line) === req.query.line && value.role === req.query.role);
   if (!entry) return res.status(404).json({ error: 'Implementation not found in current code' });
   return res.json({ ...entry, content: readFileSync(path.join(conceptAppRoot, entry.file), 'utf8') });
@@ -1236,15 +1240,12 @@ app.get("/api/:runId/:testSlug/backend-telemetry", (req, res) => {
 
 // API: key frame image
 // Serve keyframe by exact filename (supports incremented names like keyframe-callout-2.png)
-app.get("/api/:runId/:testSlug/keyframe-file/:filename", (req, res) => {
+app.get("/api/:runId/:testSlug/keyframe-file/*", (req, res) => {
   const dir = safeScenarioDir(req.params.runId, req.params.testSlug);
   if (!dir) return res.status(404).send("Scenario not found");
 
-  // Only allow keyframe-*.png filenames to prevent path traversal
-  const { filename } = req.params;
-  if (!/^keyframe-[\w-]+\.png$/.test(filename)) return res.status(400).send("Invalid filename");
-
-  const filePath = path.join(dir, filename);
+  const filePath = keyframeFilePath(dir, (req.params as Record<string, string>)["0"]);
+  if (!filePath) return res.status(400).send("Invalid filename");
   if (existsSync(filePath)) {
     res.sendFile(filePath);
   } else {
@@ -1320,24 +1321,7 @@ app.get("/api/:runId/:testSlug/home-commits", (req, res) => {
       const timelineEntry = timelineMap.get(hash);
       const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
 
-      let changedFiles: string[] = [];
-      if (prevHash) {
-        changedFiles = execSync(
-          `git diff-tree --no-commit-id --name-only -r ${prevHash} ${hash}`,
-          { cwd: meadowHomeStateRepo, encoding: "utf8" }
-        )
-          .trim()
-          .split("\n")
-          .filter(Boolean);
-      } else {
-        changedFiles = execSync(`git ls-tree -r --name-only ${hash}`, {
-          cwd: meadowHomeStateRepo,
-          encoding: "utf8",
-        })
-          .trim()
-          .split("\n")
-          .filter(Boolean);
-      }
+      const changedFiles = gitChangedFiles(meadowHomeStateRepo, hash, prevHash);
 
       commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
       prevHash = hash;
@@ -1358,13 +1342,7 @@ app.get("/api/:runId/:testSlug/home-commit/:hash", (req, res) => {
     return res.status(404).json({ error: "No state repo" });
   }
   try {
-    const files = execSync(`git ls-tree -r --name-only ${req.params.hash}`, {
-      cwd: meadowHomeStateRepo,
-      encoding: "utf8",
-    })
-      .trim()
-      .split("\n")
-      .filter(Boolean);
+    const files = gitFilesAtRevision(meadowHomeStateRepo, req.params.hash);
     res.json(files);
   } catch {
     res.status(404).json({ error: "Commit not found" });
@@ -1382,10 +1360,7 @@ app.get("/api/:runId/:testSlug/home-commit/:hash/file/*", (req, res) => {
   }
   const filePath = (req.params as Record<string, string>)["0"];
   try {
-    const content = execSync(`git show "${req.params.hash}:${filePath}"`, {
-      cwd: meadowHomeStateRepo,
-      encoding: "utf8",
-    });
+    const content = gitFileContentAtRevision(meadowHomeStateRepo, req.params.hash, filePath);
     res.type("text/plain").send(content);
   } catch {
     res.status(404).send("File not found at this commit");
@@ -1479,12 +1454,7 @@ app.get("/api/:runId/:testSlug/state-commits/:repoName", (req, res) => {
       const timelineEntry = timelineMap.get(hash);
       const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
 
-      const rawFiles = (prevHash
-        ? execSync(`git diff-tree --no-commit-id --name-only -r ${prevHash} ${hash}`,
-            { cwd: stateRepo, encoding: "utf8" })
-        : execSync(`git ls-tree -r --name-only ${hash}`,
-            { cwd: stateRepo, encoding: "utf8" }))
-        .trim().split("\n").filter(Boolean);
+      const rawFiles = gitChangedFiles(stateRepo, hash, prevHash);
 
       const changedFiles = pathPrefix
         ? rawFiles.filter((f) => f.startsWith(pathPrefix)).map((f) => f.slice(pathPrefix.length))
@@ -1516,23 +1486,14 @@ app.get("/api/:runId/:testSlug/state-commit/:repoName/:hash", (req, res) => {
   const pathPrefix = meta.pathPrefix ?? "";
 
   try {
-    const files = execSync(`git ls-tree -r --name-only ${req.params.hash}`, {
-      cwd: stateRepo,
-      encoding: "utf8",
-    })
-      .trim()
-      .split("\n")
-      .filter(Boolean)
+    const files = gitFilesAtRevision(stateRepo, req.params.hash)
       .filter((f) => !pathPrefix || f.startsWith(pathPrefix));
 
     const tables: Record<string, string> = {};
     for (const f of files) {
       const name = (pathPrefix ? f.slice(pathPrefix.length) : f).replace(/\.yaml$/, "");
       try {
-        tables[name] = execSync(`git show ${req.params.hash}:${f}`, {
-          cwd: stateRepo,
-          encoding: "utf8",
-        });
+        tables[name] = gitFileContentAtRevision(stateRepo, req.params.hash, f);
       } catch {
         tables[name] = "";
       }
@@ -1577,28 +1538,9 @@ app.get("/api/:runId/:testSlug/minio-commits", (req, res) => {
       const timelineEntry = timelineMap.get(hash);
       const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
 
-      let changedFiles: string[] = [];
-      if (prevHash) {
-        changedFiles = execSync(
-          `git diff-tree --no-commit-id --name-only -r ${prevHash} ${hash}`,
-          { cwd: minioStateRepo, encoding: "utf8" }
-        )
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-          .filter((f) => f.startsWith("objects/"))
-          .map((f) => f.slice("objects/".length));
-      } else {
-        changedFiles = execSync(`git ls-tree -r --name-only ${hash}`, {
-          cwd: minioStateRepo,
-          encoding: "utf8",
-        })
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-          .filter((f) => f.startsWith("objects/"))
-          .map((f) => f.slice("objects/".length));
-      }
+      const changedFiles = gitChangedFiles(minioStateRepo, hash, prevHash)
+        .filter(file => file.startsWith("objects/"))
+        .map(file => file.slice("objects/".length));
 
       commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
       prevHash = hash;
@@ -1619,23 +1561,14 @@ app.get("/api/:runId/:testSlug/minio-commit/:hash", (req, res) => {
     return res.status(404).json({ error: "No minio state repo" });
   }
   try {
-    const files = execSync(`git ls-tree -r --name-only ${req.params.hash}`, {
-      cwd: minioStateRepo,
-      encoding: "utf8",
-    })
-      .trim()
-      .split("\n")
-      .filter(Boolean)
+    const files = gitFilesAtRevision(minioStateRepo, req.params.hash)
       .filter((f) => f.startsWith("objects/"));
 
     const objects: Record<string, string> = {};
     for (const f of files) {
       const key = f.slice("objects/".length);
       try {
-        objects[key] = execSync(`git show "${req.params.hash}:${f}"`, {
-          cwd: minioStateRepo,
-          encoding: "utf8",
-        });
+        objects[key] = gitFileContentAtRevision(minioStateRepo, req.params.hash, f);
       } catch {
         objects[key] = "";
       }
@@ -1719,7 +1652,7 @@ app.get("/api/:runId/notes", (req, res) => {
 // and proxies /api requests here. No static file serving needed.
 
 const PORT = parseInt(process.env.REPORT_VIEWER_PORT || "3456", 10);
-app.listen(PORT, () => {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) app.listen(PORT, () => {
   console.log(`Report viewer running at http://localhost:${PORT}`);
   console.log(`Artifacts root: ${CURRENT_ARTIFACTS_ROOT}`);
 });

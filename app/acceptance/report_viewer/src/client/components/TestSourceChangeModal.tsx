@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import type { TestSourceChange } from '../../../../e2e/src/artifacts/testSourceChanges.ts'
 import type { SourceChangeStatus } from '../../../../../shared_code/shared_dev/sourceChangesTypes.js'
 import { resolveDevToolsUrl } from '../devTools.ts'
+import { isStaticExport } from '../staticExport.ts'
 
 function descriptionText(value: string) {
   return value.split(/(`[^`]+`)/g).map((part, index) => part.startsWith('`')
@@ -25,6 +26,7 @@ export function TestSourceChangeModal({ change, onClose }: { change: TestSourceC
   const endpoint = definition ? `/api/source-changes/${encodeURIComponent(definition.sourceGraph)}/${encodeURIComponent(change.id)}` : null
 
   useEffect(() => {
+    if (isStaticExport()) { setStatus('Applying source changes requires a Meadow runtime.'); return }
     if (!endpoint || !definition) return
     let cancelled = false
     const check = async () => {

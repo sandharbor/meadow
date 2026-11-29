@@ -1,3 +1,4 @@
+import { reportAssetUrl } from '../staticExport.ts'
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -731,23 +732,23 @@ export default function RunDetail() {
     if (!scenario.keyFrames || scenario.keyFrames.length === 0) return null
     if (selectedDocIds.length === 1) {
       const match = scenario.keyFrames.find((kf) => kf.docId === selectedDocIds[0])
-      if (match) return `/api/${runId}/${scenario.slug}/keyframe-file/${match.filename}`
+      if (match) return reportAssetUrl(`/api/${runId}/${scenario.slug}/keyframe-file/${match.filename}`)
       return null
     }
     // All/multiple docs: show first key frame
     const first = scenario.keyFrames[0]
-    return `/api/${runId}/${scenario.slug}/keyframe-file/${first.filename}`
+    return reportAssetUrl(`/api/${runId}/${scenario.slug}/keyframe-file/${first.filename}`)
   }
 
   function getKeyFrameUrls(scenario: Scenario): { docId: string; url: string }[] {
     if (!scenario.keyFrames || scenario.keyFrames.length === 0) return []
     if (selectedDocIds.length === 1) {
       const matches = scenario.keyFrames.filter((kf) => kf.docId === selectedDocIds[0])
-      return matches.map((kf) => ({ docId: kf.docId, url: `/api/${runId}/${scenario.slug}/keyframe-file/${kf.filename}` }))
+      return matches.map((kf) => ({ docId: kf.docId, url: reportAssetUrl(`/api/${runId}/${scenario.slug}/keyframe-file/${kf.filename}`) }))
     }
     return scenario.keyFrames.map((kf) => ({
       docId: kf.docId,
-      url: `/api/${runId}/${scenario.slug}/keyframe-file/${kf.filename}`,
+      url: reportAssetUrl(`/api/${runId}/${scenario.slug}/keyframe-file/${kf.filename}`),
     }))
   }
 
@@ -1340,7 +1341,7 @@ export default function RunDetail() {
                         >
                           <video
                             ref={(el) => setVideoRef(scenario.slug, el)}
-                            src={`/api/${runId}/${scenario.slug}/video.webm`}
+                            src={reportAssetUrl(`/api/${runId}/${scenario.slug}/video.webm`)}
                             poster={keyFrameUrl ?? undefined}
                             preload="metadata"
                             muted
@@ -1404,7 +1405,7 @@ export default function RunDetail() {
                           <div className="scenario-details-preview">
                             <ScenarioPreviewVideo
                               key={`${runId}/${scenario.slug}`}
-                              src={`/api/${runId}/${scenario.slug}/video.webm`}
+                              src={reportAssetUrl(`/api/${runId}/${scenario.slug}/video.webm`)}
                               poster={getKeyFrameUrl(scenario) ?? undefined}
                               name={name}
                               onRef={video => setVideoRef(scenario.slug, video)}

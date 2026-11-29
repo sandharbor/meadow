@@ -1,6 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { useEffect, useRef, useState } from 'react';
+import { isStaticExport } from '../staticExport.ts';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import DocumentText, { documentUrl } from './DocumentText';
 import DocumentScenarios from './DocumentScenarios';
@@ -58,7 +59,7 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
         <DocumentAreas areas={concept.kind === 'app-area' ? [{ id: concept.id, name: concept.name }] : concept.areas} runId={runId} onNavigate={onNavigate} />
       </div>
       {concept.provenance === 'current-fallback' && <p className="mt-2 text-xs text-amber-700">Current documentation · this older run has no captured document catalog.</p>}
-      {concept.provenance === 'current-code' && <p className="mt-2 text-xs text-amber-700">Current checkout code · refreshed independently of this run’s captured documentation.</p>}
+      {concept.provenance === 'current-code' && <p className="mt-2 text-xs text-amber-700">{isStaticExport() ? 'Checkout code captured when this website was exported.' : 'Current checkout code · refreshed independently of this run’s captured documentation.'}</p>}
       {concept.provenance === 'captured' && <p className="mt-2 text-xs text-neutral-500">Documentation captured with this run.</p>}
       <p className="mt-3 max-w-4xl whitespace-pre-line"><DocumentText text={concept.descriptionText} runId={runId} onNavigate={onNavigate} /></p>
       {concept.sections.map(section => <section key={section.id} aria-label={section.heading} className="my-4 max-w-4xl">
