@@ -34,7 +34,7 @@ function sourceFixture(): string {
   fs.mkdirSync(path.join(root, 'Empty'), { recursive: true });
   fs.writeFileSync(path.join(root, 'Projects', 'A.md'), '# A', 'utf8');
   fs.writeFileSync(path.join(root, 'Projects', 'Sub', 'B.md'), '# B', 'utf8');
-  fs.writeFileSync(path.join(root, 'Empty', 'ignored.txt'), 'unsupported', 'utf8');
+  fs.writeFileSync(path.join(root, 'Empty', 'ignored.bin'), 'unsupported', 'utf8');
   return root;
 }
 
@@ -58,7 +58,7 @@ function graphResult(overrides: Partial<{
       supportedSeedFileCount: overrides.supportedSeedFileCount ?? 2,
       requiredRawFolderNodeCount: overrides.requiredRawFolderNodeCount ?? 3,
       skippedCounts: { unsupportedFile: 1 },
-      skippedPaths: [{ path: 'Empty/ignored.txt', reason: 'unsupportedFile' }],
+      skippedPaths: [{ path: 'Empty/ignored.bin', reason: 'unsupportedFile' }],
       skippedPathCount: 1,
       predictedRawNodeCount: overrides.predictedRawNodeCount ?? 6,
       predictedTypedEdgeCount: overrides.predictedTypedEdgeCount ?? 5,

@@ -97,7 +97,7 @@ export const htmlGeneration = define({
 export const htmlNode = define({
   id: id.htmlNode, name: "HTML Node", kind: "entity", searchFacet: true, appAreaIds: [id.bundleCuration, id.bundleGeneration],
   definition: text`A native HTML file represented as a first-class node in the source graph.`,
-  mechanics: [text`Traversal follows links between HTML and Markdown and carries referenced CSS, JavaScript, and image assets.`],
+  mechanics: [text`Traversal follows links between HTML and Markdown and carries referenced CSS, JavaScript, image, JSON, and plain-text assets. JSON and plain-text files remain terminal data assets: their contents do not create links, and generation preserves their original paths and bytes so browser applications can fetch them directly.`],
   interplay: text`It is selected through ${link(id.bundleCuration, "Bundle Curation")} and preserved by ${link(id.htmlGeneration, "HTML Generation")}.`,
 });
 

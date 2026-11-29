@@ -186,6 +186,25 @@
           "scope": "bundle"
         },
         {
+          "id": "node-types-filter-json",
+          "name": "JSON",
+          "description": "Nodes with the JSON type or role.",
+          "kind": "filter",
+          "enabled": false,
+          "applicable": true,
+          "selectorApplicationCriteria": "union",
+          "selectors": [
+            {
+              "type": "fileType",
+              "fileTypes": [
+                "json"
+              ]
+            }
+          ],
+          "actions": [],
+          "scope": "bundle"
+        },
+        {
           "id": "node-types-filter-pdf",
           "name": "PDF",
           "description": "Nodes with the PDF type or role.",

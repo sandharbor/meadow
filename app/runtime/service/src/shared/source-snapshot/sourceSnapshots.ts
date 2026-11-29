@@ -260,7 +260,7 @@ function inventory(root: string): Pick<SourceSnapshot, 'files' | 'directories' |
 /** Content filters always inspect the same admitted bytes as the displayed capture. */
 export function hydrateSnapshotNodeContents(root: string, snapshot: SourceSnapshot, nodes: WorkingGraphRustOutput['nodes']): void {
   for (const node of nodes) {
-    if (node.bundleNodeKind !== 'file' || !node.fileType || !['md', 'txt', 'html', 'css', 'js', 'svg', 'excalidraw'].includes(node.fileType)) continue;
+    if (node.bundleNodeKind !== 'file' || !node.fileType || !['md', 'txt', 'json', 'html', 'css', 'js', 'svg', 'excalidraw'].includes(node.fileType)) continue;
     const key = bundleNodeKeySourceGraphPath(node.bundleNodeKey);
     const filename = [node.sourceFile?.path, key, ...(node.fileType === 'excalidraw' ? [`${key}.md`, key.replace(/\.excalidraw$/, '.md')] : [])]
       .find((value): value is string => Boolean(value && snapshot.files[value]));
