@@ -114,6 +114,7 @@ export const NODE_TYPE_FILTER_DEFINITIONS: readonly NodeTypeFilterDefinition[] =
   fileTypeDefinition('js', 'JavaScript', ['js']),
   fileTypeDefinition('css', 'CSS', ['css']),
   fileTypeDefinition('txt', 'Text', ['txt']),
+  fileTypeDefinition('json', 'JSON', ['json']),
   fileTypeDefinition('pdf', 'PDF', ['pdf']),
   fileTypeDefinition('other', 'Other Files', ['other']),
   fileTypeDefinition('png', 'PNG', ['png']),

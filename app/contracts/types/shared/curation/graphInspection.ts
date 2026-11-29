@@ -62,6 +62,7 @@ export type NodeTypeFilterId =
   | 'js'
   | 'css'
   | 'txt'
+  | 'json'
   | 'pdf'
   | 'other'
   | 'png'

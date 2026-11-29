@@ -300,6 +300,7 @@ pub fn parse_bundle_node_config_yaml(yaml_content: &str) -> anyhow::Result<Vec<B
         "avif",
         "pdf",
         "txt",
+        "json",
         "excalidraw",
         "mp3",
         "wav",

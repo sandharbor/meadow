@@ -29,6 +29,7 @@ export const FILE_TYPES = [
   'avif',
   'pdf',
   'txt',
+  'json',
   'excalidraw',
   'mp3',
   'wav',
