@@ -14,13 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import BundleEditor from './components/BundleEditor'
 import { AppShellComponentBundleList as BundleList } from '../../areas/bundles/exported.js';
 import TitleBar from './components/TitleBar'
 import UpdateModal from './components/UpdateModal'
+import { useOpenSoftwareUpdateRequests, useSoftwareUpdateState } from './softwareUpdate'
 import { initializeApiConfig } from '../utils/apiConfig'
 import { logger } from '../utils/logger'
 import { FindInBundlesOptions } from '../../../../../contracts/types/shared/bundle-management/findInBundlesOptions'
@@ -58,24 +59,15 @@ const FindInBundlesDeepLinkListener: React.FC = () => {
 
 const App: React.FC = () => {
   const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (!window.electronAPI) return;
-
-    window.electronAPI.onOpenUpdateModal(() => {
-      setIsUpdateModalOpen(true);
-    });
-
-    return () => {
-      window.electronAPI.offOpenUpdateModal();
-    };
-  }, []);
+  const softwareUpdate = useSoftwareUpdateState();
+  const openSoftwareUpdate = useCallback(() => setIsUpdateModalOpen(true), []);
+  useOpenSoftwareUpdateRequests(openSoftwareUpdate);
 
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <PlaceProvider>
         <FindInBundlesDeepLinkListener />
-        <TitleBar />
+        <TitleBar softwareUpdate={softwareUpdate} onOpenSoftwareUpdate={openSoftwareUpdate} />
 
         <div className="h-[calc(100vh-28px)] mt-[28px] overflow-hidden">
           <Routes>
@@ -86,6 +78,7 @@ const App: React.FC = () => {
       </PlaceProvider>
 
       <UpdateModal
+        state={softwareUpdate}
         isOpen={isUpdateModalOpen}
         onClose={() => setIsUpdateModalOpen(false)}
       />

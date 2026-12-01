@@ -175,10 +175,6 @@ export function ensureAppConfigInitialized(
     settings.appAutoUpdateCheckEnabled = true;
     changed = true;
   }
-  if (settings.appAutoUpdateCheckIntervalSecs === undefined) {
-    settings.appAutoUpdateCheckIntervalSecs = 86400; // 1 day
-    changed = true;
-  }
   if (settings.meadowDeviceGuid === undefined) {
     settings.meadowDeviceGuid = randomUUID();
     changed = true;
@@ -321,16 +317,6 @@ export function updateCalloutDismissal(
 
   settings.calloutDismissals[calloutKey] = dismissed;
 
-  saveAppConfig(settings, configDir);
-  return settings;
-}
-
-/**
- * Updates the appAutoUpdateCheckLastChecked timestamp in app config.
- */
-export function updateAutoUpdateLastChecked(timestamp: string, configDir?: string): AppConfig {
-  const settings = loadAppConfig(configDir);
-  settings.appAutoUpdateCheckLastChecked = timestamp;
   saveAppConfig(settings, configDir);
   return settings;
 }

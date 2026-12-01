@@ -14,7 +14,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { app, BrowserWindow, ipcMain, dialog, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Menu, shell, type IpcMainInvokeEvent } from 'electron';
+import { MacUpdater } from 'electron-updater';
 import * as path from 'path';
 import * as fs from 'fs';
 import {
@@ -22,7 +23,7 @@ import {
   parseFindInBundlesDeepLink,
 } from '../../../contracts/types/shared/bundle-management/findInBundlesOptions';
 import { appPlacePath, parseAppPlace } from '../../../contracts/places/index';
-import { getDefaultConfigDirectory } from '../../../shared_code/utils/appConfigUtils';
+import { getDefaultConfigDirectory, loadAppConfig } from '../../../shared_code/utils/appConfigUtils';
 import { getPlatformPaths } from '../../../shared_code/paths/getPlatformPaths';
 import {
   describeStartupFailure,
@@ -45,8 +46,18 @@ import {
 import { getRuntimePaths } from '../../../runtime/supervisor/src/runtimePaths';
 import { createSourceRuntimeLaunchSpec } from '../../../runtime/supervisor/src/sourceLaunchSpec';
 import { createRuntimePayloadLaunchSpec } from '../../../runtime/supervisor/src/runtimePayload';
-import { UpdateManager } from './updateManager';
-import { acknowledgeUpdateHealthFromEnvironment } from './verifiedUpdater';
+import type { SoftwareUpdateState } from '../../../contracts/types/shared/app-shell/desktopBridge';
+import { DesktopUpdates } from './desktopUpdates';
+import { randomUUID } from 'crypto';
+import { appLogDirectory } from '../../../shared_code/utils/appLog';
+import { loadResourcesConfig } from '../../../shared_code/utils/resourcesConfigUtils';
+import {
+  resolveUpdateConfiguration,
+  UPDATE_DISABLED_REASONS,
+  UPDATE_OVERRIDE_FILE,
+  UPDATE_SETTINGS_FILE,
+} from './updateConfiguration';
+import { persistentUpdaterDiagnostics } from './updaterDiagnostics';
 import { showRecoveryWindow } from './recoveryWindow';
 
 // Set the app name immediately, before any other operations (important for macOS menu bar)
@@ -95,7 +106,19 @@ class MeadowApp {
   private apiCapability: string = '';
   private isDev: boolean = !app.isPackaged;
   private findInBundlesOptions: FindInBundlesOptions | null = null;
-  private updateManager: UpdateManager;
+  private desktopUpdates: DesktopUpdates | null = null;
+  private softwareUpdateState: SoftwareUpdateState = {
+    phase: 'disabled',
+    currentVersion: app.getVersion(),
+    reason: UPDATE_DISABLED_REASONS.unpackaged,
+  };
+  private readonly updaterRunId = randomUUID();
+  private updaterLogDirectory = appLogDirectory();
+  private readonly updaterDiagnostic = persistentUpdaterDiagnostics(() => this.updaterLogDirectory, {
+    processId: process.pid, runId: this.updaterRunId, runningVersion: app.getVersion(), appPath: app.getAppPath(),
+  }, (event, details) => {
+    log(/(?:failed|error)$/.test(event) ? 'ERROR' : /warning$/.test(event) ? 'WARN' : 'INFO', event, details);
+  });
   private startupDiagnosticPath: string;
   private selectedHomePath: string;
   private rendererReady: boolean = false;
@@ -128,7 +151,6 @@ class MeadowApp {
     this.setupPaths();
     this.setupAppEvents();
     this.setupIpcHandlers();
-    this.updateManager = new UpdateManager(this.isDev, () => this.mainWindow);
     log('SUCCESS', 'MeadowApp initialization completed');
   }
   
@@ -284,17 +306,15 @@ class MeadowApp {
 
       try {
         this.selectedHomePath = getDefaultConfigDirectory();
+        this.setupSoftwareUpdates();
         this.setupMenu();
         await this.allocatePorts();
         this.createWindow();
         await this.loadFrontend();
 
-        // The updater removes its rollback copy only after the new application
-        // has passed Home compatibility preflight and completed startup.
-        acknowledgeUpdateHealthFromEnvironment();
+        this.updaterDiagnostic('updater.app.ready', { home: this.selectedHomePath });
 
-        // Start auto-update check timer (skip in dev mode)
-        this.updateManager.startAutoCheckTimer();
+        this.startAutomaticUpdateChecks();
       } catch (error) {
         const ownershipTraceId = error instanceof Error
           && 'ownershipTraceId' in error
@@ -357,6 +377,11 @@ class MeadowApp {
 
     app.on('before-quit', () => {
       log('INFO', 'App about to quit, cleaning up');
+      this.updaterDiagnostic('updater.app.quitting', {
+        phase: this.softwareUpdateState.phase,
+        targetVersion: this.softwareUpdateState.version ?? '',
+      });
+      this.desktopUpdates?.stop();
       this.cleanup();
     });
   }
@@ -493,24 +518,30 @@ class MeadowApp {
       return result;
     });
 
-    ipcMain.handle('check-for-update', async () => {
-      await this.updateManager.checkForUpdate();
-    });
-
-    ipcMain.handle('download-update', async () => {
-      await this.updateManager.downloadUpdate();
-    });
-
-    ipcMain.handle('install-update', async () => {
-      await this.updateManager.installUpdate();
-    });
-
     ipcMain.handle('get-app-version', () => {
       return app.getVersion();
     });
 
-    ipcMain.handle('get-update-state', () => {
-      return this.updateManager.getState();
+    ipcMain.handle('software-update:status', () => this.softwareUpdateState);
+
+    ipcMain.handle('software-update:check', async (event) => {
+      this.requireTrustedRenderer(event);
+      await this.desktopUpdates?.check();
+      return this.softwareUpdateState;
+    });
+
+    ipcMain.handle('software-update:download', async (event) => {
+      this.requireTrustedRenderer(event);
+      this.updaterDiagnostic('updater.approval.download', { phase: this.softwareUpdateState.phase, targetVersion: this.softwareUpdateState.version ?? '' });
+      await this.desktopUpdates?.download();
+      return this.softwareUpdateState;
+    });
+
+    ipcMain.handle('software-update:install', async (event) => {
+      this.requireTrustedRenderer(event);
+      this.updaterDiagnostic('updater.approval.install', { phase: this.softwareUpdateState.phase, targetVersion: this.softwareUpdateState.version ?? '' });
+      await this.desktopUpdates?.install();
+      return this.softwareUpdateState;
     });
 
     ipcMain.handle('open-external', async (_event: unknown, url: string) => {
@@ -519,28 +550,130 @@ class MeadowApp {
     });
   }
 
+  private requireTrustedRenderer(event: IpcMainInvokeEvent): void {
+    const senderFrame = event.senderFrame;
+    if (!senderFrame || !isTrustedDesktopRenderer(senderFrame.url, this.frontendPort)) {
+      throw new Error('Software Update is unavailable to this renderer');
+    }
+  }
+
+  /** Chooses the update feed and creates the one Software Update controller. */
+  private setupSoftwareUpdates(): void {
+    try {
+      this.updaterLogDirectory = appLogDirectory(process.env.MEADOW_LOG_DIRECTORY_OVERRIDE || loadResourcesConfig(this.selectedHomePath).logDirectory);
+    } catch { /* Keep the default destination when configuration cannot be read. */ }
+    try {
+      fs.writeFileSync(path.join(app.getPath('userData'), 'updater-log-location.json'), JSON.stringify({ directory: this.updaterLogDirectory }), { mode: 0o600 });
+    } catch { /* The log itself remains usable without its discovery hint. */ }
+    const diagnostic = this.updaterDiagnostic;
+    diagnostic('updater.app.starting', {
+      appVersion: app.getVersion(),
+      packaged: String(app.isPackaged),
+      platform: process.platform,
+      arch: process.arch,
+      logFile: path.join(this.updaterLogDirectory, 'meadow.log'),
+    });
+    const configuration = resolveUpdateConfiguration({
+      packaged: app.isPackaged,
+      platform: process.platform,
+      arch: process.arch,
+      defaultSettingsPath: path.join(app.getAppPath(), UPDATE_SETTINGS_FILE),
+      overridePath: path.join(app.getPath('userData'), UPDATE_OVERRIDE_FILE),
+      diagnostic,
+    });
+    if (configuration.kind === 'disabled') {
+      this.softwareUpdateState = { phase: 'disabled', currentVersion: app.getVersion(), reason: configuration.reason };
+      diagnostic('updater.disabled', { reason: configuration.reason });
+      return;
+    }
+    try {
+      const updater = new MacUpdater({
+        provider: 'generic',
+        url: configuration.location.feedUrl,
+        useMultipleRangeRequest: false,
+      });
+      updater.logger = {
+        info: message => diagnostic('updater.installer.info', { message: String(message) }),
+        warn: message => diagnostic('updater.installer.warning', { message: String(message) }),
+        error: message => diagnostic('updater.installer.error', { message: String(message) }),
+      };
+      this.desktopUpdates = new DesktopUpdates({
+        updater,
+        initial: {
+          phase: 'idle',
+          currentVersion: app.getVersion(),
+          feedUrl: configuration.location.feedUrl,
+          overridden: configuration.overridden,
+        },
+        changed: state => this.softwareUpdateChanged(state),
+        diagnostic,
+      });
+      this.softwareUpdateState = this.desktopUpdates.state;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      diagnostic('updater.configuration.failed', { message });
+      this.softwareUpdateState = {
+        phase: 'disabled',
+        currentVersion: app.getVersion(),
+        reason: `The updater could not start: ${message}`,
+      };
+    }
+  }
+
+  /** Launch and one-minute checks, unless the Home turned automatic checks off. */
+  private startAutomaticUpdateChecks(): void {
+    if (!this.desktopUpdates) return;
+    let enabled = true;
+    try {
+      enabled = loadAppConfig().appAutoUpdateCheckEnabled !== false;
+    } catch (error) {
+      this.updaterDiagnostic('updater.preference.failed', { message: error instanceof Error ? error.message : String(error) });
+    }
+    if (!enabled) {
+      this.updaterDiagnostic('updater.polling.declined', { setting: 'appAutoUpdateCheckEnabled' });
+      return;
+    }
+    this.desktopUpdates.start();
+  }
+
+  private softwareUpdateChanged(state: SoftwareUpdateState): void {
+    this.softwareUpdateState = state;
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send('software-update:state', state);
+    }
+  }
+
+  /** The menu item opens the Software Update dialog and checks the feed. */
+  private openSoftwareUpdate(): void {
+    this.updaterDiagnostic('updater.dialog.opened', { phase: this.softwareUpdateState.phase, source: 'menu' });
+    void this.desktopUpdates?.check();
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.webContents.send('software-update:open');
+      if (this.mainWindow.isMinimized()) this.mainWindow.restore();
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+  }
+
   private setupMenu(): void {
     if (process.platform === 'darwin') {
-      const checkForUpdatesItems = this.updateManager.isConfigured()
-        ? [
-            {
-              label: 'Check for Updates...',
-              click: () => {
-                if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-                  this.mainWindow.webContents.send('open-update-modal');
-                  this.updateManager.checkForUpdate();
-                }
-              }
-            },
-          ]
-        : [];
+      const disabledReason = this.softwareUpdateState.phase === 'disabled'
+        ? this.softwareUpdateState.reason
+        : undefined;
+      // Shown even when updates cannot run, with the reason, rather than hidden.
+      const checkForUpdatesItem = {
+        label: 'Check for Updates...',
+        enabled: !disabledReason,
+        ...(disabledReason ? { sublabel: disabledReason, toolTip: disabledReason } : {}),
+        click: () => this.openSoftwareUpdate(),
+      };
 
       const template = [
         {
           label: app.getName(),
           submenu: [
             { role: 'about' },
-            ...checkForUpdatesItems,
+            checkForUpdatesItem,
             { type: 'separator' },
             { role: 'services' },
             { type: 'separator' },
@@ -634,6 +767,7 @@ class MeadowApp {
 
     this.mainWindow.webContents.once('did-finish-load', () => {
       this.rendererReady = true;
+      this.updaterDiagnostic('updater.renderer.ready');
       log('SUCCESS', 'Main window renderer finished loading');
     });
 

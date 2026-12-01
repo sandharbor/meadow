@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 export interface ResourcesConfig {
+  /** @deprecated Retired: the desktop update feed comes from update-settings.json. Tolerated in existing Homes; ignored. */
   appUpdateDNSName?: string;
   logDirectory?: string;
   backendPort?: number;

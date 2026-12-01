@@ -14,87 +14,44 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { contextBridge, ipcRenderer, OpenDialogOptions, SaveDialogOptions } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import type {
+  MeadowDesktopBridge,
+  SoftwareUpdateState,
+} from '../../../contracts/types/shared/app-shell/desktopBridge';
 
-// Expose protected methods that allow the renderer process to use
-// the ipcRenderer without exposing the entire object
-contextBridge.exposeInMainWorld('electronAPI', {
+function subscribe<T extends unknown[]>(channel: string, callback: (...values: T) => void): () => void {
+  const listener = (_event: IpcRendererEvent, ...values: unknown[]) => callback(...values as T);
+  ipcRenderer.on(channel, listener);
+  return () => {
+    ipcRenderer.removeListener(channel, listener);
+  };
+}
+
+// The renderer's only access to the desktop host. Its shape is the shared
+// MeadowDesktopBridge contract, which the web client declares as window.electronAPI.
+const bridge: MeadowDesktopBridge = {
   getBackendConnection: () => ipcRenderer.invoke('get-backend-connection'),
   getTargetPageInfo: () => ipcRenderer.invoke('get-target-page-info'),
 
-  onOpenFindInBundles: (callback: (options: {
-    vaultPath: string;
-    folderPath: string;
-    pageName: string;
-  }) => void) => {
+  onOpenFindInBundles: (callback) => {
     ipcRenderer.on('open-find-in-bundles', (_event, options) => callback(options));
   },
   offOpenFindInBundles: () => {
     ipcRenderer.removeAllListeners('open-find-in-bundles');
   },
 
-  showOpenDialog: (options: OpenDialogOptions) =>
-    ipcRenderer.invoke('show-open-dialog', options),
-
-  showSaveDialog: (options: SaveDialogOptions) =>
-    ipcRenderer.invoke('show-save-dialog', options),
-
-  openExternal: (url: string) =>
-    ipcRenderer.invoke('open-external', url),
-
-  // Update-related methods
-  checkForUpdate: () => ipcRenderer.invoke('check-for-update'),
-  downloadUpdate: () => ipcRenderer.invoke('download-update'),
-  installUpdate: () => ipcRenderer.invoke('install-update'),
+  showOpenDialog: (options) => ipcRenderer.invoke('show-open-dialog', options),
+  showSaveDialog: (options) => ipcRenderer.invoke('show-save-dialog', options),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
-  getUpdateState: () => ipcRenderer.invoke('get-update-state'),
 
-  onUpdateStatus: (callback: (state: any) => void) => {
-    ipcRenderer.on('update-status', (_event, state) => callback(state));
-  },
-  offUpdateStatus: () => {
-    ipcRenderer.removeAllListeners('update-status');
-  },
+  getUpdateState: () => ipcRenderer.invoke('software-update:status'),
+  checkForUpdate: () => ipcRenderer.invoke('software-update:check'),
+  downloadUpdate: () => ipcRenderer.invoke('software-update:download'),
+  installUpdate: () => ipcRenderer.invoke('software-update:install'),
+  onUpdateState: (callback) => subscribe<[SoftwareUpdateState]>('software-update:state', callback),
+  onOpenSoftwareUpdate: (callback) => subscribe<[]>('software-update:open', callback),
+};
 
-  onOpenUpdateModal: (callback: () => void) => {
-    ipcRenderer.on('open-update-modal', () => callback());
-  },
-  offOpenUpdateModal: () => {
-    ipcRenderer.removeAllListeners('open-update-modal');
-  },
-});
-
-// Type definitions for the exposed API
-declare global {
-  interface Window {
-    electronAPI: {
-      getBackendConnection: () => Promise<{
-        baseUrl: string;
-        capability: string;
-      }>;
-      getTargetPageInfo: () => Promise<{
-        vaultPath: string;
-        folderPath: string;
-        pageName: string;
-      } | null>;
-      onOpenFindInBundles: (callback: (options: {
-        vaultPath: string;
-        folderPath: string;
-        pageName: string;
-      }) => void) => void;
-      offOpenFindInBundles: () => void;
-      showOpenDialog: (options: OpenDialogOptions) => Promise<Electron.OpenDialogReturnValue>;
-      showSaveDialog: (options: SaveDialogOptions) => Promise<Electron.SaveDialogReturnValue>;
-      openExternal: (url: string) => Promise<void>;
-      checkForUpdate: () => Promise<void>;
-      downloadUpdate: () => Promise<void>;
-      installUpdate: () => Promise<void>;
-      getAppVersion: () => Promise<string>;
-      getUpdateState: () => Promise<any>;
-      onUpdateStatus: (callback: (state: any) => void) => void;
-      offUpdateStatus: () => void;
-      onOpenUpdateModal: (callback: () => void) => void;
-      offOpenUpdateModal: () => void;
-    };
-  }
-}
+contextBridge.exposeInMainWorld('electronAPI', bridge);

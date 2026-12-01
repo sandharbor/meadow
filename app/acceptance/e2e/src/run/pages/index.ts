@@ -29,6 +29,8 @@ export { LinksModal } from "./areas/bundle/curation/LinksModal.js";
 export { SourceOrphansReview } from "./areas/bundle/sourcing/SourceOrphansReview.js";
 export { PublishedBundlePage } from "./areas/bundle/sharing/PublishedBundlePage.js";
 export { DeleteBundleModal } from "./shared/DeleteBundleModal.js";
+export { DesktopUpdateHost, SoftwareUpdateIndicator, SoftwareUpdateDialog } from "./shared/SoftwareUpdate.js";
+export type { SoftwareUpdateState } from "./shared/SoftwareUpdate.js";
 export {
   GeneratedBundle,
   GeneratedBundleSearch,

@@ -7,6 +7,9 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
+# Update feed settings, written by a release build before packaging
+/update-settings.json
+
 # Build outputs
 dist/
 build/

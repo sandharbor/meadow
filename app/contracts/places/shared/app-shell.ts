@@ -31,7 +31,7 @@ export const appShellPlaces: PlaceOwnerDefinition = {
   transients: [
     { dialogName: 'Create New Version', reason: 'A short confirmation form for an action taken inside Preview.' },
     { dialogName: 'OKF Reserved Files Renamed', reason: 'An explanation shown after generation renames reserved files.' },
-    { dialogName: 'Software Update', reason: 'Opened by the desktop host when an update is available.' },
+    { dialogName: 'Software Update', reason: 'Shows the desktop host\'s live update state; opened from the title-bar update indicator or the Check for Updates menu item.' },
     { dialogName: 'Preview', reason: 'A nested preview of one page inside Preview and publish.' },
   ],
 };

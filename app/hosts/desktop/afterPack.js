@@ -13,6 +13,14 @@ exports.default = async function(context) {
   const productFilename = context.packager.appInfo.productFilename;
   const appBundle = path.join(appOutDir, `${productFilename}.app`);
   const resourcesPath = path.join(appBundle, 'Contents', 'Resources');
+
+  // The desktop host supplies the feed explicitly. electron-updater still
+  // reads this standard document to locate its download cache, even when no
+  // electron-builder publishing provider generated one.
+  const updateConfig = path.join(resourcesPath, 'app-update.yml');
+  if (!fs.existsSync(updateConfig)) {
+    fs.writeFileSync(updateConfig, JSON.stringify({ updaterCacheDirName: context.packager.appInfo.updaterCacheDirName }) + '\n');
+  }
   
   const payloadRoot = path.join(resourcesPath, 'runtime-payload');
   const nodeBinary = path.join(payloadRoot, 'bin', 'node');

@@ -14,8 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import * as fs from 'fs';
-import * as path from 'path';
+import { appendAppLog, appLogDirectory } from '../../../../../../shared_code/utils/appLog.js';
 import { LogLevel } from '../../../../../../contracts/types/shared/app-shell/logging.js';
 
 export { LogLevel };
@@ -34,21 +33,7 @@ export function setLogDirectoryOverride(dir: string): void {
  * Gets the log directory path (~/Library/Logs/Meadow), or the override if set.
  */
 export function getLogDirectory(): string {
-  if (logDirectoryOverride) {
-    return logDirectoryOverride;
-  }
-  const homedir = process.env.HOME || process.env.USERPROFILE || '';
-  return path.join(homedir, 'Library', 'Logs', 'Meadow');
-}
-
-/**
- * Ensures the log directory exists, creating it if necessary
- */
-function ensureLogDirectory(): void {
-  const logDir = getLogDirectory();
-  if (!fs.existsSync(logDir)) {
-    fs.mkdirSync(logDir, { recursive: true });
-  }
+  return appLogDirectory(logDirectoryOverride);
 }
 
 /**
@@ -103,14 +88,7 @@ export class Logger {
   }
 
   private appendToLogFile(message: string): void {
-    try {
-      ensureLogDirectory();
-      const logPath = path.join(getLogDirectory(), 'meadow.log');
-      const timestamp = new Date().toISOString();
-      fs.appendFileSync(logPath, `${timestamp} - ${message}\n`, 'utf8');
-    } catch {
-      // Never let logging crash the app
-    }
+    appendAppLog(message, getLogDirectory());
   }
 
   private formatMessage(level: LogLevel, message: string, error?: unknown): string {

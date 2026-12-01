@@ -43,7 +43,8 @@
     "files": [
       "dist/**/*",
       "assets/**/*",
-      "package.json"
+      "package.json",
+      "update-settings.json"
     ],
     "extraResources": [
       {
@@ -101,7 +102,7 @@
     "wait-on": "^7.2.0"
   },
   "dependencies": {
-    "electron-updater": "^6.1.9",
+    "electron-updater": "^6.8.11",
     "yaml": "^2.7.1"
   }
 }

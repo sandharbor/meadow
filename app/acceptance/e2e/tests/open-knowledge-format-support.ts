@@ -22,6 +22,7 @@ import YAML from "yaml";
 export async function installLocalExportZipMock(page: Page, backendPort: number, zipPath: string) {
   await page.addInitScript(({ backendPort: port, zipPath: targetZipPath }) => {
     const target = window as unknown as { electronAPI?: Record<string, unknown> };
+    const updatesDisabled = { phase: "disabled", currentVersion: "test", reason: "Updates are available in the installed app." };
     target.electronAPI = {
       ...(target.electronAPI || {}),
       getBackendConnection: async () => ({
@@ -32,18 +33,13 @@ export async function installLocalExportZipMock(page: Page, backendPort: number,
       showOpenDialog: async () => ({ canceled: true, filePaths: [] }),
       showSaveDialog: async () => ({ canceled: false, filePath: targetZipPath }),
       openExternal: async () => undefined,
-      windowMinimize: async () => undefined,
-      windowMaximize: async () => undefined,
-      windowClose: async () => undefined,
-      checkForUpdate: async () => undefined,
-      downloadUpdate: async () => undefined,
-      installUpdate: async () => undefined,
       getAppVersion: async () => "test",
-      getUpdateState: async () => ({}),
-      onUpdateStatus: () => undefined,
-      offUpdateStatus: () => undefined,
-      onOpenUpdateModal: () => undefined,
-      offOpenUpdateModal: () => undefined,
+      getUpdateState: async () => updatesDisabled,
+      checkForUpdate: async () => updatesDisabled,
+      downloadUpdate: async () => updatesDisabled,
+      installUpdate: async () => updatesDisabled,
+      onUpdateState: () => () => undefined,
+      onOpenSoftwareUpdate: () => () => undefined,
     };
   }, { backendPort, zipPath });
 }

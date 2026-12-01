@@ -47,9 +47,11 @@ export interface AppConfig {
   logRetentionSecs?: number; // How long to keep rotated log files in seconds (default: 1209600 = 14 days)
   logLevelOverride?: LogLevel; // Override the default log level ('info'). Common: 'debug' for verbose logging.
   globalStylePresetId?: string; // Global style preset ID (default: 'classic')
-  appAutoUpdateCheckEnabled?: boolean; // Whether to auto-check for updates (default: true)
-  appAutoUpdateCheckIntervalSecs?: number; // Interval between auto-update checks in seconds (default: 86400 = 1 day)
-  appAutoUpdateCheckLastChecked?: string; // ISO timestamp of last update check
+  appAutoUpdateCheckEnabled?: boolean; // false turns off the desktop app's launch and one-minute update checks (default: true)
+  /** @deprecated Retired: the desktop app checks for updates every minute. Tolerated in existing Homes; ignored. */
+  appAutoUpdateCheckIntervalSecs?: number;
+  /** @deprecated Retired: update checks no longer record a timestamp. Tolerated in existing Homes; ignored. */
+  appAutoUpdateCheckLastChecked?: string;
   meadowDeviceGuid?: string; // Unique device identifier, auto-generated on first run
   disableBaseStyleCss?: boolean; // Whether to disable the base style.css from the preset (default: false)
   disableBaseJavascriptJs?: boolean; // Whether to disable the base javascript.js from the preset (default: false)

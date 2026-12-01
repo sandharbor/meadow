@@ -15,67 +15,47 @@ limitations under the License.
 */
 
 import React from 'react';
+import type { SoftwareUpdateState } from '../desktopBridge';
+import { softwareUpdateIndicatorLabel } from '../softwareUpdate';
 
-// Extend the Window interface to include electronAPI
-declare global {
-  interface Window {
-    electronAPI: {
-      windowMinimize: () => Promise<void>;
-      windowMaximize: () => Promise<void>;
-      windowClose: () => Promise<void>;
-      getBackendConnection: () => Promise<{ baseUrl: string; capability: string }>;
-      getTargetPageInfo: () => Promise<{
-        vaultPath: string;
-        folderPath: string;
-        pageName: string;
-      } | null>;
-      onOpenFindInBundles: (callback: (options: {
-        vaultPath: string;
-        folderPath: string;
-        pageName: string;
-      }) => void) => void;
-      offOpenFindInBundles: () => void;
-      showOpenDialog: (options: {
-    title?: string;
-    defaultPath?: string;
-    buttonLabel?: string;
-    filters?: Array<{ name: string; extensions: string[] }>;
-    properties?: Array<'openFile' | 'openDirectory' | 'multiSelections' | 'showHiddenFiles' | 'createDirectory'>;
-  }) => Promise<{
-    canceled: boolean;
-    filePaths: string[];
-  }>;
-  showSaveDialog: (options: { 
-    title?: string; 
-    defaultPath?: string; 
-    buttonLabel?: string; 
-    filters?: Array<{ name: string; extensions: string[] }>;
-  }) => Promise<{ 
-    canceled: boolean; 
-    filePath?: string; 
-  }>;
-      openExternal: (url: string) => Promise<void>;
-      checkForUpdate: () => Promise<void>;
-      downloadUpdate: () => Promise<void>;
-      installUpdate: () => Promise<void>;
-      getAppVersion: () => Promise<string>;
-      getUpdateState: () => Promise<Record<string, unknown>>;
-      onUpdateStatus: (callback: (state: Record<string, unknown>) => void) => void;
-      offUpdateStatus: () => void;
-      onOpenUpdateModal: (callback: () => void) => void;
-      offOpenUpdateModal: () => void;
-    };
-  }
+interface TitleBarProps {
+  softwareUpdate?: SoftwareUpdateState | null;
+  onOpenSoftwareUpdate?: () => void;
 }
 
-const TitleBar: React.FC = () => {
+const noDrag = { WebkitAppRegion: 'no-drag' } as React.CSSProperties;
+
+/** Meadow's own 28px window title bar. The left end stays clear for the window controls. */
+const TitleBar: React.FC<TitleBarProps> = ({ softwareUpdate = null, onOpenSoftwareUpdate }) => {
+  const updateLabel = softwareUpdateIndicatorLabel(softwareUpdate);
+  const failed = softwareUpdate?.phase === 'error';
   return (
-    <div 
+    <header
       className="fixed top-0 left-0 right-0 flex items-center justify-center h-[28px] bg-gray-200 text-gray-800 select-none z-50"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       <span className="text-sm font-medium">Meadow</span>
-    </div>
+      {updateLabel && (
+        <button
+          type="button"
+          onClick={onOpenSoftwareUpdate}
+          style={noDrag}
+          title={softwareUpdate?.version ? `Meadow ${softwareUpdate.version}` : 'Software Update'}
+          className={`absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 h-5 px-2.5 rounded-full text-xs font-medium whitespace-nowrap tabular-nums transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+            failed
+              ? 'bg-red-100 text-red-700 hover:bg-red-200'
+              : 'bg-blue-600 text-white hover:bg-blue-700'
+          }`}
+        >
+          <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            {failed
+              ? <path d="M8 4.5v4M8 11.5h.01" />
+              : <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" />}
+          </svg>
+          {updateLabel}
+        </button>
+      )}
+    </header>
   );
 };
 
