@@ -13,8 +13,13 @@ if [ -d "dist" ]; then
     exit 1
 fi
 
-# Install dependencies
-npm install --force 2>&1
+# Parent checks prepare dependencies before sibling consumers type-check these
+# sources. Reuse that installation; direct runs still install when necessary.
+stamp="node_modules/.quickcheck_install_stamp"
+if [ ! -f "$stamp" ] || [ ! -d node_modules ] || [ package-lock.json -nt "$stamp" ]; then
+    npm install --force 2>&1 || exit 1
+    touch "$stamp"
+fi
 
 echo "Running report-viewer type checking and linting in parallel..."
 

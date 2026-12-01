@@ -102,6 +102,7 @@ fi
 echo "🔍 Checking for unexpected dist directories..."
 node --test "$REPO_ROOT/_module/tests/check-dist-directories.test.mjs" \
     "$REPO_ROOT/_module/tests/quickcheck-watchdog.test.mjs" \
+    "$REPO_ROOT/_module/tests/acceptance-dependency-order.test.mjs" \
     || echo_and_exit "❌ Dist-directory policy tests failed."
 check_dist_directories \
     || echo_and_exit "❌ Dist-directory policy failed."

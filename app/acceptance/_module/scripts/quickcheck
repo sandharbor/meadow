@@ -16,14 +16,17 @@ echo_and_exit() {
     exit 1
 }
 
-# The existing E2E package owns the agent-eval dependencies. Install it once
-# before the ownership checks run in parallel, then expose that dependency tree
-# to the sibling agent_evals sources.
-e2e_stamp="e2e/node_modules/.quickcheck_install_stamp"
-if [ ! -f "$e2e_stamp" ] || [ ! -d "e2e/node_modules" ] || [ "e2e/package-lock.json" -nt "$e2e_stamp" ]; then
-    (cd e2e && npm install --force 2>&1 && touch "node_modules/.quickcheck_install_stamp") \
-        || echo_and_exit "❌ Acceptance E2E dependency install failed."
-fi
+# E2E's export entry point imports report-viewer sources. Both dependency trees
+# must be ready before any acceptance type check starts, including a direct run
+# of this subtree. Child checks reuse these stamps rather than reinstalling
+# packages while sibling checks are reading them.
+for package in e2e report_viewer; do
+    stamp="$package/node_modules/.quickcheck_install_stamp"
+    if [ ! -f "$stamp" ] || [ ! -d "$package/node_modules" ] || [ "$package/package-lock.json" -nt "$stamp" ]; then
+        (cd "$package" && npm install --force 2>&1 && touch "node_modules/.quickcheck_install_stamp") \
+            || echo_and_exit "❌ Acceptance $package dependency install failed."
+    fi
+done
 node e2e/scripts/link-agent-eval-package-views.mjs
 
 for dir in "${REQUIRED_DIRS[@]}"; do
