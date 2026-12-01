@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { URL, URLSearchParams } from 'node:url';
@@ -91,7 +92,7 @@ test('filter rows narrow together and unavailable tags can be shown and hidden',
   await page.mouse.click(togglePosition.x + togglePosition.width / 2, togglePosition.y + togglePosition.height / 2);
   await expect(images).toHaveCount(0);
   await expect(concepts.getByRole('button', { name: 'and 5 hidden', exact: true })).toHaveAttribute('aria-expanded', 'false');
-  expect(page.url()).toBe(originalUrl);
+  expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
 
   await expect(contributions.getByRole('button', { name: 'Contributed Sourcing', exact: true })).toBeVisible();
   await expect(contributions.getByRole('button', { name: 'All', exact: true })).toHaveCSS('color', 'rgb(203, 213, 225)');
@@ -234,7 +235,7 @@ test('both tag rows show co-occurring tags from the selected scenarios', async (
   await expect(page.getByRole('link', { name: 'small folder sourcing' })).toBeVisible();
 });
 
-test('each row remembers its expanded or collapsed preference across reloads and reports', async ({ page }) => {
+test('each row restores its expansion from its URL without changing another report', async ({ page }) => {
   const concepts = page.getByRole('group', { name: 'Concept filters', exact: true });
   await concepts.getByRole('button', { name: 'and 1 hidden', exact: true }).click();
   await concepts.getByRole('button', { name: 'Unused Category', exact: true }).click();
@@ -251,10 +252,15 @@ test('each row remembers its expanded or collapsed preference across reloads and
     await row.locator('button[aria-expanded]').click();
   }
 
+  const sharedView = page.url();
   await page.goto('/filter-cascade-other?view=list&doc=unused');
   for (const name of [...expandedRows, ...collapsedRows]) {
     const row = page.getByRole('group', { name, exact: true });
-    await expect(row.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', String(collapsedRows.includes(name)));
+    await expect(row.locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', 'false');
+  }
+  await page.goto(sharedView);
+  for (const name of [...expandedRows, ...collapsedRows]) {
+    await expect(page.getByRole('group', { name, exact: true }).locator('button[aria-expanded]')).toHaveAttribute('aria-expanded', String(collapsedRows.includes(name)));
   }
 });
 
@@ -290,7 +296,7 @@ test('concept and area choices also narrow rows above them, including the interf
   await expect(browser).toHaveAttribute('aria-pressed', 'true');
   await browser.click();
   await expect(browser).toHaveAttribute('aria-pressed', 'false');
-  await expect(page).not.toHaveURL(/[?&]surface=/);
+  await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/[?&]surface=/);
 
   await concepts.getByRole('button', { name: 'All', exact: true }).click();
   await areas.getByRole('button', { name: 'Sharing', exact: true }).click();
@@ -386,7 +392,7 @@ test('metadata pills can add to existing filters or restart with just the chosen
     await expect(menu.getByRole('menuitem')).toHaveText(['add to current', 'restart with this', 'cancel']);
     await menu.getByRole('menuitem', { name: 'add to current', exact: true }).click();
     accumulated.append(key, value);
-    expect([...new URL(page.url()).searchParams].sort()).toEqual([...accumulated].sort());
+    expect([...new URL(reportFilterAddress(page.url())).searchParams].sort()).toEqual([...accumulated].sort());
     await expect(menu).toHaveCount(0);
     await expect(metadata.getByRole('button', { name, exact: true })).toHaveAttribute('data-selected', 'true');
   }
@@ -395,13 +401,13 @@ test('metadata pills can add to existing filters or restart with just the chosen
   const beforeDuplicate = page.url();
   await metadata.getByRole('button', { name: 'Source Snapshot', exact: true }).click();
   await page.getByRole('menuitem', { name: 'add to current', exact: true }).click();
-  expect(page.url()).toBe(beforeDuplicate);
+  expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(beforeDuplicate));
 
   for (const [name, key, value] of selections) {
     await page.goto(`/filter-cascade?${accumulated}`);
     await metadata.getByRole('button', { name, exact: true }).click();
     await page.getByRole('menuitem', { name: 'restart with this', exact: true }).click();
-    expect([...new URL(page.url()).searchParams].sort()).toEqual([['view', 'details'], [key, value]].sort());
+    expect([...new URL(reportFilterAddress(page.url())).searchParams].sort()).toEqual([['view', 'details'], [key, value]].sort());
     await expect(scenario).toBeVisible();
   }
 });
@@ -422,25 +428,25 @@ test('the pill menu stays by its pill and supports cancel, Escape, outside click
   await menu.getByRole('menuitem', { name: 'cancel', exact: true }).click();
   await expect(menu).toHaveCount(0);
   await expect(pill).toBeFocused();
-  expect(page.url()).toBe(originalUrl);
+  expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
 
   await pill.press('Enter');
   await expect(menu.getByRole('menuitem', { name: 'add to current', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
   await expect(pill).toBeFocused();
-  expect(page.url()).toBe(originalUrl);
+  expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
 
   await pill.click();
   await scenario.getByText('Description of big-file-sourcing.').click();
   await expect(menu).toHaveCount(0);
-  expect(page.url()).toBe(originalUrl);
+  expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
 
   await pill.press('Enter');
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'restart with this', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/view=details&doc=snapshot$/);
+  await expect.poll(() => reportFilterAddress(page.url())).toMatch(/doc=snapshot&view=details$/);
   await expect(menu).toHaveCount(0);
 });
 
@@ -477,5 +483,5 @@ test('interfaces overlap, combine like tags, and survive reload', async ({ page 
   await expect(web).toHaveAttribute('aria-pressed', 'true');
   await expect(cli).toHaveAttribute('aria-pressed', 'true');
   await interfaces.getByRole('button', { name: 'All', exact: true }).click();
-  await expect(page).not.toHaveURL(/[?&]surface=/);
+  await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/[?&]surface=/);
 });

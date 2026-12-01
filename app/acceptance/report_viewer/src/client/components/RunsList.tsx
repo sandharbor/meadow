@@ -1,3 +1,4 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -16,7 +17,7 @@ limitations under the License.
 
 import { useState, useEffect } from 'react'
 import { isStaticExport } from '../staticExport.ts'
-import { Link } from 'react-router-dom'
+
 import { categorizeScenarios, StatusBadge } from './scenarioCategories.tsx'
 
 interface RunScenario {

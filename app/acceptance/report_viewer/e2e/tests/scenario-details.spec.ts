@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
@@ -53,14 +54,14 @@ test('scenario details play videos beside captured descriptions and keep scenari
     expect(descriptionBox.x).toBeGreaterThanOrEqual(videoBox.x + videoBox.width);
     await video.press('Space');
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
-    await expect(page).toHaveURL(detailsUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(detailsUrl));
     await video.press('Space');
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).paused)).toBe(true);
     await page.getByRole('slider', { name: 'Playback speed' }).press('Home');
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).playbackRate)).toBeCloseTo(0.07);
     await page.getByRole('button', { name: 'Play All', exact: true }).click();
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).paused)).toBe(false);
-    await expect(page).toHaveURL(detailsUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(detailsUrl));
     await expect(page.getByRole('article', { name: 'older run', exact: true })).toContainText('No video available.');
     await expect(page.getByText('No description captured in this run.', { exact: true })).toBeVisible();
     await page.getByRole('group', { name: 'Interface', exact: true }).getByRole('button', { name: 'CLI', exact: true }).click();

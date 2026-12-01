@@ -1,3 +1,7 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
+import { useScenarioSetting } from '../useScenarioViewState.ts';
+import { booleanView, numberView } from '../scenarioViewState.ts';
+import { useViewSearchParams } from '../useScenarioViewState.ts';
 import { reportAssetUrl } from '../staticExport.ts'
 /*
 Copyright 2026 Sand Harbor Software, LLC
@@ -16,7 +20,7 @@ limitations under the License.
 */
 
 import { Fragment, useState, useEffect, useRef, useCallback, useId, type CSSProperties, type ReactNode } from 'react'
-import { Link, useParams, useNavigate, useSearchParams, createSearchParams } from 'react-router-dom'
+import { useParams, useNavigate, createSearchParams } from 'react-router-dom'
 import {
   DEFAULT_PLAYBACK_SPEED_PERCENT,
   HealthSummary,
@@ -188,17 +192,8 @@ function FilterOptions<T extends { id: string }>({ preferenceId, options, availa
   previewLimit?: number
   children: (option: T, available: boolean) => ReactNode
 }) {
-  const storageKey = `e2e-report-viewer.filter-expanded.${preferenceId}${previewLimit === undefined ? '' : `.preview-${previewLimit}`}`
-  const [expanded, setExpanded] = useState(() => {
-    try { return window.localStorage.getItem(storageKey) === 'true' }
-    catch { return false }
-  })
-  const toggleExpanded = () => {
-    const next = !expanded
-    setExpanded(next)
-    try { window.localStorage.setItem(storageKey, String(next)) }
-    catch { /* Keep the toggle usable when browser storage is unavailable. */ }
-  }
+  const [expanded, setExpanded] = useScenarioSetting(`expanded.${preferenceId}${previewLimit === undefined ? '' : `.${previewLimit}`}`, false, booleanView)
+  const toggleExpanded = () => setExpanded(value => !value)
   const optionsId = useId()
   // Keep selected options reachable even when another filter rules them out.
   const visible = options.filter(option => availableIds.has(option.id) || selectedIds.includes(option.id))
@@ -308,7 +303,7 @@ function ScenarioMetadataGroup({ label, accent, options, availableIds, selectedI
 export default function RunDetail() {
   const { runId } = useParams<{ runId: string }>()
   const navigate = useNavigate()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useViewSearchParams()
   const [data, setData] = useState<RunData | null>(null)
   const reviews = useScenarioReviews()
   const reviewMode = searchParams.get('review')
@@ -319,7 +314,7 @@ export default function RunDetail() {
     setSearchParams(next)
   }
   const [healthMap, setHealthMap] = useState<Record<string, HealthSummary>>({})
-  const { openConcept, details: documentDetails } = useScenarioConceptDetails(runId)
+  const { openConcept, details: documentDetails } = useScenarioConceptDetails(runId, true)
   const [documentCatalog, setDocumentCatalog] = useState<BrowseDocument[]>([])
   const [pressures, setPressures] = useState<ConceptView[]>([])
   const [declaredScenarios, setDeclaredScenarios] = useState<DeclaredScenarioDocuments[] | undefined>()
@@ -327,7 +322,7 @@ export default function RunDetail() {
   const [documentError, setDocumentError] = useState('')
   const [docs, setDocs] = useState<ConceptView[]>([])
   const [conceptCatalog, setConceptCatalog] = useState<ConceptView[]>([])
-  const [conceptsExpanded, setConceptsExpanded] = useState(false)
+  const [conceptsExpanded, setConceptsExpanded] = useScenarioSetting('conceptsOpen', false, booleanView)
   const [conceptSidebarWidth, setConceptSidebarWidth] = useState(0)
   const conceptsPanelId = useId()
   const [bundleDocs, setBundleDocs] = useState<BundleDoc[]>([])
@@ -341,9 +336,9 @@ export default function RunDetail() {
     setSearchParams(next)
   }
   const documentation = useDocumentationOptions()
-  const [showSections, setShowSections] = useState(false)
-  const [mediaSize, setMediaSize] = useState<0 | 1 | 2 | 3>(0)
-  const [playSpeed, setPlaySpeed] = useState(DEFAULT_PLAYBACK_SPEED_PERCENT)
+  const [showSections, setShowSections] = useScenarioSetting('sections', false, booleanView)
+  const [mediaSize, setMediaSize] = useScenarioSetting<0 | 1 | 2 | 3>('mediaSize', 0, { parse: value => ['0', '1', '2', '3'].includes(value) ? Number(value) as 0 | 1 | 2 | 3 : undefined, format: String })
+  const [playSpeed, setPlaySpeed] = useScenarioSetting('speed', DEFAULT_PLAYBACK_SPEED_PERCENT, { parse: value => numberView.parse(value) === undefined ? undefined : normalizePlaybackSpeedPercent(value), format: String })
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map())
 
   const allDocs = [...docs, ...conceptCatalog.filter(concept => !docs.some(doc => doc.id === concept.id))]
@@ -445,11 +440,7 @@ export default function RunDetail() {
     }
   }
 
-  const writeFilterParams = (params: [string, string][], preserveOtherParams: boolean) => {
-    if (!preserveOtherParams) {
-      setSearchParams([['view', activeTab], ...params])
-      return
-    }
+  const writeFilterParams = (params: [string, string][], _preserveOtherParams: boolean) => {
     const next = createSearchParams(searchParams)
     ;[...FILTER_VALUE_SECTIONS.map(([, section]) => section), FILTER_MIX_PARAM].forEach(key => next.delete(key))
     params.forEach(([key, value]) => next.append(key, value))
@@ -753,7 +744,7 @@ export default function RunDetail() {
   }
 
   return (
-    <div className="mx-auto px-6 py-3 max-w-[90vw]" style={conceptSidebarWidth ? { marginRight: conceptSidebarWidth, maxWidth: 'none' } : undefined}>
+    <div data-view-id="run-overview" className="mx-auto px-6 py-3 max-w-[90vw]" style={conceptSidebarWidth ? { marginRight: conceptSidebarWidth, maxWidth: 'none' } : undefined}>
       {documentDetails}
       {documentError && <p role="alert" className="mb-2 text-sm text-red-700">{documentError}</p>}
       <DocumentBrowser documents={documentCatalog} areas={appAreas} openDocument={openConcept} pressures={
@@ -1113,7 +1104,7 @@ export default function RunDetail() {
               </div>
             </div>}
 
-            <ConceptExplorer concept={selectedDocs.length === 1 ? selectedDocs[0] : null} selectedConceptIds={selectedDocIds}
+            <ConceptExplorer linkedView concept={selectedDocs.length === 1 ? selectedDocs[0] : null} selectedConceptIds={selectedDocIds}
               onSelectConcept={(id, add, kind) => kind === 'design-pressure' ? setFilters({ pressureIds: add ? [...new Set([...selectedPressureIds, id])] : [id] }, true) : kind === 'fixture' ? setFilters({ bundleIds: add ? [...new Set([...selectedBundleIds, id])] : [id] }, true) : setFilters({ docIds: add ? [...new Set([...selectedDocIds, id])] : [id] }, true)}
               onSidebarWidth={setConceptSidebarWidth} />
           </div>
@@ -1161,7 +1152,7 @@ export default function RunDetail() {
                     ? 'bg-brand-500 text-white'
                     : 'text-neutral-400 hover:text-neutral-600'
                 }`}
-                title={['Small', 'Medium', 'Medium-Large', 'Large'][size]}
+                aria-label={`${['Small', 'Medium', 'Medium-Large', 'Large'][size]} media`} aria-pressed={mediaSize === size} title={['Small', 'Medium', 'Medium-Large', 'Large'][size]}
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
                   <rect
@@ -1417,7 +1408,7 @@ export default function RunDetail() {
                             <div className={isDocs ? 'contents' : 'flex min-w-0 flex-1 items-start gap-2'}>
                               <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
                               {executionSurfacesFor(scenario).every(surface => surface === 'cli') && <span className="text-xs text-neutral-500">CLI</span>}
-                              <h2 className={`min-w-0 font-medium text-neutral-800 [overflow-wrap:anywhere] ${isDocs ? 'order-last basis-full sm:order-none sm:basis-0 sm:flex-1' : ''}`}><ScenarioText text={name} linkedText={scenario.nameText}
+                              <h2 className={`min-w-0 font-medium text-neutral-800 [overflow-wrap:anywhere] ${isDocs ? 'order-last basis-full sm:order-none sm:basis-0 sm:flex-1' : ''}`}><ScenarioText onOpenConcept={openConcept} text={name} linkedText={scenario.nameText}
                                 runId={runId!} scenarioHref={`/${runId}/${scenario.slug}`} /></h2>
                               <CopyReferenceButton text={`E2E scenario ${scenario.slug}`} label="Copy scenario reference" />
                             </div>
@@ -1429,14 +1420,14 @@ export default function RunDetail() {
                           {findReview(reviews.data, scenario)?.note && <p className="mb-2 whitespace-pre-wrap break-words text-xs text-violet-800">Review note: {findReview(reviews.data, scenario)?.note}</p>}
                           {scenario.failureReason && <p className="mb-2 break-words text-xs text-red-600">{scenario.failureReason}</p>}
                           {scenario.description ? (
-                            <p className="whitespace-pre-line leading-relaxed text-neutral-700 [overflow-wrap:anywhere]"><ScenarioText text={scenario.description} linkedText={scenario.descriptionText} runId={runId!} /></p>
+                            <p className="whitespace-pre-line leading-relaxed text-neutral-700 [overflow-wrap:anywhere]"><ScenarioText onOpenConcept={openConcept} text={scenario.description} linkedText={scenario.descriptionText} runId={runId!} /></p>
                           ) : (
                             <p className="italic text-neutral-400">No description captured in this run.</p>
                           )}
                           {!isDocs && showSections && Boolean(scenario.sections?.some(section => section.type !== 'setup')) && (
                             <ol aria-label="Scenario sections" className="mt-3 list-decimal space-y-2 border-l-2 border-neutral-200 pl-6 text-neutral-700">
                               {scenario.sections!.filter(section => section.type !== 'setup').map(section => <li key={section.id} className="whitespace-pre-line pl-1 leading-relaxed [overflow-wrap:anywhere]">
-                                <ScenarioText text="" linkedText={section.text} runId={runId!} />
+                                <ScenarioText onOpenConcept={openConcept} text="" linkedText={section.text} runId={runId!} />
                               </li>)}
                             </ol>
                           )}
@@ -1470,7 +1461,7 @@ export default function RunDetail() {
                               availableIds={visibleFacetDocIds} selectedIds={selectedDocIds}
                               onChoose={(id, action) => chooseMetadataFilter({ docIds: [id] }, action)} />
                           </dl>
-                          {isDocs && <ScenarioDocumentation key={`${runId}/${scenario.slug}`} runId={runId!} scenario={scenario.slug}
+                          {isDocs && <ScenarioDocumentation onOpenConcept={openConcept} key={`${runId}/${scenario.slug}`} runId={runId!} scenario={scenario.slug}
                             sections={scenario.sections} options={documentation.options} documentNames={documentNames} />}
                         </div>
                       </article>

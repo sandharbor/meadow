@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
@@ -49,7 +50,7 @@ test('documentation search and boundary lanes open current code and stable conce
     await panel.getByRole('region', { name: 'Higher-level explanations', exact: true }).getByRole('link', { name: 'Bundle Node ID', exact: true }).click();
     await expect(panel.getByRole('heading', { name: 'Bundle Node ID', exact: true })).toBeVisible();
     await expect(panel.getByRole('region', { name: 'Implemented by', exact: true })).toContainText('declare-identity');
-    await expect(page).toHaveURL(originalUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
     await page.screenshot({ path: testInfo.outputPath('boundary-type-document.png'), fullPage: true });
     await panel.getByRole('button', { name: 'Close concept details', exact: true }).click();
     await page.getByLabel('Search area boundaries').fill('source snapshot');
@@ -59,7 +60,7 @@ test('documentation search and boundary lanes open current code and stable conce
     await panel.getByRole('button', { name: 'Close concept details', exact: true }).click();
     await page.getByLabel('Search area boundaries').fill('reviewQueryHtmlPathForPage');
     await expect(lanes.getByLabel('Public APIs', { exact: true }).getByRole('button', { name: /^reviewQueryHtmlPathForPage\s/ })).toBeVisible();
-    await expect(page).toHaveURL(originalUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
     await page.screenshot({ path: testInfo.outputPath('boundary-api-lanes.png'), fullPage: true });
   } finally { await page.goto('about:blank'); rmSync(run, { recursive: true, force: true }); }
 });

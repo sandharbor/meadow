@@ -34,7 +34,7 @@ export function withViewQuery(address: string, params: URLSearchParams): string 
   return url.href;
 }
 
-export interface ReportCallout { element: string; content: string; view?: string }
+export interface ReportCallout { element: string; content: string; view?: string; page?: string }
 /** The annotation list stays outside each snapshot, avoiding recursive URL growth. */
 export function captureCalloutView(address: string): string {
   const query = viewQuery(address); query.delete('callouts'); query.delete('callout'); return query.toString();
@@ -49,4 +49,4 @@ export function restoreCalloutView(query: URLSearchParams, callout: ReportCallou
   saved.forEach((value, key) => query.append(key, value));
 }
 export const calloutsView = jsonView<ReportCallout[]>(value => Array.isArray(value) && value.length <= 50 && value.every(item =>
-  item && typeof item.element === 'string' && item.element.length > 0 && item.element.length <= 2000 && typeof item.content === 'string' && item.content.length > 0 && item.content.length <= 4000 && (item.view === undefined || typeof item.view === 'string' && item.view.length <= 100000)));
+  item && typeof item.element === 'string' && item.element.length > 0 && item.element.length <= 2000 && typeof item.content === 'string' && item.content.length > 0 && item.content.length <= 4000 && (item.view === undefined || typeof item.view === 'string' && item.view.length <= 100000) && (item.page === undefined || typeof item.page === 'string' && /^\/(?!\/)[^?#]*$/.test(item.page) && item.page.length <= 2000)));

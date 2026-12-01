@@ -40,7 +40,7 @@ export function useViewScroll(): void {
     const scroll = (event: Event) => {
       if (!(event.target instanceof HTMLElement) || applying) return;
       const node = event.target;
-      if (!node.closest('[data-report-scenario], [data-concept-view]')) return;
+      if (!node.closest('[data-report-view], [data-concept-view]')) return;
       const reference = elementReference(node);
       if (pending[reference]) return;
       const position: [number, number] = [Math.round(node.scrollLeft), Math.round(node.scrollTop)];
@@ -56,7 +56,7 @@ export function useViewScroll(): void {
     };
     read();
     const observer = new MutationObserver(restore);
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
     document.addEventListener('scroll', scroll, true); document.addEventListener('wheel', userScroll, true); document.addEventListener('touchmove', userScroll, true);
     window.addEventListener('report-restore-view', read); window.addEventListener('popstate', read); window.addEventListener('hashchange', read); window.addEventListener('report-flush-view', flush);
     return () => { clearTimeout(timer); cancelAnimationFrame(frame); observer.disconnect(); document.removeEventListener('scroll', scroll, true); document.removeEventListener('wheel', userScroll, true); document.removeEventListener('touchmove', userScroll, true); window.removeEventListener('report-restore-view', read); window.removeEventListener('popstate', read); window.removeEventListener('hashchange', read); window.removeEventListener('report-flush-view', flush); };

@@ -1,3 +1,5 @@
+import { useScenarioSetting } from '../useScenarioViewState.ts';
+import { booleanView } from '../scenarioViewState.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { Fragment, useEffect, useId, useState } from 'react'
@@ -30,7 +32,6 @@ const OPERATOR_OPTIONS: { value: FilterExpressionOperator; label: string; connec
   { value: 'difference', label: 'Without', connector: 'WITHOUT', title: 'Scenarios matching the first of these but none of the rest' },
 ]
 
-const OPEN_STORAGE_KEY = 'e2e-report-viewer.filter-mix-open'
 
 interface TreeProps {
   expression: FilterExpression
@@ -258,10 +259,7 @@ export function FilterMixPanel({ expression, customized, urlText, urlError, term
   onChange: (expression: FilterExpression | null) => void
   onReset: () => void
 }) {
-  const [open, setOpen] = useState(() => {
-    try { return window.localStorage.getItem(OPEN_STORAGE_KEY) === 'true' }
-    catch { return false }
-  })
+  const [open, setOpen] = useScenarioSetting('mixOpen', false, booleanView)
   const [draggedNodeId, setDraggedNodeId] = useState<string | null>(null)
   const formatted = expression ? formatScenarioFilterExpression(expression) : ''
   const [draft, setDraft] = useState(urlText ?? formatted)
@@ -290,8 +288,6 @@ export function FilterMixPanel({ expression, customized, urlText, urlError, term
   const toggle = () => {
     const next = !shown
     setOpen(next)
-    try { window.localStorage.setItem(OPEN_STORAGE_KEY, String(next)) }
-    catch { /* Keep the toggle usable when browser storage is unavailable. */ }
   }
   const apply = () => {
     if (!draft.trim()) {

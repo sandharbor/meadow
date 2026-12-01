@@ -1,3 +1,6 @@
+import { ReportViewNavigation } from './useScenarioViewState.ts';
+import { ReportLink as Link } from './ReportLink.tsx';
+import { useViewScroll } from './useViewScroll.ts';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -19,11 +22,11 @@ import ReactDOM from 'react-dom/client'
 import { installExportDataSource, isStaticExport } from './staticExport.ts'
 installExportDataSource()
 const ReportRouter = isStaticExport() ? HashRouter : BrowserRouter
-import { BrowserRouter, HashRouter, Routes, Route, Link, useNavigate, useParams, useMatch } from 'react-router-dom'
+import { BrowserRouter, HashRouter, Routes, Route, useNavigate, useParams, useMatch } from 'react-router-dom'
 import ConceptPage from './components/ConceptPage.tsx'
 import RunsList from './components/RunsList.tsx'
 import RunDetail from './components/RunDetail.tsx'
-import ReportCallouts, { CopyViewLink } from './components/ReportCallouts.tsx'
+import ReportCallouts, { CopyViewLink, ReportTourNavigation } from './components/ReportCallouts.tsx'
 import ScenarioViewer from './components/ScenarioViewer.tsx'
 import AgentRunsList from './components/AgentRunsList.tsx'
 import AgentRunDetail from './components/AgentRunDetail.tsx'
@@ -267,7 +270,7 @@ const AppHeader: React.FC = () => {
   const scenario = useMatch('/:runId/:testSlug')
   const onScenario = Boolean(scenario && !['agents', 'concepts'].includes(scenario.params.runId ?? ''))
   return (
-    <header className={`bg-white border-b border-neutral-200 px-4 py-2 items-center flex-shrink-0 ${onScenario ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 lg:flex lg:gap-4' : 'flex gap-4'}`}>
+    <header className={`bg-white border-b border-neutral-200 px-4 py-2 items-center flex-shrink-0 ${onScenario ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 lg:flex lg:gap-4' : 'flex flex-wrap gap-2'}`}>
       <Routes>
         <Route path="/" element={<ReportsNavigation />} />
         <Route path="/agents" element={<ReportsNavigation />} />
@@ -278,7 +281,7 @@ const AppHeader: React.FC = () => {
         <Route path="/:runId/:testSlug" element={<Breadcrumbs />} />
       </Routes>
       <div className={`ml-auto flex shrink-0 items-center gap-4 ${onScenario ? 'col-start-2 row-start-1' : ''}`}>
-        {onScenario && <><CopyViewLink /><ReportCallouts /></>}
+        <CopyViewLink /><ReportCallouts />
         <AppActionsMenu />
         {!isStaticExport() && <ToolMenu />}
       </div>
@@ -288,22 +291,32 @@ const AppHeader: React.FC = () => {
 
 const ScenarioRoute = () => { const { runId, testSlug } = useParams(); return <ScenarioViewer key={`${runId}/${testSlug}`} /> }
 
-const App: React.FC = () => {
+const RunRoute = () => { const { runId } = useParams(); return <RunDetail key={runId} /> }
+const ReportPages = () => {
+  useViewScroll()
   return (
-    <ReportRouter basename={isStaticExport() ? '/' : mountedBase() || '/'} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <div className="h-full flex flex-col">
-        <AppHeader />
-        <div className="flex-1 min-h-0">
+        <div data-report-view data-view-id="report-content" className="flex-1 min-h-0 overflow-auto">
           <Routes>
             <Route path="/" element={<RunsList />} />
             <Route path="/agents" element={<AgentRunsList />} />
             <Route path="/concepts/:conceptId" element={<ConceptPage />} />
             <Route path="/agents/:runId" element={<AgentRunDetail />} />
             <Route path="/agents/:runId/:trialId" element={<AgentTrialViewer />} />
-            <Route path="/:runId" element={<RunDetail />} />
+            <Route path="/:runId" element={<RunRoute />} />
             <Route path="/:runId/:testSlug" element={<ScenarioRoute />} />
           </Routes>
         </div>
+  )
+}
+
+const App: React.FC = () => {
+  return (
+    <ReportRouter basename={isStaticExport() ? '/' : mountedBase() || '/'} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <div className="h-full flex flex-col">
+        <ReportViewNavigation />
+        <ReportTourNavigation />
+        <AppHeader />
+        <ReportPages />
       </div>
     </ReportRouter>
   )

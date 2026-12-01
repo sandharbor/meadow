@@ -29,6 +29,8 @@ try {
     cpSync(path.dirname(canonical), path.join(artifactsRoot, 'current', 'not-selected'), { recursive: true });
     const e2e = path.resolve(import.meta.dirname, '../../../e2e');
     execFileSync(process.execPath, [path.join(e2e, 'node_modules/tsx/dist/cli.mjs'), path.join(e2e, 'src/exportWebsite.ts'), '--callouts', '--run', 'export-example', '--out', path.join(temporary, 'website'), '--artifacts-root', artifactsRoot], { cwd: e2e, stdio: 'inherit' });
+    cpSync(path.dirname(canonical), path.join(artifactsRoot, 'current', 'export-other'), { recursive: true });
+    execFileSync(process.execPath, [path.join(e2e, 'node_modules/tsx/dist/cli.mjs'), path.join(e2e, 'src/exportWebsite.ts'), '--callouts', '--run', 'export-example', '--run', 'export-other', '--out', path.join(temporary, 'website-multi'), '--artifacts-root', artifactsRoot], { cwd: e2e, stdio: 'inherit' });
     rmSync(artifactsRoot, { recursive: true });
     // Ordinary file server: no APIs, history fallback, proxy, or transformation.
     const app = express();

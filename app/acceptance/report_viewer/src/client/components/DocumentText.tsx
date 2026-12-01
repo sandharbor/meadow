@@ -1,6 +1,6 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { Fragment } from 'react';
-import { Link } from 'react-router-dom';
 import type { DocumentText as Text } from '../../../../../concepts/documents.js';
 
 export function documentUrl(id: string, runId?: string, implementation?: string): string {

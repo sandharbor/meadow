@@ -1,9 +1,10 @@
 import type { ParticipatesIn, reportCallout } from '../../../../../concepts/index.js';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { calloutsView, captureCalloutView, restoreCalloutView, numberView, type ReportCallout } from '../scenarioViewState.ts';
-import { updateViewQuery, useScenarioSetting } from '../useScenarioViewState.ts';
+import { calloutsView, captureCalloutView, restoreCalloutView, numberView, viewQuery, type ReportCallout } from '../scenarioViewState.ts';
+import { updateViewQuery, useScenarioSetting, useViewSearchParams } from '../useScenarioViewState.ts';
 import { elementReference, findViewElement } from '../viewElements.ts';
 import { calloutsEnabled } from '../staticExport.ts';
 
@@ -15,7 +16,27 @@ export function CopyViewLink() {
 
 export default function ReportCallouts() { return calloutsEnabled() ? <CalloutEditor /> : null; }
 
+/** Keep a URL-only tour across ordinary in-app links. A reload still needs its shared URL. */
+export function ReportTourNavigation() {
+  const location = useLocation();
+  const [query] = useViewSearchParams();
+  const raw = query.get('callouts');
+  const retained = useRef<string | null>(raw);
+  const previousPage = useRef(location.pathname);
+  useLayoutEffect(() => {
+    if (!calloutsEnabled()) return;
+    if (raw !== null) retained.current = raw;
+    else if (previousPage.current !== location.pathname && retained.current) {
+      updateViewQuery(next => { next.set('callouts', retained.current!); next.set('callout', '-1'); });
+    } else retained.current = null;
+    previousPage.current = location.pathname;
+  }, [raw, location.pathname]);
+  return null;
+}
+
 function CalloutEditor() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [callouts, setCallouts] = useScenarioSetting<ReportCallout[]>('callouts', [], calloutsView);
   const [active, setActive] = useScenarioSetting('callout', 0, numberView);
   const [picking, setPicking] = useState(false);
@@ -33,9 +54,13 @@ function CalloutEditor() {
     const identity = JSON.stringify([index, current]);
     if (presented.current === identity) return;
     presented.current = identity;
-    updateViewQuery(query => restoreCalloutView(query, current));
+    if (current.page && current.page !== location.pathname) {
+      const query = viewQuery(window.location.href);
+      restoreCalloutView(query, current);
+      navigate({ pathname: current.page, search: query.toString() }, { replace: true });
+    } else updateViewQuery(query => restoreCalloutView(query, current));
     window.dispatchEvent(new Event('report-restore-view'));
-  }, [current, index, picking, draft]);
+  }, [current, index, picking, draft, location.pathname, navigate]);
 
   useEffect(() => {
     if (!picking) return;
@@ -46,12 +71,12 @@ function CalloutEditor() {
       const element = target(event); if (!element) return;
       event.preventDefault(); event.stopImmediatePropagation();
       window.dispatchEvent(new Event('report-flush-view'));
-      setDraft({ element: elementReference(element), content: '', view: captureCalloutView(window.location.href) }); setPicking(false); setHover(null);
+      setDraft({ element: elementReference(element), content: '', view: captureCalloutView(window.location.href), page: location.pathname }); setPicking(false); setHover(null);
     };
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { setPicking(false); setHover(null); } };
     document.addEventListener('pointerdown', preventInteraction, true); document.addEventListener('pointermove', move, true); document.addEventListener('click', click, true); document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('pointerdown', preventInteraction, true); document.removeEventListener('pointermove', move, true); document.removeEventListener('click', click, true); document.removeEventListener('keydown', key, true); };
-  }, [picking]);
+  }, [picking, location.pathname]);
 
   useEffect(() => {
     let revealed = false;
@@ -62,7 +87,7 @@ function CalloutEditor() {
       const rect = element.getBoundingClientRect(), next = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
       setBox(previous => previous && Object.keys(next).every(key => previous[key as keyof typeof next] === next[key as keyof typeof next]) ? previous : next);
     };
-    update(); const observer = new MutationObserver(update); observer.observe(document.body, { subtree: true, childList: true });
+    update(); const observer = new MutationObserver(update); observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open', 'hidden'] });
     document.addEventListener('scroll', update, true); window.addEventListener('resize', update);
     return () => { observer.disconnect(); document.removeEventListener('scroll', update, true); window.removeEventListener('resize', update); };
   }, [current, picking, hover]);
@@ -70,7 +95,7 @@ function CalloutEditor() {
   const cycle = (direction: number) => setActive(index < 0 ? 0 : (index + direction + callouts.length) % callouts.length);
   return <div data-callout-tool className="flex items-center gap-2">
     <button aria-label={picking ? 'Cancel callout selection' : 'Add callout'} aria-pressed={picking} disabled={!picking && callouts.length >= 50} className="rounded border border-brand-300 px-2 py-1 text-xs font-semibold text-brand-700 hover:bg-brand-50"
-      onClick={() => { setPicking(value => !value); setHover(null); }}>＋ Callout</button>
+      onMouseDown={event => event.stopPropagation()} onClick={() => { setPicking(value => !value); setHover(null); }}>＋ Callout</button>
     {callouts.length > 0 && <button aria-label={`Show callouts (${callouts.length})`} className="rounded border px-2 py-1 text-xs" onClick={() => setActive(index < 0 ? 0 : -1)}>Callouts ({callouts.length})</button>}
     {createPortal(<>
       {box && <div aria-hidden="true" data-callout-highlight style={{ position: 'fixed', ...box, outline: '3px solid #b47716', background: '#efb83d20', pointerEvents: 'none', zIndex: 60 }} />}

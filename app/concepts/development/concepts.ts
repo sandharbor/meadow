@@ -114,9 +114,9 @@ export const toolDirectory = define({
 
 export const scenarioViewLink = define({
   id: id.scenarioViewLink, name: "Scenario View Link", kind: "mechanism",
-  definition: text`A report URL that restores the selected evidence and visible controls of one acceptance scenario.`,
+  definition: text`A report URL that restores the selected evidence and visible controls on the reports list, a run overview, or an acceptance scenario.`,
   mechanics: [
-    text`The query records the one-based tick, playback speed, log sources and levels, evidence tab, selected resources and file lenses, open menus, scroll positions, and floating concept details. Default settings can be omitted. Opening the URL applies the view after its captured evidence loads and leaves playback paused.`,
+    text`The query records the one-based tick, playback speed, log sources and levels, evidence tab, selected resources and file lenses, open menus, scroll positions, and floating concept details. Run overviews also retain their filter selections and customized mixes, result subtab, media size and speed, expanded filter rows, documentation browser and search, document display options, and open concept windows. Default settings can be omitted. Opening the URL applies the view after its captured evidence loads and leaves playback paused.`,
     text`The same view state works in the local Node-backed report and its standalone static export. Static navigation keeps the query within its hash route, so links work under a nested hosting path without a server fallback. Copy view link flushes pending scroll changes before copying.`,
   ],
   interplay: text`A ${link(id.reportCallout, "Report Callout")} adds shareable explanation to an element within this view; neither mechanism changes the recorded acceptance evidence.`,
@@ -125,9 +125,9 @@ export const scenarioViewLink = define({
 
 export const reportCallout = define({
   id: id.reportCallout, name: "Report Callout", kind: "mechanism",
-  definition: text`A reader-authored explanation associated with an element in a published specification report.`,
+  definition: text`A reader-authored explanation associated with an element in a published specification report export, forming a tour across its pages and included runs.`,
   mechanics: [
-    text`An explicitly opted-in website export offers a Callout control. Hovering highlights a target; selecting it opens a plain-text editor without activating the target. Each callout stores an element reference, content, and its own scenario view query in the URL. Selecting, cycling to, or reopening a callout restores its captured tab, tick, filters, selected resources, open menus, scroll positions, and concept window before locating the target. View snapshots exclude the annotation list itself. Readers can cycle, close, reopen, delete, or share the annotations without a write API.`,
+    text`An explicitly opted-in website export offers a Callout control. Hovering highlights a target; selecting it opens a plain-text editor without activating the target. Each callout stores its local report page, element reference, content, and view query in the URL. The shared tour travels with links throughout the export, including links opened in another tab. A tour can visit the reports list, run overviews, scenarios, and different runs included in that same export. Selecting, cycling to, or reopening a callout restores its captured tab, tick, filters, selected resources, open menus, scroll positions, and concept window before locating the target. View snapshots exclude the annotation list itself. Readers can cycle, close, reopen, delete, or share the annotations without a write API.`,
     text`Callouts are available only when the exporter enables them. Ordinary live reports and exports omit authoring controls. Element references prefer semantic anchors and otherwise use a structural path within the viewer version. A missing target is reported rather than attached to another element.`,
   ],
   interplay: text`${link(id.scenarioViewLink, "Scenario View Links")} carry both the view and its callouts. A report callout explains captured evidence; it is distinct from the product's ${link(id.callout, "Callout")} abstraction.`,

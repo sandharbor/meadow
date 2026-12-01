@@ -1,7 +1,7 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { useCallback, useEffect, useState } from 'react';
 import { isStaticExport } from '../staticExport.ts';
-import { Link } from 'react-router-dom';
 import { emptyReviews, findReview, type ReviewData } from '../../scenarioReviews.js';
 export function useScenarioReviews() {
   const [data, setData] = useState<ReviewData>(emptyReviews);

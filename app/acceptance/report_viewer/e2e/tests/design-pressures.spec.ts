@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -75,29 +76,29 @@ test('captured documents connect pressure, area, prose, backlinks and explicit s
     await expect(panel.getByLabel('Document metadata').getByRole('link')).toHaveCount(1);
     await expect(panel.getByRole('region', { name: 'Referenced by', exact: true })).toContainText(pressureName);
     await expect(panel.getByLabel('4 related scenarios')).toBeVisible();
-    await expect(page).toHaveURL(originalUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
     const [documentPage] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('link', { name: 'Open in new page', exact: true }).click()]);
     await expect(documentPage).toHaveURL(new RegExp(`run=${runId}`));
     await expect(documentPage.getByRole('heading', { name: 'Captured sensitive page', exact: true })).toBeVisible();
     await documentPage.close();
     await row.getByRole('button', { name: 'Select scenarios (3)', exact: true }).click();
-    await expect(page).toHaveURL(/pressure=prevent-accidental-sharing/);
+    await expect.poll(() => reportFilterAddress(page.url())).toMatch(/pressure=prevent-accidental-sharing/);
     await expect(page.getByRole('article', { name: 'Example incidental', exact: true })).toHaveCount(0);
     await expect(page.getByRole('article', { name: 'Example passed', exact: true })).toBeVisible();
     await page.reload();
-    await page.getByText('Browse docs', { exact: true }).click();
+    await expect(page.getByLabel('Search documents')).toBeVisible();
     await page.getByRole('tab', { name: 'Design pressures', exact: true }).click();
     await expect(row.getByRole('button', { name: 'Select scenarios (3)', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await row.getByRole('button', { name: pressureName, exact: true }).click();
     await panel.getByRole('link', { name: /Select related scenarios/ }).click();
-    await expect(page).toHaveURL(/surface=browser/);
-    await expect(page).toHaveURL(/pressure=prevent-accidental-sharing/);
+    await expect.poll(() => reportFilterAddress(page.url())).toMatch(/surface=browser/);
+    await expect.poll(() => reportFilterAddress(page.url())).toMatch(/pressure=prevent-accidental-sharing/);
     await expect(page.getByRole('article', { name: 'Example incidental', exact: true })).toHaveCount(0);
     // A corrupt new capture is an error, never a silent substitution of current prose.
     writeFileSync(path.join(run, 'documents.json'), '{broken');
     expect((await request.get(`/api/documents?run=${runId}`)).status()).toBe(500);
     await page.reload();
-    await expect(page.getByRole('alert')).toContainText('Could not read the document catalog');
+    await expect(page.getByRole('alert').filter({ hasText: 'Could not read the document catalog' })).toBeVisible();
     // Historical runs remain readable and distinguish unavailable associations from explicit [].
     rmSync(path.join(run, 'documents.json'));
     const legacy = await (await request.get(`/api/documents?run=${runId}`)).json();

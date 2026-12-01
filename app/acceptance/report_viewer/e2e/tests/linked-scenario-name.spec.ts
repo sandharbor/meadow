@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
@@ -67,7 +68,7 @@ test('captured scenario names open local concept details and select counted rela
     const linked = row.getByRole('link', { name: 'scope exclusion', exact: true });
     expect((await linked.boundingBox())!.y).toBeLessThan(descriptionBox.y);
     await linked.click();
-    await expect(page).toHaveURL(`/${runId}?view=details`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?view=details`));
     const panel = page.getByRole('dialog', { name: 'Floating concept details', exact: true });
     await expect(panel.getByRole('heading', { name: scopeExclusion.name, exact: true })).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Concept display' })).toHaveCount(0);
@@ -101,7 +102,7 @@ test('captured scenario names open local concept details and select counted rela
     await expect(conceptPage).toHaveURL(/\/concepts\/scope-exclusion\?run=rv-linked-name-/);
     await expect(conceptPage.getByRole('heading', { name: scopeExclusion.name, exact: true })).toBeVisible();
     await expect(panel).toHaveCount(0);
-    await expect(page).toHaveURL(`/${runId}?view=details`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?view=details`));
     await conceptPage.close();
     await row.getByRole('link', { name: 'bridge exclusion', exact: true }).click();
     await expect(panel.getByRole('heading', { name: bridgeExclusion.name, exact: true })).toBeVisible();
@@ -113,7 +114,7 @@ test('captured scenario names open local concept details and select counted rela
     await expect(toolsButton).toBeVisible();
     const metadata = page.getByRole('region', { name: 'Scenario metadata', exact: true });
     await metadata.getByRole('button', { name: `Read ${bridgeExclusion.name}`, exact: true }).click();
-    await expect(page).toHaveURL(`/${runId}/linked-scenario?concept=${bridgeExclusion.id}`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}/linked-scenario?concept=${bridgeExclusion.id}`));
     await expect(panel.getByRole('heading', { name: bridgeExclusion.name, exact: true })).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Concept display' })).toHaveCount(0);
     await expect(select.getByLabel('1 related scenarios')).toHaveText('1');
@@ -123,7 +124,7 @@ test('captured scenario names open local concept details and select counted rela
     await expect(panel.getByRole('heading', { name: bridgeExclusion.name, exact: true })).toHaveCount(0);
     await expect(select.getByLabel('2 related scenarios')).toHaveText('2');
     await select.click();
-    await expect(page).toHaveURL(`/${runId}?doc=scope-exclusion`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?doc=scope-exclusion`));
     await page.goto(`/${runId}/linked-scenario`);
     await page.getByRole('button', { name: 'Files', exact: true }).click();
     await expect(page.getByText(description, { exact: true })).toHaveCount(0);
@@ -175,7 +176,7 @@ test('captured scenario names open local concept details and select counted rela
     await expect(panel.getByRole('heading', { name: scopeExclusion.name, exact: true })).toBeVisible();
     await expect(select.getByLabel('2 related scenarios')).toBeVisible();
     await select.click();
-    await expect(page).toHaveURL(`/${runId}?doc=scope-exclusion`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?doc=scope-exclusion`));
     await page.getByRole('button', { name: 'Details', exact: true }).click();
     await expect(page.getByRole('article', { name: title, exact: true })).toBeVisible();
     await expect(page.getByRole('article', { name: 'Other related scenario', exact: true })).toBeVisible();

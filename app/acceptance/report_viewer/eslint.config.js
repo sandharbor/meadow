@@ -88,6 +88,7 @@ export default [
         HTMLDivElement: 'readonly',
         HTMLPreElement: 'readonly',
         HTMLElement: 'readonly',
+        HTMLAnchorElement: 'readonly',
         KeyboardEvent: 'readonly',
         MouseEvent: 'readonly',
         Event: 'readonly',

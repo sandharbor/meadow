@@ -1,7 +1,7 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { documentUrl } from './DocumentText.tsx';
-import { Link } from 'react-router-dom';
 import type { ConceptText } from '../../../../../concepts/types.js';
 import { useScenarioConceptDetails, type ScenarioConceptReference } from './ScenarioConceptDetails.tsx';
 

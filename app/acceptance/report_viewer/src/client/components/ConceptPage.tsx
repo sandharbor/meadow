@@ -1,8 +1,10 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
+import { useViewSearchParams } from '../useScenarioViewState.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { useEffect, useRef, useState } from 'react';
 import { isStaticExport } from '../staticExport.ts';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import DocumentText, { documentUrl } from './DocumentText';
 import DocumentScenarios from './DocumentScenarios';
 import DocumentAreas from './DocumentAreas';
@@ -108,7 +110,7 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
 
 export default function ConceptPage() {
   const { conceptId } = useParams();
-  const [parameters] = useSearchParams();
+  const [parameters] = useViewSearchParams();
   return <main className="h-full overflow-auto p-6"><ConceptDetails conceptId={conceptId ?? ''} runId={parameters.get('run') ?? undefined} selected={new window.URLSearchParams([...parameters].filter(([key]) => key !== 'run')).toString()} /></main>;
 }
 

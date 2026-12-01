@@ -1,6 +1,6 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { renderConceptText, type DocumentText } from '../../../../../concepts/index.js';
 import { scenarioDocumentMembership, type DocumentScenario } from '../../../../../concepts/scenarioMembership.js';
 import type { DeclaredScenarioDocuments } from '../../../../e2e/src/artifacts/documentSnapshot.js';

@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -63,14 +64,14 @@ test('UI rows filter separately from workflows; split document controls preserve
     await expect(details.getByRole('heading', { name: 'Tracking Changes Panel', exact: true })).toBeVisible();
     await expect(details).toContainText('Documentation captured with this run.');
     await expect(details.getByRole('heading', { name: 'Mechanics', exact: true })).toBeVisible();
-    await expect(page).toHaveURL(filteredUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
     await details.getByRole('navigation', { name: 'Related concepts', exact: true }).getByRole('link', { name: 'Source Review Workspace', exact: true }).click();
     await expect(details.getByRole('heading', { name: 'Source Review Workspace', exact: true })).toBeVisible();
-    await expect(page).toHaveURL(filteredUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
     await details.getByRole('button', { name: 'Close concept details', exact: true }).click();
     await page.reload(); await expect(tracking).toHaveAttribute('aria-pressed', 'true');
     await curation.getByRole('button', { name: 'All', exact: true }).click();
-    await expect(tracking).toHaveAttribute('aria-pressed', 'true'); await expect(page).not.toHaveURL(/uisubarea=node-details/);
+    await expect(tracking).toHaveAttribute('aria-pressed', 'true'); await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/uisubarea=node-details/);
     await page.screenshot({ path: testInfo.outputPath('ui-sub-areas.png'), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(sourcing).toBeVisible();
@@ -88,18 +89,18 @@ test('old sub-area bookmarks, customized mixes, and area cleanup retain stable U
     await expect(page.getByRole('link', { name: /node inspection/ })).toBeVisible();
     await expect(page.getByRole('link', { name: /folder inspection/ })).toHaveCount(0);
     await ui.getByRole('button', { name: 'All', exact: true }).click();
-    await expect(page).not.toHaveURL(/subarea=/); await expect(page.getByRole('link', { name: /folder inspection/ })).toBeVisible();
+    await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/subarea=/); await expect(page.getByRole('link', { name: /folder inspection/ })).toBeVisible();
     await page.goto(`/${run.id}?view=list&mix=${encodeURIComponent('without(everything, subarea:node-details)')}`);
     await expect(ui.getByRole('button', { name: 'Node Details', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('link', { name: /node inspection/ })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /tracking review/ })).toBeVisible();
-    await ui.getByRole('button', { name: 'All', exact: true }).click(); await expect(page).not.toHaveURL(/mix=/);
+    await ui.getByRole('button', { name: 'All', exact: true }).click(); await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/mix=/);
     await page.goto(`/${run.id}?view=list&area=bundle/review&uisubarea=preview-browser`);
     await expect(page.getByRole('group', { name: 'Bundle Review UI sub-areas', exact: true })).toBeVisible();
     await expect(page.getByRole('group', { name: 'Bundle Review sub-areas', exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: /preview inspection/ })).toBeVisible();
     await page.getByRole('group', { name: 'Areas', exact: true }).getByRole('button', { name: 'All', exact: true }).click();
-    await expect(page).not.toHaveURL(/uisubarea=/);
+    await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/uisubarea=/);
   } finally { rmSync(run.directory, { recursive: true, force: true }); }
 });
 
@@ -137,7 +138,7 @@ test('every document-backed overview row uses the same independent split control
       await arrow.focus(); await page.keyboard.press('Enter');
       const details = page.getByRole('dialog', { name: 'Floating concept details', exact: true });
       await expect(details.getByRole('heading', { name: document, exact: true })).toBeVisible();
-      await expect(page).toHaveURL(originalUrl);
+      await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(originalUrl));
       await details.getByRole('button', { name: 'Close concept details', exact: true }).click();
     }
     await expect(page.getByRole('group', { name: 'Starts with', exact: true }).getByRole('button', { name: /^Read / })).toHaveCount(1);
@@ -186,7 +187,7 @@ test('sourcing UI branches expand with conditional headings, refine independentl
     await details.screenshot({ path: testInfo.outputPath('sourcing-ui-branches-mobile.png') });
     await root.getByRole('button', { name: 'Page Changes Filters', exact: true }).click();
     await expect(changes).toHaveCount(0); await expect(subtypes).toHaveCount(0);
-    await expect(page).not.toHaveURL(/sourcechange/);
+    await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/sourcechange/);
     await expect(details.getByRole('heading')).toHaveCount(0);
     await tray.getByRole('button', { name: 'All', exact: true }).click();
     await expect(root.getByRole('button', { name: 'Changes Tray', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -200,7 +201,7 @@ test('sourcing UI branches expand with conditional headings, refine independentl
     await page.goto(`/${run.id}?view=list&mix=${encodeURIComponent('without(any(uisubarea:tracking-changes-panel, all(uisubarea:page-changes-filters, sourcechange:modify)), doc:unrelated)')}`);
     await expect(tray).toBeVisible(); await expect(changes).toBeVisible();
     await root.getByRole('button', { name: 'Page Changes Filters', exact: true }).click();
-    await expect(changes).toHaveCount(0); await expect(page).not.toHaveURL(/sourcechange/);
+    await expect(changes).toHaveCount(0); await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/sourcechange/);
     await expect(page.getByRole('link', { name: /tracking review/ })).toBeVisible();
     // A source-change bookmark from before UI nesting keeps its category-only meaning.
     await page.goto(`/${run.id}?view=list&area=bundle/sourcing&sourcechange=modify`);

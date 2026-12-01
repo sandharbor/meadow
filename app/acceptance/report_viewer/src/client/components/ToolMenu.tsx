@@ -1,7 +1,8 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+
 import { toolHref, type ToolDirectoryResponse, type ToolLink } from '../../../../../shared_code/shared_dev/toolLinks.ts'
 
 /** The base path the viewer is mounted under on a shared origin, if any. */

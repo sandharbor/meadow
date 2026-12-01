@@ -1,3 +1,5 @@
+import { useScenarioSetting } from '../useScenarioViewState.ts';
+import { jsonView } from '../scenarioViewState.ts';
 import { reportAssetUrl } from '../staticExport.ts'
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
@@ -12,21 +14,13 @@ export type DocumentationOptions = typeof DEFAULT_OPTIONS;
 const OPTION_LABELS: Record<keyof DocumentationOptions, string> = {
   sections: 'Sections', steps: 'Steps', checkpoints: 'Checkpoints', screenshots: 'Screenshots', video: 'Video', metadata: 'Related links',
 };
-const STORAGE_KEY = 'e2e-report-viewer.docs-options';
+const optionsView = jsonView<DocumentationOptions>(value => Boolean(value && typeof value === 'object' && Object.keys(DEFAULT_OPTIONS).every(key => typeof (value as Record<string, unknown>)[key] === 'boolean')));
 
 export function useDocumentationOptions() {
-  const [options, setOptions] = useState(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? '{}');
-      return Object.fromEntries(Object.entries(DEFAULT_OPTIONS).map(([key, value]) => [key,
-        typeof saved?.[key] === 'boolean' ? saved[key] : value])) as DocumentationOptions;
-    } catch { return DEFAULT_OPTIONS; }
-  });
+  const [options, setOptions] = useScenarioSetting('docsOptions', DEFAULT_OPTIONS, optionsView);
   const change = (key: keyof DocumentationOptions, checked: boolean) => {
     const next = { ...options, [key]: checked };
     setOptions(next);
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); }
-    catch { /* The view remains usable without storage. */ }
   };
   return { options, change };
 }
@@ -41,7 +35,8 @@ export function DocumentationControls({ options, change }: ReturnType<typeof use
 }
 
 /** Load nearby walkthroughs as the reader scrolls, including on large saved runs. */
-export function ScenarioDocumentation({ runId, scenario, sections, options, documentNames }: {
+export function ScenarioDocumentation({ runId, scenario, sections, options, documentNames, onOpenConcept }: {
+  onOpenConcept?: (concept: { id: string; name: string }) => void;
   runId: string; scenario: string; sections?: ScenarioSection[]; options: DocumentationOptions; documentNames: Record<string, string>;
 }) {
   const container = useRef<HTMLDivElement>(null);
@@ -82,7 +77,7 @@ export function ScenarioDocumentation({ runId, scenario, sections, options, docu
         stepNumber = 0;
         return options.sections && <div key={index} className="border-t border-neutral-100 pt-3">
           <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-400">{label}</div>
-          <h3 className="whitespace-pre-line font-medium leading-relaxed text-neutral-800"><ScenarioText text="" linkedText={event.section.text} runId={runId} /></h3>
+          <h3 className="whitespace-pre-line font-medium leading-relaxed text-neutral-800"><ScenarioText onOpenConcept={onOpenConcept} text="" linkedText={event.section.text} runId={runId} /></h3>
         </div>;
       }
       if (event.kind === 'step') return options.steps && <div key={index} className="flex gap-2 text-xs text-neutral-500" aria-label="Recorded step">
@@ -101,7 +96,7 @@ export function ScenarioDocumentation({ runId, scenario, sections, options, docu
           <a href={url} target="_blank" rel="noreferrer" aria-label={`Enlarge screenshot: ${name}`}>
             <img src={url} loading="lazy" alt={name} className="h-auto w-full rounded border border-neutral-200 hover:border-brand-400" />
           </a>
-          <figcaption className="mt-1 text-xs text-neutral-500"><ScenarioText text={name} linkedText={{ segments: [{ kind: 'concept-link', conceptId: event.docId, label: name }] }} runId={runId} /></figcaption>
+          <figcaption className="mt-1 text-xs text-neutral-500"><ScenarioText onOpenConcept={onOpenConcept} text={name} linkedText={{ segments: [{ kind: 'concept-link', conceptId: event.docId, label: name }] }} runId={runId} /></figcaption>
         </figure>;
       }
       return null;

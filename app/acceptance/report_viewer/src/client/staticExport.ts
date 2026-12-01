@@ -17,6 +17,12 @@ export function reportAssetUrl(apiUrl: string): string {
 export function installExportDataSource(): void {
   const bundle = window.__MEADOW_SPEC_RUN_EXPORT__;
   if (!bundle) return;
+  // Give the reports list a hash route too. View/tour state must never be mixed
+  // with hosting parameters (for example a local Meadow preview token).
+  if (!window.location.hash) {
+    const address = new URL(window.location.href); address.hash = '/';
+    window.history.replaceState(window.history.state, '', address.href);
+  }
   const nativeFetch = window.fetch.bind(window);
   const trees = new Map<string, Promise<Record<string, string>>>();
   window.fetch = async (input, init) => {

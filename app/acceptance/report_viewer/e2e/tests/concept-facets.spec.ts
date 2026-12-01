@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { bundleGeneration, customize, hooks, generatedBundleSearch, tagPageGeneration, openKnowledgeFormat,
@@ -112,7 +113,7 @@ test('run filters use explicit category facets while rules remain directly navig
   await facets.getByRole('button', { name: 'Frontier Bundle Page', exact: true }).click();
   await ruleBadge.click();
   await page.getByRole('menuitem', { name: 'restart with this', exact: true }).click();
-  await expect(page).toHaveURL(/doc=frontier-pending-sources/);
+  await expect.poll(() => reportFilterAddress(page.url())).toMatch(/doc=frontier-pending-sources/);
   await expect(page.getByRole('heading', { name: 'Newer source material pauses frontier exploration', exact: true })).toBeVisible();
   await expect(conceptsToggle).toHaveText('▸Concepts1 selected');
   await conceptsToggle.click();
@@ -121,7 +122,7 @@ test('run filters use explicit category facets while rules remain directly navig
   const filteredUrl = page.url();
   await conceptsToggle.click();
   await expect(detailedConcepts).not.toBeVisible();
-  expect(page.url()).toBe(filteredUrl);
+  expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
   await expect(conceptsToggle).toHaveText('▸Concepts1 selected');
   await expect(ruleBadge).toHaveAttribute('data-selected', 'true');
   await expect(ruleBadge).toHaveCSS('opacity', '1');
@@ -133,10 +134,10 @@ test('run filters use explicit category facets while rules remain directly navig
   await expect(page.getByRole('heading', { name: 'Newer source material pauses frontier exploration', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show concept details', exact: true }).click();
   await page.getByRole('navigation', { name: 'Related concepts', exact: true }).getByRole('link', { name: 'Frontier Bundle Page', exact: true }).click();
-  await expect(page).toHaveURL(filteredUrl);
+  await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
   await expect(page.getByRole('heading', { name: 'Frontier Bundle Page', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Return to Newer source material pauses frontier exploration', exact: true }).click();
-  await expect(page).toHaveURL(filteredUrl);
+  await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
   await expect(page.getByRole('heading', { name: 'Frontier Bundle Page', exact: true })).not.toBeVisible();
 
   for (const mode of ['embedded', 'sidebar', 'floating']) {
@@ -151,7 +152,7 @@ test('run filters use explicit category facets while rules remain directly navig
     await expect(page.getByRole('region', { name: 'Concept sidebar', exact: true })).toHaveCount(0);
     await expect(page.locator('[aria-label="Concept details"]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Show concept details', exact: true })).toBeVisible();
-    await expect(page).toHaveURL(filteredUrl);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
     await conceptPage.close();
   }
 });

@@ -1,3 +1,4 @@
+import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { URL } from 'node:url';
@@ -31,7 +32,7 @@ test('starting-shape pills explain each variant, its Starting Selection parent, 
     await starts.getByRole('button', { name: `Read ${concept.name}`, exact: true }).click();
     const details = page.getByRole('dialog', { name: 'Floating concept details', exact: true });
     await expect(details.getByRole('heading', { name: concept.name, exact: true })).toBeVisible();
-    await expect(page).toHaveURL(`/${runId}/${mode.id}?concept=${concept.id}`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}/${mode.id}?concept=${concept.id}`));
     await expect(details.getByLabel('1 related scenarios')).toHaveText('1');
     if (mode.id !== 'single-file') await expect(details.getByRole('link', { name: 'Collection Node', exact: true }).first()).toBeVisible();
     await details.getByRole('link', { name: 'Starting Selection', exact: true }).first().click();
@@ -39,12 +40,12 @@ test('starting-shape pills explain each variant, its Starting Selection parent, 
     await expect(details.getByLabel('4 related scenarios')).toHaveText('4');
     await details.getByRole('button', { name: 'Close concept details', exact: true }).click();
     await starts.getByRole('link', { name: mode.label, exact: true }).click();
-    await expect(page).toHaveURL(`/${runId}?mode=${mode.id}`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?mode=${mode.id}`));
     const filters = page.getByRole('group', { name: 'Starts with', exact: true });
     await expect(filters.getByRole('button', { name: mode.label, exact: true })).toHaveAttribute('aria-pressed', 'true');
     await filters.getByRole('button', { name: `Read ${concept.name}`, exact: true }).click();
     await expect(details.getByRole('heading', { name: concept.name, exact: true })).toBeVisible();
-    await expect(page).toHaveURL(`/${runId}?mode=${mode.id}`);
+    await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?mode=${mode.id}`));
     await details.getByRole('button', { name: 'Close concept details', exact: true }).click();
   }
   await page.goto(`/${runId}?view=details`);

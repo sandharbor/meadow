@@ -1,5 +1,5 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { Link } from 'react-router-dom';
 import { boundaryAreaOrder } from '../boundaryAreaOrder';
 import { documentUrl } from './DocumentText';
 

@@ -1,6 +1,6 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 import { useScenarioSetting } from '../useScenarioViewState.ts'
 import { booleanView, enumView, setView, nullableTextView, booleanRecordView } from '../scenarioViewState.ts'
-import { useViewScroll } from '../useViewScroll.ts'
 import { createContext, useContext } from 'react'
 import { reportAssetUrl } from '../staticExport.ts'
 import { useGitBranches, type BranchRevision } from './useGitBranches'
@@ -21,7 +21,7 @@ limitations under the License.
 */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { useParams, Link } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import { highlight, languages } from 'prismjs'
 import { highlightTypeScriptLines } from './highlightTypeScript'
 import 'prismjs/components/prism-yaml'
@@ -521,7 +521,6 @@ export default function ScenarioViewer() {
   const { runId, testSlug } = useParams<{ runId: string; testSlug: string }>()
   const API = `/api/${runId}/${testSlug}`
   const gitBranches = useGitBranches(API)
-  useViewScroll()
 
   // Core state
   const [manifest, setManifest] = useState<Manifest | null>(null)

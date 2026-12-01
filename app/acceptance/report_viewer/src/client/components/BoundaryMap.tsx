@@ -1,6 +1,8 @@
+import { useScenarioSetting } from '../useScenarioViewState.ts';
+import { booleanView, textView, booleanRecordView } from '../scenarioViewState.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import type { areaBoundaryMap, ParticipatesIn } from '../../../../../concepts/index.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BoundaryMap as MapData, BoundaryEntry } from '../../server/boundaryMap';
 import { boundaryAreaOrder, compareBoundaryAreas } from '../boundaryAreaOrder';
 
@@ -14,18 +16,21 @@ type DataDocument = { id: string; name: string; kind?: string; appAreaIds?: read
 export default function BoundaryMap({ documents, openDocument }: { documents: DataDocument[]; openDocument: (document: { id: string; name: string }) => void }) {
   const [map, setMap] = useState<MapData | null>(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useScenarioSetting('boundariesSearch', '', textView);
+  const [open, setOpen] = useScenarioSetting('boundariesOpen', false, booleanView);
+  const [groupsOpen, setGroupsOpen] = useScenarioSetting<Record<string, boolean>>('boundaryGroups', {}, booleanRecordView);
   const [loading, setLoading] = useState(false);
   const load = () => {
     setLoading(true); setError('');
     void fetch('/api/boundaries').then(async response => { if (!response.ok) throw new Error('Could not read area boundaries.'); return response.json() as Promise<MapData>; })
       .then(setMap).catch(error => setError(String(error))).finally(() => setLoading(false));
   };
+  useEffect(() => { if (open && !map && !loading && !error) load(); }, [open, map, loading, error]);
   const dataEntries: BoundaryEntry[] = documents.filter(doc => ['entity', 'artifact', 'state'].includes(doc.kind ?? '') && (doc.appAreaIds?.filter(id => areas.some(area => area.id === id)).length ?? 0) > 1)
     .map(doc => ({ ...doc, category: 'data', areaIds: [...(doc.appAreaIds ?? [])], participants: [...(doc.appAreaIds ?? [])], file: '', line: 0, declaration: '', explanation: doc.description, consumers: [] }));
   const query = search.trim().toLocaleLowerCase();
   const matching = (entry: BoundaryEntry) => [entry.name, entry.file, entry.explanation, ...entry.participants].join(' ').toLocaleLowerCase().includes(query);
-  return <details className="mb-3 rounded border border-neutral-200 px-3 py-2 text-sm" onToggle={event => { if (event.currentTarget.open && !map && !loading) load(); }}>
+  return <details className="mb-3 rounded border border-neutral-200 px-3 py-2 text-sm" open={open} data-view-id="area-boundaries" onToggle={event => { if (event.currentTarget.open !== open) setOpen(event.currentTarget.open); }}>
     <summary className="cursor-pointer font-medium">Area boundaries</summary>
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <input aria-label="Search area boundaries" type="search" placeholder="Find an API, type, or data…" className="rounded border px-2 py-1 text-xs" value={search} onChange={event => setSearch(event.target.value)} />
@@ -39,7 +44,7 @@ export default function BoundaryMap({ documents, openDocument }: { documents: Da
         <div className="sticky top-0 grid grid-cols-5 border-b bg-neutral-50 text-center text-xs font-semibold">{areas.map(area => <div key={area.id} className="border-l px-2 py-2">{area.name}</div>)}</div>
         {groups.map(group => {
           const entries = (group.id === 'documents' ? dataEntries : map.entries.filter(entry => entry.category === group.id)).filter(matching).sort(compareBoundaryAreas);
-          return <details key={group.id} open={!!query || group.id === 'documents'} className="mt-2" aria-label={group.name}>
+          return <details key={group.id} open={groupsOpen[group.id] ?? (!!query || group.id === 'documents')} onToggle={event => { const next = event.currentTarget.open; if (next !== (groupsOpen[group.id] ?? (!!query || group.id === 'documents'))) setGroupsOpen(previous => ({ ...previous, [group.id]: next })); }} className="mt-2" aria-label={group.name}>
             <summary className="cursor-pointer py-1 text-xs font-semibold">{group.name} ({entries.length})</summary>
             {!entries.length && <p className="py-2 text-xs text-neutral-500">No matching cross-area entries.</p>}
             {entries.map(entry => {

@@ -1,0 +1,75 @@
+/* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
+import { test, expect, type Locator } from '@playwright/test';
+
+test('overview display choices reopen in a fresh browser view', async ({ page, context, baseURL }) => {
+  await page.goto(baseURL!);
+  await page.getByRole('link').filter({ hasText: 'export-example' }).click();
+  await page.getByText('Browse docs', { exact: true }).click();
+  await page.getByRole('tab', { name: 'All documents', exact: true }).click();
+  await page.getByLabel('Search documents').fill('Single File');
+  await page.getByRole('button', { name: 'Large media', exact: true }).click();
+  await page.getByRole('button', { name: /Mix filters/ }).click();
+  await page.getByLabel('Expression', { exact: true }).fill('all(doc:single-file, doc:checkpoint)');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  const visitor = await context.newPage(); await visitor.goto(page.url());
+  await expect(visitor.getByLabel('Search documents')).toHaveValue('Single File');
+  await expect(visitor.getByRole('tab', { name: 'All documents', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(visitor.getByRole('button', { name: 'Large media', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(visitor.getByLabel('Expression', { exact: true })).toHaveValue('all(doc:single-file, doc:checkpoint)');
+});
+
+test('one URL carries a tour through reports, filtered overviews, two runs and a scenario', async ({ page, context, baseURL }, info) => {
+  test.skip(info.project.name === 'local', 'Tours are exclusive to opted-in static exports.');
+  const start = new URL('../website-multi/', baseURL!).href;
+  await page.goto(start);
+  await expect(page).toHaveURL(/#\/$/);
+  const add = async (target: Locator, content: string) => {
+    await page.getByRole('button', { name: 'Add callout', exact: true }).click(); await target.click();
+    await page.getByRole('textbox', { name: 'Callout content', exact: true }).fill(content);
+    await page.getByRole('button', { name: 'Save callout', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Report callout', exact: true })).toContainText(content);
+    await page.getByRole('button', { name: 'Close callouts', exact: true }).click();
+  };
+  await add(page.getByRole('heading', { name: 'Test Runs', exact: true }), 'The exported reports list.');
+  await page.getByRole('link').filter({ hasText: 'export-example' }).click();
+  await expect(page.getByRole('button', { name: 'Show callouts (1)', exact: true })).toBeVisible();
+  await page.getByText('Browse docs', { exact: true }).click();
+  await page.getByRole('tab', { name: 'All documents', exact: true }).click();
+  await page.getByLabel('Search documents').fill('Single File');
+  await page.getByRole('button', { name: 'Large media', exact: true }).click();
+  await page.getByRole('button', { name: /Mix filters/ }).click();
+  await page.getByLabel('Expression', { exact: true }).fill('all(doc:single-file, doc:checkpoint)');
+  await page.getByRole('button', { name: 'Apply', exact: true }).click();
+  await add(page.getByLabel('Search documents'), 'The first run with its filters and documentation browser.');
+  await page.getByRole('link', { name: 'Reports', exact: true }).click();
+  const other = page.getByRole('link').filter({ hasText: 'export-other' });
+  const destination = await other.getAttribute('href');
+  expect(destination).toContain('callouts=');
+  await other.click();
+  await page.getByRole('button', { name: 'Docs', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Video', exact: true }).uncheck();
+  await add(page.getByRole('button', { name: 'Docs', exact: true }), 'The second run in Docs with video hidden.');
+  await page.getByRole('link', { name: /canonical/i }).first().click();
+  await add(page.getByRole('slider', { name: 'Playback speed', exact: true }), 'A scenario in the second run.');
+  const visitor = await context.newPage(); await visitor.goto(page.url());
+  await visitor.getByRole('button', { name: 'Show callouts (4)', exact: true }).click();
+  await expect(visitor.getByRole('heading', { name: 'Test Runs', exact: true })).toBeVisible();
+  const next = visitor.getByRole('button', { name: 'Next callout', exact: true });
+  await next.click();
+  await expect(visitor).toHaveURL(/#\/export-example\?/);
+  await expect(visitor.getByLabel('Search documents')).toHaveValue('Single File');
+  await expect(visitor.getByRole('tab', { name: 'All documents', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(visitor.getByRole('button', { name: 'Large media', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(visitor.getByLabel('Expression', { exact: true })).toHaveValue('all(doc:single-file, doc:checkpoint)');
+  await next.click();
+  await expect(visitor).toHaveURL(/#\/export-other\?/);
+  await expect(visitor.getByRole('button', { name: 'Docs', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(visitor.getByRole('checkbox', { name: 'Video', exact: true })).not.toBeChecked();
+  await next.click();
+  await expect(visitor).toHaveURL(/#\/export-other\/canonical\?/);
+  await expect(visitor.getByRole('slider', { name: 'Playback speed', exact: true })).toBeVisible();
+  await next.click();
+  await expect(visitor.getByRole('heading', { name: 'Test Runs', exact: true })).toBeVisible();
+  await visitor.reload();
+  await expect(visitor.getByRole('dialog', { name: 'Report callout', exact: true })).toContainText('The exported reports list.');
+});

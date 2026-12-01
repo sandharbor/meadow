@@ -15,7 +15,7 @@ describe('shareable scenario views', () => {
   });
   it('restores each annotation view, clears defaults, and retains the annotation list without nesting it', () => {
     const address = 'https://example.test/nested/index.html#/run/scenario?tab=files&tick=9&file.tick=notes%2Fa%26b.txt&callouts=old&callout=1';
-    const first = { element: '[data-file-path="notes/a&b.txt"]', content: 'Historical file', view: captureCalloutView(address) };
+    const first = { element: '[data-file-path="notes/a&b.txt"]', content: 'Historical file', page: '/first-run/story', view: captureCalloutView(address) };
     expect(first.view).toBe('tab=files&tick=9&file.tick=notes%2Fa%26b.txt');
     const second = { element: 'body', content: 'Default view', view: '' };
     const current = new URLSearchParams({ tab: 'state', speed: '7', record: 'users/alice', callouts: calloutsView.format([first, second]), callout: '1' });
@@ -28,6 +28,13 @@ describe('shareable scenario views', () => {
     const legacy = { element: 'body', content: 'Earlier link' };
     restoreCalloutView(current, legacy); expect(current.has('callouts')).toBe(true);
     expect(calloutsView.parse('[{"element":"body","content":"bad","view":{}}]')).toBeUndefined();
+  });
+  it('accepts local report pages for cross-run tours and rejects external or ambiguous routes', () => {
+    const entries = [{ element: 'body', content: 'Reports', page: '/', view: '' }, { element: 'body', content: 'Other run', page: '/other-run/scenario', view: 'tab=files' }];
+    expect(calloutsView.parse(calloutsView.format(entries))).toEqual(entries);
+    for (const page of ['https://other.test/', '//other.test/', '/run?tab=files', '/run#other']) {
+      expect(calloutsView.parse(calloutsView.format([{ element: 'body', content: 'Invalid', page }]))).toBeUndefined();
+    }
   });
   it('distinguishes all, none, and selected levels and rejects malformed input', () => {
     const levels = setView(['DEBUG', 'INFO', 'WARN', 'ERROR', 'LOG']);

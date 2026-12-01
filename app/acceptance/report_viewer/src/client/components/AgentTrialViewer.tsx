@@ -1,3 +1,4 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -15,7 +16,7 @@ limitations under the License.
 */
 
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 
 interface TrialEvent {
   id: string

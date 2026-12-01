@@ -1,10 +1,12 @@
+import { ReportLink as Link } from '../ReportLink.tsx';
+import { useViewSearchParams } from '../useScenarioViewState.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useScenarioSetting } from '../useScenarioViewState.ts';
-import { jsonView, numberView, type ViewCodec } from '../scenarioViewState.ts';
+import { booleanView, enumView, jsonView, numberView, type ViewCodec } from '../scenarioViewState.ts';
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, useSearchParams, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { documentUrl } from './DocumentText.tsx';
 import type { DocumentKind } from '../../../../../concepts/documents.js';
 import { addScenarioFilterTerm, formatScenarioFilterExpression, parseScenarioFilterExpression } from '../scenarioFilterExpression.ts';
@@ -33,40 +35,41 @@ function useConceptSetting<T>(shared: boolean, key: string, initial: T | (() => 
   return shared ? linked : local;
 }
 
-export default function ConceptExplorer({ concept: selected, selectedConceptIds, onSelectConcept, onSidebarWidth, scenario }: {
+export default function ConceptExplorer({ concept: selected, selectedConceptIds, onSelectConcept, onSidebarWidth, scenario, linkedView = false }: {
   concept: { id: string; name: string } | null;
   selectedConceptIds: string[];
   onSelectConcept?: (id: string, add: boolean, kind: DocumentKind) => void;
   onSidebarWidth?: (width: number) => void;
+  linkedView?: boolean;
   scenario?: { runId: string; counts: Readonly<Record<string, number>> | null; shareView?: boolean; onClose: () => void };
 }) {
+  const shared = Boolean(scenario?.shareView || linkedView);
+  const key = (field: string) => `${scenario ? 'concept' : 'docExplorer'}${field}`;
   const [documentKind, setDocumentKind] = useState<DocumentKind>('concept');
   const { runId: routeRunId } = useParams();
   const runId = scenario?.runId ?? routeRunId;
-  const [searchParams] = useSearchParams();
+  const [searchParams] = useViewSearchParams();
   const [lastSelected, setLastSelected] = useState(selected);
-  const concept = selected ?? lastSelected;
-  const [expanded, setExpanded] = useState(Boolean(scenario));
-  const [mode, setMode] = useState<Mode>(() => {
-    if (scenario) return 'floating';
-    const saved = read<Mode>('mode', 'embedded');
-    return ['embedded', 'sidebar', 'floating'].includes(saved) ? saved : 'embedded';
-  });
-  const [location, setLocation] = useConceptSetting<Location>(Boolean(scenario?.shareView), 'conceptPage', { id: selected?.id ?? '' }, locationView);
-  const [history, setHistory] = useConceptSetting<Location[]>(Boolean(scenario?.shareView), 'conceptHistory', [], historyView);
-  const [rawBounds, setBounds] = useConceptSetting(Boolean(scenario?.shareView), 'conceptBounds', () => fit(scenario ? { x: window.innerWidth - 680, y: 90, width: 640, height: 560 } : read<Bounds>('bounds', { x: window.innerWidth - 680, y: 90, width: 640, height: 560 })), boundsView);
+  const [expanded, setExpanded] = useConceptSetting(shared && !scenario, key('Open'), Boolean(scenario), booleanView);
+  const [mode, setMode] = useConceptSetting<Mode>(shared && !scenario, key('Mode'), scenario ? 'floating' : 'embedded', enumView(['embedded', 'sidebar', 'floating']));
+  const [location, setLocation] = useConceptSetting<Location>(shared, key('Page'), { id: selected?.id ?? '' }, locationView);
+  const [history, setHistory] = useConceptSetting<Location[]>(shared, key('History'), [], historyView);
+  const [rawBounds, setBounds] = useConceptSetting(shared, key('Bounds'), () => fit(shared ? { x: window.innerWidth - 680, y: 90, width: 640, height: 560 } : read<Bounds>('bounds', { x: window.innerWidth - 680, y: 90, width: 640, height: 560 })), boundsView);
   const bounds = fit(rawBounds);
-  const [sidebarWidth, setSidebarWidth] = useConceptSetting(Boolean(scenario?.shareView), 'conceptWidth', () => clamp(read<number>('sidebar-width', 420), 300, window.innerWidth - 120), numberView);
+  const [sidebarWidth, setSidebarWidth] = useConceptSetting(shared, key('Width'), () => clamp(shared ? 420 : read<number>('sidebar-width', 420), 300, window.innerWidth - 120), numberView);
+  const concept = selected ?? lastSelected ?? (shared && location.id ? { id: location.id, name: location.id } : null);
+  const previousRoot = useRef(selected?.id);
   const gesture = useRef<{ kind: 'move' | 'floating' | 'sidebar'; x: number; y: number; bounds: Bounds; width: number } | null>(null);
   const selectionFromExplorer = useRef(false);
   const selectionKey = selectedConceptIds.join('\0');
   useEffect(() => {
     if (selected) {
       setLastSelected(selected);
-      if (!scenario?.shareView && !selectionFromExplorer.current) { setLocation({ id: selected.id }); setHistory([]); }
+      if ((!shared || previousRoot.current !== selected.id) && !selectionFromExplorer.current) { setLocation({ id: selected.id }); setHistory([]); }
     }
+    previousRoot.current = selected?.id;
     selectionFromExplorer.current = false;
-  }, [selected, selectionKey, scenario?.shareView, setHistory, setLocation]);
+  }, [selected, selectionKey, shared, setHistory, setLocation]);
   useEffect(() => { if (!scenario) save('mode', mode); }, [mode, scenario]);
   useEffect(() => { if (!scenario) save('bounds', bounds); }, [bounds, scenario]);
   useEffect(() => { if (!scenario) save('sidebar-width', sidebarWidth); }, [sidebarWidth, scenario]);
@@ -116,7 +119,7 @@ export default function ConceptExplorer({ concept: selected, selectedConceptIds,
     Select related scenarios <span className="rounded-full bg-brand-100 px-1.5 py-0.5 tabular-nums" aria-label={relatedCount === null ? 'Loading related scenarios' : `${relatedCount} related scenarios`}>{relatedCount ?? '…'}</span>
   </Link>;
   const openPage = <Link to={documentUrl(location.id, runId, location.implementation)}
-    target="_blank" rel="noopener noreferrer" onClick={close} className="cursor-pointer rounded border border-neutral-300 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50">
+    target="_blank" rel="noopener noreferrer" onClick={() => window.setTimeout(close, 0)} className="cursor-pointer rounded border border-neutral-300 bg-white px-2 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50">
     Open in new page <span aria-hidden="true">↗</span>
   </Link>;
   const displayControl = <label className="flex items-center gap-1 text-xs text-neutral-500">View
