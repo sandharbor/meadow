@@ -33,7 +33,9 @@ export function readBoundaryMap(appRoot: string): BoundaryMap {
   const roots = [...surfaces.implementationFamilies.flat(), ...surfaces.contractRoots, path.join(appRoot, 'shared_code')].map(canonical);
   const files = [...new Set(roots.flatMap(root => sources(root)))];
   const program = ts.createProgram(files, { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext,
-    moduleResolution: ts.ModuleResolutionKind.NodeNext, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true, noLib: true, allowJs: true });
+    // The map follows authored imports, not globals supplied by whatever
+    // development packages happen to be installed beside the viewer.
+    moduleResolution: ts.ModuleResolutionKind.NodeNext, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true, noLib: true, types: [], allowJs: true });
   const checker = program.getTypeChecker();
   const symbolOf = (node: ts.Node) => {
     let symbol = checker.getSymbolAtLocation(node);

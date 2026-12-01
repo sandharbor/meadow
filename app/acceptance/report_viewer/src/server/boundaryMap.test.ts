@@ -1,6 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 // @vitest-environment node
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import ts from 'typescript';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import { readBoundaryMap, boundaryDocument } from './boundaryMap';
 describe('area boundary discovery', () => {
   it('resolves aliases and transitive shared declarations, omits private and single-area code, and retains unused public APIs', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'boundary-map-'));
+    const readFile = vi.spyOn(ts.sys, 'readFile');
     const write = (file: string, text: string) => { const target = path.join(root, file); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, text); };
     try {
       write('contracts/types/shared/graph/model.ts', 'export type Key = string; interface Hidden { key: Key }; export interface Graph extends Hidden {}; export type SourcingOnly = number; export const schemaVersion = 2; export const onlyCapability = (value: Graph) => value;');
@@ -29,7 +31,8 @@ describe('area boundary discovery', () => {
       expect(api?.areaIds).toEqual(['bundle/sourcing', 'bundle/curation']);
       expect(api?.consumers).toEqual([]);
       expect(result.scannedFiles).toBe(6);
-    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+      expect(readFile.mock.calls.filter(([file]) => file.replaceAll('\\', '/').includes('/node_modules/@types/'))).toEqual([]);
+    } finally { readFile.mockRestore(); fs.rmSync(root, { recursive: true, force: true }); }
   });
   it('links current reference documents to stable higher-level explanations', () => {
     const document = boundaryDocument({ id: 'code-boundary/current/path/Key', name: 'Key', category: 'type', areaIds: ['bundle/sourcing', 'bundle/curation'],
