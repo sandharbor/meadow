@@ -4,12 +4,20 @@
 # - The Runtime Supervisor allocates ports and owns service/Web processes.
 # - Worktrees also keep their config and dev-tools ports isolated.
 # - Dev Tools attaches to or starts the Runtime on the first app/browser kickoff.
-# Re-running kills and recreates the session.
+# Re-running kills and recreates the session; --ensure reuses a healthy one.
+# Afterwards the other development tools are ensured (tools/ensure-tools).
 #
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 "$REPO_ROOT/_module/scripts/require-node-version"
+
+ENSURE=false
+if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --ensure ]; }; then
+  echo "Usage: tools/dev [--ensure]" >&2
+  exit 2
+fi
+if [ "${1:-}" = --ensure ]; then ENSURE=true; fi
 
 BACKEND_DIR="$REPO_ROOT/app/runtime/service"
 FRONTEND_DIR="$REPO_ROOT/app/clients/web"
@@ -31,13 +39,17 @@ ensure_dev_executable() {
 }
 
 # Packaging temporarily removes devDependencies. Repair an interrupted prune
-# before starting processes that require these local executables.
+# before starting processes that require these local executables. The backend
+# executable also resolves this instance's config directory and ports.
 ensure_dev_executable "$BACKEND_DIR" "tsx"
-ensure_dev_executable "$FRONTEND_DIR" "vite"
-ensure_dev_executable "$DEV_TOOLS_DIR" "vite"
-ensure_dev_executable "$REPO_ROOT/app/tooling/local_services" "tsx"
-ensure_dev_executable "$SUPERVISOR_DIR" "esbuild"
-(cd "$SUPERVISOR_DIR" && npm run build)
+
+ensure_companion_tools() {
+  if [ "${MEADOW_TOOL_COMPANIONS:-1}" = 0 ]; then return; fi
+  if ! "$REPO_ROOT/tools/ensure-tools" --except dev-tools; then
+    echo "Dev Tools is running, but another development tool failed to start (see above)." >&2
+    exit 1
+  fi
+}
 
 # --- 1. Derive instance name from environment or directory basename ---
 BASENAME="$(basename "$REPO_ROOT")"
@@ -61,13 +73,43 @@ fi
 
 SESSION="meadow_dev_${WORKTREE_NAME}"
 
-# --- 2. Kill existing session if present ---
-if tmux has-session -t "$SESSION" 2>/dev/null; then
-  echo "Killing existing session '$SESSION'..."
-  tmux kill-session -t "$SESSION"
+use_dev_tools_ports() {
+  DEV_TOOLS_PORT="$1"
+  DEV_TOOLS_SERVER_PORT="$2"
+  DEV_TOOLS_URL="http://localhost:$DEV_TOOLS_PORT"
+  DEV_TOOLS_STATUS_URL="http://localhost:$DEV_TOOLS_SERVER_PORT/api/saved-states"
+}
+
+dev_tools_is_running() {
+  tmux has-session -t "$SESSION" 2>/dev/null \
+    && lsof -nP -iTCP:"$DEV_TOOLS_PORT" -sTCP:LISTEN >/dev/null \
+    && lsof -nP -iTCP:"$DEV_TOOLS_SERVER_PORT" -sTCP:LISTEN >/dev/null \
+    && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_URL" >/dev/null 2>&1 \
+    && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_STATUS_URL" >/dev/null 2>&1
+}
+
+reuse_if_running() {
+  if [ "$ENSURE" = true ] && dev_tools_is_running; then
+    echo "Reusing Dev Tools at $DEV_TOOLS_URL (tmux session $SESSION)"
+    if [ "${MEADOW_DEV_NO_OPEN:-}" != "1" ]; then open "$DEV_TOOLS_URL"; fi
+    ensure_companion_tools
+    exit 0
+  fi
+}
+
+# A running session records its ports, which isolated instances allocate
+# afresh on every launch.
+session_port() { tmux show-environment -t "$SESSION" "$1" 2>/dev/null | sed -n "s/^$1=//p"; }
+if [ "$ENSURE" = true ] && tmux has-session -t "$SESSION" 2>/dev/null; then
+  recorded_port="$(session_port MEADOW_DEV_TOOLS_PORT)"
+  recorded_server_port="$(session_port MEADOW_DEV_TOOLS_SERVER_PORT)"
+  if [ -n "$recorded_port" ] && [ -n "$recorded_server_port" ]; then
+    use_dev_tools_ports "$recorded_port" "$recorded_server_port"
+    reuse_if_running
+  fi
 fi
 
-# --- 3. Resolve config dir & ports ---
+# --- 2. Resolve config dir & ports ---
 if [ "$IS_MAIN_REPO" = true ]; then
   echo "Main repo detected: using the real Meadow home."
   CONFIG_DIR=$(cd "$BACKEND_DIR" && npx tsx src/shared/scripts/resolve_main_repo_config_dir.ts)
@@ -77,7 +119,7 @@ else
 fi
 echo "Config directory: $CONFIG_DIR"
 
-# --- 4. Read Dev Tools ports. Runtime ports are allocated on demand. ---
+# --- 3. Read Dev Tools ports. Runtime ports are allocated on demand. ---
 RESOURCES_YAML="$CONFIG_DIR/app/resources.yaml"
 RESOURCES_LOCAL="$CONFIG_DIR/app/resources.local.yaml"
 
@@ -94,8 +136,22 @@ get_port() {
   echo "${value:-$default}"
 }
 
-DEV_TOOLS_PORT=$(get_port devToolsPort 5174)
-DEV_TOOLS_SERVER_PORT=$(get_port devToolsServerPort 3002)
+use_dev_tools_ports "$(get_port devToolsPort 5174)" "$(get_port devToolsServerPort 3002)"
+
+# --- 4. With --ensure, a healthy session is left exactly as it is. ---
+reuse_if_running
+
+ensure_dev_executable "$FRONTEND_DIR" "vite"
+ensure_dev_executable "$DEV_TOOLS_DIR" "vite"
+ensure_dev_executable "$REPO_ROOT/app/tooling/local_services" "tsx"
+ensure_dev_executable "$SUPERVISOR_DIR" "esbuild"
+(cd "$SUPERVISOR_DIR" && npm run build)
+
+# --- 5. Replace any existing session ---
+if tmux has-session -t "$SESSION" 2>/dev/null; then
+  echo "Killing existing session '$SESSION'..."
+  tmux kill-session -t "$SESSION"
+fi
 
 # Ensure the replacement session cannot accidentally validate against stale
 # listeners left behind by a previous session.
@@ -107,10 +163,12 @@ for port in "$DEV_TOOLS_PORT" "$DEV_TOOLS_SERVER_PORT"; do
   done < <(lsof -ti:"$port" 2>/dev/null || true)
 done
 
-# --- 5. Create tmux session with 3 windows ---
+# --- 6. Create tmux session with 3 windows ---
 # Runtime and browser windows remain available for inspection commands; the
 # supervisor and Dev Tools process own all actual child-process creation.
 tmux new-session -d -s "$SESSION" -n runtime -c "$SUPERVISOR_DIR"
+tmux set-environment -t "$SESSION" MEADOW_DEV_TOOLS_PORT "$DEV_TOOLS_PORT"
+tmux set-environment -t "$SESSION" MEADOW_DEV_TOOLS_SERVER_PORT "$DEV_TOOLS_SERVER_PORT"
 tmux set-option -w -t "$SESSION:runtime" remain-on-exit on
 
 tmux new-window -t "$SESSION" -n browser -c "$FRONTEND_DIR"
@@ -119,18 +177,8 @@ tmux set-option -w -t "$SESSION:browser" remain-on-exit on
 tmux new-window -t "$SESSION" -n dev-tools -c "$DEV_TOOLS_DIR" \
   "PORT='$DEV_TOOLS_SERVER_PORT' VITE_DEV_TOOLS_CLIENT_PORT='$DEV_TOOLS_PORT' MEADOW_HOME_DIRECTORY_OVERRIDE='$CONFIG_DIR' MEADOW_DEV_TMUX_SESSION='$SESSION' MEADOW_BUILD_PERSPECTIVE='$BUILD_PERSPECTIVE' MEADOW_REPORT_VIEWER_URL='${MEADOW_REPORT_VIEWER_URL:-http://localhost:5175}' npm start; read"
 
-# --- 6. Wait for the replacement Dev Tools processes, verify their ports,
+# --- 7. Wait for the replacement Dev Tools processes, verify their ports,
 # then open the browser and verify they survived the open. ---
-DEV_TOOLS_URL="http://localhost:$DEV_TOOLS_PORT"
-DEV_TOOLS_STATUS_URL="http://localhost:$DEV_TOOLS_SERVER_PORT/api/saved-states"
-
-dev_tools_is_running() {
-  tmux has-session -t "$SESSION" 2>/dev/null \
-    && lsof -nP -iTCP:"$DEV_TOOLS_PORT" -sTCP:LISTEN >/dev/null \
-    && lsof -nP -iTCP:"$DEV_TOOLS_SERVER_PORT" -sTCP:LISTEN >/dev/null \
-    && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_URL" >/dev/null 2>&1 \
-    && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_STATUS_URL" >/dev/null 2>&1
-}
 
 echo "Waiting for Dev Tools ($DEV_TOOLS_URL)..."
 dev_tools_ready=false
@@ -158,7 +206,10 @@ fi
 sleep 1
 dev_tools_is_running
 
-# --- 7. Print summary ---
+# --- 8. Start the other development tools unless they are already healthy ---
+ensure_companion_tools
+
+# --- 9. Print summary ---
 echo ""
 echo "======================================"
 echo "  Meadow dev servers running [$WORKTREE_NAME]"

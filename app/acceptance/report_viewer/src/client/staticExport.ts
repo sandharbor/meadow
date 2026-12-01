@@ -3,6 +3,8 @@ import { exportResourceKey, type ExportResource, type SpecRunExport } from '../s
 
 declare global { interface Window { __MEADOW_SPEC_RUN_EXPORT__?: SpecRunExport } }
 
+export const calloutsEnabled = () => window.__MEADOW_SPEC_RUN_EXPORT__?.features?.callouts === true;
+
 export const isStaticExport = () => Boolean(window.__MEADOW_SPEC_RUN_EXPORT__);
 
 /** Media elements don't use fetch, so resolve their URLs through the same catalog. */

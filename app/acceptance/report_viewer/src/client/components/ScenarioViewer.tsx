@@ -1,3 +1,7 @@
+import { useScenarioSetting } from '../useScenarioViewState.ts'
+import { booleanView, enumView, setView, nullableTextView, booleanRecordView } from '../scenarioViewState.ts'
+import { useViewScroll } from '../useViewScroll.ts'
+import { createContext, useContext } from 'react'
 import { reportAssetUrl } from '../staticExport.ts'
 import { useGitBranches, type BranchRevision } from './useGitBranches'
 /*
@@ -17,7 +21,7 @@ limitations under the License.
 */
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
-import { useParams, Link, useSearchParams } from 'react-router-dom'
+import { useParams, Link } from 'react-router-dom'
 import { highlight, languages } from 'prismjs'
 import { highlightTypeScriptLines } from './highlightTypeScript'
 import 'prismjs/components/prism-yaml'
@@ -515,12 +519,9 @@ function centerWithinPanel(panel: HTMLElement | null, selector: string) {
 
 export default function ScenarioViewer() {
   const { runId, testSlug } = useParams<{ runId: string; testSlug: string }>()
-  const [searchParams] = useSearchParams()
   const API = `/api/${runId}/${testSlug}`
   const gitBranches = useGitBranches(API)
-  const initialSpeed = normalizePlaybackSpeedPercent(
-    searchParams.get('speed') ?? DEFAULT_PLAYBACK_SPEED_PERCENT,
-  )
+  useViewScroll()
 
   // Core state
   const [manifest, setManifest] = useState<Manifest | null>(null)
@@ -540,7 +541,7 @@ export default function ScenarioViewer() {
 
   // UI state
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches)
-  const [selectedTab, setActiveTab] = useState<ActiveTab>('test-code')
+  const [selectedTab, setActiveTab] = useScenarioSetting<ActiveTab>('tab', 'test-code', enumView(['logs', 'files', 'test-code', 'state', 's3', 'otel']))
   const activeTab = !isMobile && selectedTab === 'logs' ? 'test-code' : selectedTab
 
   useEffect(() => {
@@ -549,24 +550,27 @@ export default function ScenarioViewer() {
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
   }, [])
-  const [checkpointDropdownOpen, setCheckpointDropdownOpen] = useState(false)
-  const [logFilter, setLogFilter] = useState<'all' | 'backend' | 'frontend'>('all')
-  const [levelFilter, setLevelFilter] = useState<Set<string>>(() => new Set(['DEBUG', 'INFO', 'WARN', 'ERROR', 'LOG']))
-  const [levelDropdownOpen, setLevelDropdownOpen] = useState(false)
-  const [currentS3Key, setCurrentS3Key] = useState<string | null>(null)
-  const [commitListOpen, setCommitListOpen] = useState(false)
-  const [s3ListOpen, setS3ListOpen] = useState(false)
-  const [stateListOpen, setStateListOpen] = useState(false)
+  const [checkpointDropdownOpen, setCheckpointDropdownOpen] = useScenarioSetting('openTicks', false, booleanView)
+  const [logFilter, setLogFilter] = useScenarioSetting('logs', 'all', enumView(['all', 'backend', 'frontend'] as const))
+  const [levelFilter, setLevelFilter] = useScenarioSetting<Set<string>>('levels', () => new Set(['DEBUG', 'INFO', 'WARN', 'ERROR', 'LOG']), setView(['DEBUG', 'INFO', 'WARN', 'ERROR', 'LOG']))
+  const [levelDropdownOpen, setLevelDropdownOpen] = useScenarioSetting('openLevels', false, booleanView)
+  const [currentS3Key, setCurrentS3Key] = useScenarioSetting<string | null>('s3Object', null, nullableTextView)
+  const [commitListOpen, setCommitListOpen] = useScenarioSetting('openFiles', false, booleanView)
+  const [s3ListOpen, setS3ListOpen] = useScenarioSetting('openS3', false, booleanView)
+  const [stateListOpen, setStateListOpen] = useScenarioSetting('openState', false, booleanView)
   const [playing, setPlaying] = useState(false)
   const [fullscreenError, setFullscreenError] = useState<string | null>(null)
-  const [playSpeed, setPlaySpeed] = useState(initialSpeed)
+  const [playSpeed, setPlaySpeed] = useScenarioSetting('speed', DEFAULT_PLAYBACK_SPEED_PERCENT, { parse: value => normalizePlaybackSpeedPercent(value), format: String })
   const [timeDisplay, setTimeDisplay] = useState('0:00 / 0:00')
   const [timelinePercent, setTimelinePercent] = useState(0)
-  const [fileStatusFilter, setFileStatusFilter] = useState<Set<string>>(() => new Set(['added', 'removed', 'changed', 'unchanged', 'just-committed', 'uncommitted-new', 'uncommitted-modified', 'committed']))
-  const [fileChangeView, setFileChangeView] = useState<ChangeView>('custom')
-  const [fileChangeLenses, setFileChangeLenses] = useState<Set<FileChangeLens>>(() => new Set(['tick', 'git']))
+  const [fileStatusFilter, setFileStatusFilter] = useScenarioSetting<Set<string>>('fileStatus', () => new Set(['added', 'removed', 'changed', 'unchanged', 'just-committed', 'uncommitted-new', 'uncommitted-modified', 'committed']), setView(['added', 'removed', 'changed', 'unchanged', 'just-committed', 'uncommitted-new', 'uncommitted-modified', 'committed']))
+  const [fileChangeView, setFileChangeView] = useScenarioSetting<ChangeView>('fileView', 'custom', enumView(['all', 'custom']))
+  const [fileChangeLenses, setFileChangeLenses] = useScenarioSetting<Set<FileChangeLens>>('files', () => new Set(['tick', 'git']), setView(['tick', 'git']))
   const [filePaneSelection, setFilePaneSelection] = useState<{ mode: FileChangeLens; filePath: string; nonce: number } | null>(null)
   const [currentTickIndex, setCurrentTickIndex] = useState(-1)
+  const [linkedTick, setLinkedTick] = useScenarioSetting('tick', 0, { parse: value => /^\d+$/.test(value) ? Number(value) : undefined, format: String })
+  const writtenTick = useRef<number | null>(null)
+  const resettingLinkedTick = useRef(false)
   const [ticks, setTicks] = useState<ProcessedTick[]>([])
   const [tickFileListing, setTickFileListing] = useState<Record<number, string[]>>({})
   const [s3KeyListing, setS3KeyListing] = useState<Record<number, string[]>>({})
@@ -577,16 +581,16 @@ export default function ScenarioViewer() {
   const [stateTables, setStateTables] = useState<Record<string, string>>({})
   const [prevStateTables, setPrevStateTables] = useState<Record<string, string>>({})
   const [stateCommitDeltas, setStateCommitDeltas] = useState<Record<number, FileDelta>>({})
-  const [currentStateRecordPath, setCurrentStateRecordPath] = useState<string | null>(null)
-  const [stateDiffMode, setStateDiffMode] = useState(true)
+  const [currentStateRecordPath, setCurrentStateRecordPath] = useScenarioSetting<string | null>('record', null, nullableTextView)
+  const [stateDiffMode, setStateDiffMode] = useScenarioSetting('stateDiff', true, booleanView)
   const [s3Objects, setS3Objects] = useState<Record<string, string>>({})
   const [prevS3Objects, setPrevS3Objects] = useState<Record<string, string>>({})
-  const [s3DiffMode, setS3DiffMode] = useState(true)
+  const [s3DiffMode, setS3DiffMode] = useScenarioSetting('s3Diff', true, booleanView)
   const [checkpointBlocks, setCheckpointBlocks] = useState<CheckpointSourceBlock[]>([])
   const [testSource, setTestSource] = useState('')
   const [sourceDisplay, setSourceDisplay] = useState<{ source: string; commandLines: number[] } | null>(null)
-  const [showCaptureCode, setShowCaptureCode] = useState(false)
-  const { openConcept, details: scenarioConceptDetails } = useScenarioConceptDetails(runId)
+  const [showCaptureCode, setShowCaptureCode] = useScenarioSetting('captureCode', false, booleanView)
+  const { openConcept, details: scenarioConceptDetails } = useScenarioConceptDetails(runId, true)
   const [sourceLocations, setSourceLocations] = useState<TestSourceLocations>({ testLine: null, checkpoints: [] })
   const [testSourceFixtureReferences, setTestSourceFixtureReferences] = useState<TestSourceFixtureReference[]>([])
   const [testSourceFixtureModal, setTestSourceFixtureModal] = useState<TestSourceFixtureModalState | null>(null)
@@ -595,7 +599,7 @@ export default function ScenarioViewer() {
   const [telemetryEvents, setTelemetryEvents] = useState<TelemetryEvent[]>([])
   const [telemetryMalformedLineCount, setTelemetryMalformedLineCount] = useState(0)
   const [highlightedTelemetryIndex, setHighlightedTelemetryIndex] = useState(-1)
-  const [activeTelemetryTab, setActiveTelemetryTab] = useState<TelemetryTab>('spans')
+  const [activeTelemetryTab, setActiveTelemetryTab] = useScenarioSetting<TelemetryTab>('otel', 'spans', enumView(['spans', 'slowest', 'groups']))
   const [highlightedLogIndex, setHighlightedLogIndex] = useState(-1)
   const [hoveredDocId, setHoveredDocId] = useState<string | null>(null)
   const [hoveredKeyFrame, setHoveredKeyFrame] = useState<{ docId: string; filename: string; x: number; y: number; aspectRatio: number } | null>(null)
@@ -919,7 +923,7 @@ export default function ScenarioViewer() {
 
     init().catch((err) => console.error('Failed to initialize:', err))
     return () => { mounted = false }
-  }, [API, runId])
+  }, [API, runId, setShowCaptureCode])
 
   // --- Update file display when commit index changes ---
 
@@ -1025,15 +1029,8 @@ export default function ScenarioViewer() {
       setPrevS3Objects({})
     }
     return () => { cancelled = true }
-  }, [currentS3Index, s3Commits, fetchS3Data, ticks.length])
+  }, [currentS3Index, s3Commits, fetchS3Data, ticks.length, setCurrentS3Key])
 
-  useEffect(() => {
-    setS3DiffMode(true)
-  }, [currentS3Key, currentTickIndex])
-
-  useEffect(() => {
-    setStateDiffMode(true)
-  }, [currentStateRecordPath, currentTickIndex])
 
   // --- Sync repo commit indices when tick changes ---
   // This ensures navigating to a tick (e.g. clicking in the tick list) updates
@@ -1618,12 +1615,39 @@ export default function ScenarioViewer() {
   const selectTickIndex = useCallback((tickArrayIndex: number) => {
     if (tickArrayIndex < 0 || tickArrayIndex >= ticks.length) return
     setCurrentTickIndex(tickArrayIndex)
+    writtenTick.current = tickArrayIndex + 1
+    setLinkedTick(tickArrayIndex + 1)
     const tickTime = new Date(ticks[tickArrayIndex].timestamp).getTime()
     const video = videoRef.current
     const videoTime = Math.max(0, toVideoTime(tickTime))
     explicitTickJumpRef.current = { index: tickArrayIndex, videoTime }
     if (video) video.currentTime = videoTime
-  }, [ticks, toVideoTime])
+  }, [ticks, toVideoTime, setLinkedTick])
+
+  useEffect(() => {
+    if (!ticks.length || writtenTick.current === linkedTick) return
+    if (!linkedTick) {
+      if (writtenTick.current === null) return;
+      resettingLinkedTick.current = true
+      explicitTickJumpRef.current = null
+      videoRef.current?.pause()
+      if (videoRef.current) videoRef.current.currentTime = 0
+      setCurrentTickIndex(-1)
+      return
+    }
+    if (linkedTick > ticks.length) { writtenTick.current = 0; setLinkedTick(0); return }
+    videoRef.current?.pause()
+    selectTickIndex(linkedTick - 1)
+  }, [linkedTick, ticks, selectTickIndex, setLinkedTick])
+  useEffect(() => {
+    if (resettingLinkedTick.current) {
+      if (currentTickIndex < 0) { resettingLinkedTick.current = false; writtenTick.current = 0 }
+      return
+    }
+    if (currentTickIndex < 0 || (linkedTick > 0 && writtenTick.current !== linkedTick)) return
+    const next = currentTickIndex + 1
+    if (next !== linkedTick) { writtenTick.current = next; setLinkedTick(next) }
+  }, [currentTickIndex, linkedTick, setLinkedTick])
 
   const showFileInTickView = useCallback((filePath: string) => {
     setFileChangeView('custom')
@@ -1637,7 +1661,7 @@ export default function ScenarioViewer() {
       filePath,
       nonce: (current?.nonce ?? 0) + 1,
     }))
-  }, [])
+  }, [setFileChangeLenses, setFileChangeView])
 
   const navigateTick = useCallback((direction: number) => {
     const video = videoRef.current
@@ -1739,7 +1763,7 @@ export default function ScenarioViewer() {
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
-  }, [levelDropdownOpen])
+  }, [levelDropdownOpen, setLevelDropdownOpen])
 
   // --- Timeline markers ---
 
@@ -1862,6 +1886,7 @@ export default function ScenarioViewer() {
               {(['all', 'backend', 'frontend'] as const).map((f) => (
                 <button
                   key={f}
+                  aria-pressed={logFilter === f}
                   className={`border border-neutral-300 px-2 py-0.5 rounded text-[11px] cursor-pointer ${
                     logFilter === f ? 'bg-neutral-300 text-neutral-800' : 'bg-transparent text-neutral-500'
                   }`}
@@ -1874,6 +1899,7 @@ export default function ScenarioViewer() {
             <div ref={levelDropdownRef} className="relative ml-1">
               <button
                 className="border border-neutral-300 px-2 py-0.5 rounded text-[11px] cursor-pointer bg-transparent text-neutral-500 flex items-center gap-1"
+                aria-expanded={levelDropdownOpen}
                 onClick={() => setLevelDropdownOpen(prev => !prev)}
               >
                 Levels
@@ -1885,7 +1911,8 @@ export default function ScenarioViewer() {
                 </svg>
               </button>
               {levelDropdownOpen && (
-                <div className="absolute top-full right-0 mt-1 bg-white border border-neutral-200 rounded shadow-lg z-20 py-1 min-w-[120px]">
+                <div data-view-id="levels-menu" className="absolute top-full right-0 mt-1 bg-white border border-neutral-200 rounded shadow-lg z-20 py-1 min-w-[120px]">
+                  <label className="flex items-center gap-2 border-b px-3 py-1 text-[11px]"><input type="checkbox" checked={levelFilter.size === 5} onChange={event => setLevelFilter(event.target.checked ? new Set(['DEBUG', 'INFO', 'WARN', 'ERROR', 'LOG']) : new Set())} />All levels</label>
                   {([
                     { value: 'ERROR', label: 'Error', color: 'text-red-600' },
                     { value: 'WARN', label: 'Warning', color: 'text-yellow-600' },
@@ -1918,7 +1945,7 @@ export default function ScenarioViewer() {
             </div>
           </div>
           <div
-            ref={logEntriesRef}
+            ref={logEntriesRef} data-view-id="logs-scroll"
             className="flex-1 min-h-0 overflow-auto text-xs leading-relaxed"
             onWheel={() => { autoFollowRef.current = false }}
             onTouchMove={() => { autoFollowRef.current = false }}
@@ -1964,7 +1991,7 @@ export default function ScenarioViewer() {
   )
 
   return (
-    <div className="h-full min-h-0 flex flex-col overflow-y-auto lg:grid lg:grid-cols-2 lg:overflow-hidden" style={{ gridTemplateRows: hasScenarioMetadata ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
+    <div data-report-scenario data-view-id="scenario" className="h-full min-h-0 flex flex-col overflow-y-auto lg:grid lg:grid-cols-2 lg:overflow-hidden" style={{ gridTemplateRows: hasScenarioMetadata ? 'auto minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
       {scenarioConceptDetails}
       {hasScenarioMetadata && (
         <ScenarioMetadata
@@ -2354,7 +2381,7 @@ export default function ScenarioViewer() {
               label="Copy checkpoint reference" className="ml-auto" />
           )}
           {checkpointDropdownOpen && hasTicks && (
-            <div className="absolute top-full left-0 right-0 z-20 bg-white border border-neutral-200 shadow-lg rounded-b overflow-hidden max-h-[300px] overflow-y-auto">
+            <div role="region" aria-label="Tick list" data-view-id="ticks-menu" className="absolute top-full left-0 right-0 z-20 bg-white border border-neutral-200 shadow-lg rounded-b overflow-hidden max-h-[300px] overflow-y-auto">
               {(() => {
                 const items: React.ReactNode[] = []
                 let i = 0
@@ -2747,7 +2774,7 @@ export default function ScenarioViewer() {
               </label>
             )}
             <pre
-              ref={testCodeRef}
+              ref={testCodeRef} data-view-id="source-scroll"
               role="region"
               aria-label="Test source"
               className="flex-1 min-h-0 overflow-auto m-0 text-xs leading-relaxed"
@@ -2937,7 +2964,7 @@ export default function ScenarioViewer() {
                         <span>Duration</span>
                         <span>Status</span>
                       </div>
-                      <div ref={telemetryEntriesRef} className="divide-y divide-neutral-100">
+                      <div ref={telemetryEntriesRef} data-view-id="otel-scroll" className="divide-y divide-neutral-100">
                         {chronologicalTelemetryEvents.map((event, index) => {
                           const durationMs = telemetryDurationMs(event)
                           const widthPercent = telemetrySummary.maxDurationMs > 0
@@ -3813,7 +3840,8 @@ function ResourceChangePane({
   diffMode,
   onDiffModeChange,
 }: ResourceChangePaneProps) {
-  const [timelineOpen, setTimelineOpen] = useState(false)
+  const scope = testId ?? title
+  const [timelineOpen, setTimelineOpen] = useScenarioSetting(`history.${scope}`, false, booleanView)
   const hasTimeline = Boolean(timelineItems && onSelectTimelineTick)
   const statusCounts: Record<FileStatus, number> = {
     'uncommitted-new': 0,
@@ -3841,7 +3869,7 @@ function ResourceChangePane({
 
   return (
     <div
-      data-testid={testId}
+      data-testid={testId} data-view-id={`pane.${scope}`}
       role="region"
       aria-label={title}
       className="min-h-[220px] flex-1 flex flex-col overflow-hidden border-b border-neutral-200 last:border-b-0"
@@ -3875,7 +3903,7 @@ function ResourceChangePane({
         )}
       </div>
       {hasTimeline && timelineOpen && (
-        <div className="max-h-[180px] overflow-y-auto border-b border-neutral-200 bg-white">
+        <div data-view-id={`history.${scope}`} className="max-h-[180px] overflow-y-auto border-b border-neutral-200 bg-white">
           {timelineItems?.length === 0 ? (
             <div className="p-3 text-center text-neutral-400 text-xs">{timelineEmptyText}</div>
           ) : timelineItems?.map((item) => (
@@ -3924,8 +3952,8 @@ function ResourceChangePane({
           ))}
         </div>
       )}
-      <div className="flex flex-1 min-h-0 overflow-hidden">
-        <div className="w-60 overflow-y-auto border-r border-neutral-200 py-1 text-xs flex-shrink-0">
+      <ResourceScope.Provider value={scope}><div className="flex flex-1 min-h-0 overflow-hidden">
+        <div data-view-id={`tree.${scope}`} className="w-60 overflow-y-auto border-r border-neutral-200 py-1 text-xs flex-shrink-0">
           {files.length === 0 ? (
             <div className="p-10 text-center text-neutral-400">{emptyText}</div>
           ) : visibleFiles.length === 0 ? (
@@ -3952,7 +3980,7 @@ function ResourceChangePane({
             onDiffModeChange={onDiffModeChange}
           />
         </div>
-      </div>
+      </div></ResourceScope.Provider>
     </div>
   )
 }
@@ -4012,25 +4040,16 @@ function MeadowFileModePane({
   homeCommits,
   fetchFileContent,
 }: MeadowFileModePaneProps) {
-  const [selectedFile, setSelectedFile] = useState<string | null>(null)
+  const [selectedFile, setSelectedFile] = useScenarioSetting<string | null>(`file.${mode}`, null, nullableTextView)
   const [contentView, setContentView] = useState<ResourceContentView>(() => resourceMessage('Select a file to view its contents'))
-  const [diffMode, setDiffMode] = useState(true)
+  const [diffMode, setDiffMode] = useScenarioSetting(`diff.${mode}`, true, booleanView)
 
   useEffect(() => {
     if (selectedFileRequest?.mode === mode) {
       setSelectedFile(selectedFileRequest.filePath)
     }
-  }, [mode, selectedFileRequest])
+  }, [mode, selectedFileRequest, setSelectedFile])
 
-  useEffect(() => {
-    if (selectedFile && !files.includes(selectedFile)) {
-      setSelectedFile(null)
-    }
-  }, [files, selectedFile])
-
-  useEffect(() => {
-    setDiffMode(true)
-  }, [currentHomeCommitIndex, currentTickIndex, mode, selectedFile])
 
   useEffect(() => {
     let current = true
@@ -4313,6 +4332,8 @@ interface FileTreeProps {
   onTickChangedFileClick?: (filePath: string) => void
 }
 
+const ResourceScope = createContext('resource')
+
 interface TreeNode {
   [key: string]: TreeNode | null
 }
@@ -4353,7 +4374,8 @@ interface TreeNodeViewProps {
 }
 
 function TreeNodeView({ node, prefix, depth, changedSet, addedSet, removedSet, fileStatuses, ignoredSet, tickChangedSet, onTickChangedFileClick, currentFile, onSelectFile }: TreeNodeViewProps) {
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
+  const scope = useContext(ResourceScope)
+  const [collapsed, setCollapsed] = useScenarioSetting<Record<string, boolean>>(`folders.${scope}.${prefix}`, {}, booleanRecordView)
 
   const entries = Object.keys(node).sort((a, b) => {
     const aIsDir = node[a] !== null

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Start the report viewer; --ensure reuses a healthy viewer.
+# Afterwards the other development tools are ensured (tools/ensure-tools).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -50,3 +51,8 @@ fi
 if [ "${MEADOW_PACKET_NO_OPEN:-}" != 1 ]; then open "$PACKET_URL"; fi
 viewer_is_running
 echo "Verified review packet at $PACKET_URL"
+
+if [ "${MEADOW_TOOL_COMPANIONS:-1}" != 0 ] && ! "$REPO_ROOT/tools/ensure-tools" --except e2e-reports; then
+  echo "The report viewer is running, but another development tool failed to start (see above)." >&2
+  exit 1
+fi

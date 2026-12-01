@@ -5,7 +5,7 @@ import express from 'express';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { exportWebsite, parseExportArguments, type ExportOptions } from './websiteExport.ts';
+import { exportWebsite, refreshWebsite, parseExportArguments, type ExportOptions } from './websiteExport.ts';
 import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
 
 const temporary: string[] = [];
@@ -82,6 +82,27 @@ describe('spec run website export', () => {
     await expect(exportWebsite(broken, f.options, f.build)).rejects.toThrow('HTTP 500');
     expect(existsSync(f.options.output)).toBe(false);
     expect(readdirSync(f.root).some(name => name.startsWith('.meadow-export-'))).toBe(false);
+  });
+
+  it('keeps annotation authoring opt-in and refreshes presentation without recapturing evidence', async () => {
+    const f = fixture();
+    const original = await exportWebsite(f.app, f.options, f.build);
+    expect(original.features).toBeUndefined();
+    const selected = parseExportArguments(['--refresh-viewer', f.options.output, '--out', path.join(f.root, 'refreshed'), '--callouts'], f.options.artifactsRoot)!;
+    const refreshed = await refreshWebsite(selected, f.build);
+    expect(refreshed.features).toEqual({ callouts: true });
+    expect(refreshed.runIds).toEqual(original.runIds);
+    expect(refreshed.exportedAt).toBe(original.exportedAt);
+    expect(refreshed.resources).toEqual(original.resources);
+    for (const resource of Object.values(original.resources)) {
+      expect(readFileSync(path.join(selected.output, resource.file))).toEqual(readFileSync(path.join(f.options.output, resource.file)));
+    }
+    await expect(refreshWebsite(selected, f.build)).rejects.toThrow('Output already exists');
+    const media = original.resources['/api/chosen/example/video.webm'];
+    rmSync(path.join(f.options.output, media.file));
+    await expect(refreshWebsite({ ...selected, output: path.join(f.root, 'broken') }, f.build)).rejects.toThrow('Missing exported resource');
+    expect(parseExportArguments(['--run', 'chosen', '--out', '/tmp/annotated', '--callouts'], '/tmp/artifacts')?.callouts).toBe(true);
+    expect(() => parseExportArguments(['--run', 'chosen', '--refresh-viewer', '/tmp/source', '--out', '/tmp/out'], '/tmp/artifacts')).toThrow();
   });
 
   it('canonicalizes query order without losing escaped filenames', () => {

@@ -1,5 +1,8 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useScenarioSetting } from '../useScenarioViewState.ts';
+import { jsonView, numberView, type ViewCodec } from '../scenarioViewState.ts';
+import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams, useParams } from 'react-router-dom';
 import { documentUrl } from './DocumentText.tsx';
@@ -22,12 +25,20 @@ const fit = (bounds: Bounds): Bounds => {
   return { width, height, x: clamp(bounds.x, 12, window.innerWidth - width - 12), y: clamp(bounds.y, 56, window.innerHeight - height - 12) };
 };
 
+const locationView = jsonView<Location>(value => Boolean(value && typeof value === 'object' && typeof (value as Location).id === 'string' && ((value as Location).implementation === undefined || typeof (value as Location).implementation === 'string')));
+const historyView = jsonView<Location[]>(value => Array.isArray(value) && value.every(item => locationView.parse(JSON.stringify(item)) !== undefined));
+const boundsView = jsonView<Bounds>(value => Boolean(value && typeof value === 'object' && ['x', 'y', 'width', 'height'].every(key => typeof (value as Record<string, unknown>)[key] === 'number' && Number.isFinite((value as Record<string, number>)[key]))));
+function useConceptSetting<T>(shared: boolean, key: string, initial: T | (() => T), codec: ViewCodec<T>): [T, Dispatch<SetStateAction<T>>] {
+  const local = useState(initial), linked = useScenarioSetting(key, initial, codec);
+  return shared ? linked : local;
+}
+
 export default function ConceptExplorer({ concept: selected, selectedConceptIds, onSelectConcept, onSidebarWidth, scenario }: {
   concept: { id: string; name: string } | null;
   selectedConceptIds: string[];
   onSelectConcept?: (id: string, add: boolean, kind: DocumentKind) => void;
   onSidebarWidth?: (width: number) => void;
-  scenario?: { runId: string; counts: Readonly<Record<string, number>> | null; onClose: () => void };
+  scenario?: { runId: string; counts: Readonly<Record<string, number>> | null; shareView?: boolean; onClose: () => void };
 }) {
   const [documentKind, setDocumentKind] = useState<DocumentKind>('concept');
   const { runId: routeRunId } = useParams();
@@ -41,20 +52,21 @@ export default function ConceptExplorer({ concept: selected, selectedConceptIds,
     const saved = read<Mode>('mode', 'embedded');
     return ['embedded', 'sidebar', 'floating'].includes(saved) ? saved : 'embedded';
   });
-  const [location, setLocation] = useState<Location>({ id: selected?.id ?? '' });
-  const [history, setHistory] = useState<Location[]>([]);
-  const [bounds, setBounds] = useState(() => fit(read<Bounds>('bounds', { x: window.innerWidth - 680, y: 90, width: 640, height: 560 })));
-  const [sidebarWidth, setSidebarWidth] = useState(() => clamp(read<number>('sidebar-width', 420), 300, window.innerWidth - 120));
+  const [location, setLocation] = useConceptSetting<Location>(Boolean(scenario?.shareView), 'conceptPage', { id: selected?.id ?? '' }, locationView);
+  const [history, setHistory] = useConceptSetting<Location[]>(Boolean(scenario?.shareView), 'conceptHistory', [], historyView);
+  const [rawBounds, setBounds] = useConceptSetting(Boolean(scenario?.shareView), 'conceptBounds', () => fit(scenario ? { x: window.innerWidth - 680, y: 90, width: 640, height: 560 } : read<Bounds>('bounds', { x: window.innerWidth - 680, y: 90, width: 640, height: 560 })), boundsView);
+  const bounds = fit(rawBounds);
+  const [sidebarWidth, setSidebarWidth] = useConceptSetting(Boolean(scenario?.shareView), 'conceptWidth', () => clamp(read<number>('sidebar-width', 420), 300, window.innerWidth - 120), numberView);
   const gesture = useRef<{ kind: 'move' | 'floating' | 'sidebar'; x: number; y: number; bounds: Bounds; width: number } | null>(null);
   const selectionFromExplorer = useRef(false);
   const selectionKey = selectedConceptIds.join('\0');
   useEffect(() => {
     if (selected) {
       setLastSelected(selected);
-      if (!selectionFromExplorer.current) { setLocation({ id: selected.id }); setHistory([]); }
+      if (!scenario?.shareView && !selectionFromExplorer.current) { setLocation({ id: selected.id }); setHistory([]); }
     }
     selectionFromExplorer.current = false;
-  }, [selected, selectionKey]);
+  }, [selected, selectionKey, scenario?.shareView, setHistory, setLocation]);
   useEffect(() => { if (!scenario) save('mode', mode); }, [mode, scenario]);
   useEffect(() => { if (!scenario) save('bounds', bounds); }, [bounds, scenario]);
   useEffect(() => { if (!scenario) save('sidebar-width', sidebarWidth); }, [sidebarWidth, scenario]);
@@ -66,7 +78,7 @@ export default function ConceptExplorer({ concept: selected, selectedConceptIds,
     const resize = () => { setBounds(value => fit(value)); setSidebarWidth(value => clamp(value, 300, window.innerWidth - 120)); };
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
-  }, []);
+  }, [setBounds, setSidebarWidth]);
   if (!concept) return null;
   const navigate = (id: string, implementation?: string) => {
     setHistory(value => [...value, location]); setLocation({ id, implementation });
@@ -131,12 +143,12 @@ export default function ConceptExplorer({ concept: selected, selectedConceptIds,
       <button className="cursor-pointer rounded border border-neutral-200 px-2 py-1 text-neutral-600 hover:bg-neutral-50 disabled:cursor-default disabled:opacity-40"
         disabled={viewedConceptSelected} onClick={() => selectConcept(true)}>Add to selection</button>
     </div>}
-    <div className="min-h-0 flex-1 overflow-auto p-4" key={`${location.id}:${location.implementation ?? ''}`}>
+    <div data-view-id="concept-scroll" className="min-h-0 flex-1 overflow-auto p-4" key={`${location.id}:${location.implementation ?? ''}`}>
       <ConceptDetails runId={runId} onDocumentKind={setDocumentKind} conceptId={location.id} selected={location.implementation} onNavigate={navigate} showTitle={mode !== 'embedded' || location.id !== concept.id} />
     </div>
   </>;
   const detached = expanded && mode !== 'embedded' ? createPortal(
-    <section role={mode === 'floating' ? 'dialog' : 'region'} aria-label={mode === 'floating' ? 'Floating concept details' : 'Concept sidebar'}
+    <section data-concept-view data-view-id="concept-panel" role={mode === 'floating' ? 'dialog' : 'region'} aria-label={mode === 'floating' ? 'Floating concept details' : 'Concept sidebar'}
       aria-modal={mode === 'floating' ? false : undefined}
       className={`fixed z-40 flex flex-col border border-neutral-200 bg-white shadow-xl ${mode === 'floating' ? 'rounded-lg' : ''}`}
       style={mode === 'floating' ? { left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height } : { right: 0, top: 56, bottom: 0, width: sidebarWidth }}

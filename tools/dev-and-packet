@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Bring up the paired development and E2E review surfaces.
+# Bring up the paired development and E2E review surfaces, plus any
+# extension tools in the development tool directory.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OPEN_SURFACE=dev
@@ -13,6 +14,8 @@ fi
 
 export MEADOW_REPORT_VIEWER_URL="http://localhost:${REPORT_VIEWER_CLIENT_PORT:-5175}"
 if [ "$OPEN_SURFACE" = packet ]; then export MEADOW_DEV_NO_OPEN=1; fi
+# Dev Tools restarts, then ensures the report viewer and any extension tools.
 "${MEADOW_DEV_LAUNCHER:-$REPO_ROOT/tools/dev}"
 if [ "$OPEN_SURFACE" = dev ]; then export MEADOW_PACKET_NO_OPEN=1; fi
-"$REPO_ROOT/tools/packet" --ensure
+# Verify (and open) the viewer; its companions were ensured just above.
+MEADOW_TOOL_COMPANIONS=0 "${MEADOW_PACKET_LAUNCHER:-$REPO_ROOT/tools/packet}" --ensure

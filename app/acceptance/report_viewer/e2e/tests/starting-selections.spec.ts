@@ -31,7 +31,7 @@ test('starting-shape pills explain each variant, its Starting Selection parent, 
     await starts.getByRole('button', { name: `Read ${concept.name}`, exact: true }).click();
     const details = page.getByRole('dialog', { name: 'Floating concept details', exact: true });
     await expect(details.getByRole('heading', { name: concept.name, exact: true })).toBeVisible();
-    await expect(page).toHaveURL(`/${runId}/${mode.id}`);
+    await expect(page).toHaveURL(`/${runId}/${mode.id}?concept=${concept.id}`);
     await expect(details.getByLabel('1 related scenarios')).toHaveText('1');
     if (mode.id !== 'single-file') await expect(details.getByRole('link', { name: 'Collection Node', exact: true }).first()).toBeVisible();
     await details.getByRole('link', { name: 'Starting Selection', exact: true }).first().click();

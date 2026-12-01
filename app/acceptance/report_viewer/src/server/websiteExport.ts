@@ -1,6 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,16 +13,19 @@ import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
 import type { ReviewData } from '../scenarioReviews.ts';
 import { GitWebsiteExport } from './gitWebsiteExport.ts';
 
-export interface ExportOptions { runIds: string[]; output: string; artifactsRoot: string }
+export interface ExportOptions { runIds: string[]; output: string; artifactsRoot: string; callouts?: boolean; refreshFrom?: string }
 const VIEWER_ROOT = path.resolve(import.meta.dirname, '../..');
 const HELP = `Export selected Meadow spec runs as an interactive static website.
 
 Usage: npm run export:website -- --run RUN_ID [--run RUN_ID ...] --out DIRECTORY
-       [--artifacts-root DIRECTORY]
+       [--artifacts-root DIRECTORY] [--callouts]
+       npm run export:website -- --refresh-viewer EXPORT_DIRECTORY --out DIRECTORY [--callouts]
 
 --run              A completed run in the artifacts root's current/ directory; repeat to select several.
 --out              A new output directory. Existing directories are never overwritten.
 --artifacts-root   Defaults to ~/meadow-e2e-artifacts.
+--callouts         Enable URL-only annotation tools in this exported demonstration.
+--refresh-viewer   Rebuild an existing export's viewer, preserving its captured evidence.
 
 Serve the output directory with any ordinary static file server. No report API or URL rewrite rules are required.
 `;
@@ -32,15 +35,18 @@ export function parseExportArguments(args: string[], defaultArtifactsRoot: strin
   const options: ExportOptions = { runIds: [], output: '', artifactsRoot: defaultArtifactsRoot };
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
-    if (!['--run', '--out', '--artifacts-root'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
+    if (flag === '--callouts') { options.callouts = true; continue; }
+    if (!['--run', '--out', '--artifacts-root', '--refresh-viewer'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
     const value = args[++i];
     if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
     if (flag === '--run') options.runIds.push(value);
     else if (flag === '--out') options.output = path.resolve(value);
+    else if (flag === '--refresh-viewer') options.refreshFrom = path.resolve(value);
     else options.artifactsRoot = path.resolve(value);
   }
   options.runIds = [...new Set(options.runIds)];
-  if (!options.runIds.length || !options.output) throw new Error('--run and --out are required. Use --help for usage.');
+  if (options.refreshFrom && options.runIds.length) throw new Error('--refresh-viewer preserves run selection; do not combine it with --run.');
+  if ((!options.runIds.length && !options.refreshFrom) || !options.output) throw new Error('--run (or --refresh-viewer) and --out are required. Use --help for usage.');
   return options;
 }
 
@@ -59,7 +65,7 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
   }
   mkdirSync(path.dirname(options.output), { recursive: true });
   const staging = mkdtempSync(path.join(path.dirname(options.output), '.meadow-export-'));
-  const bundle: SpecRunExport = { version: 1, runIds: [...options.runIds], exportedAt: new Date().toISOString(), viewerRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim(), viewerUncommitted: Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim()), resources: {} };
+  const bundle: SpecRunExport = { version: 1, ...(options.callouts ? { features: { callouts: true } } : {}), runIds: [...options.runIds], exportedAt: new Date().toISOString(), viewerRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim(), viewerUncommitted: Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim()), resources: {} };
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
   const address = server.address();
@@ -161,6 +167,20 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
     const events = reviews.events.filter(event => options.runIds.includes(event.runId));
     const reviewIds = new Set(events.map(event => event.reviewId));
     save('/api/scenario-reviews', { ...reviews, events, reviews: reviews.reviews.filter(review => reviewIds.has(review.id)) });
+    await buildWebsiteClient(staging, buildClient);
+    const indexPath = path.join(staging, 'index.html');
+    const serialized = JSON.stringify(bundle).replace(/</g, '\\u003c');
+    writeFileSync(indexPath, readFileSync(indexPath, 'utf8').replace('<head>', `<head><script>window.__MEADOW_SPEC_RUN_EXPORT__=${serialized};</script>`));
+    writeFileSync(path.join(staging, 'export-manifest.json'), JSON.stringify(bundle, null, 2));
+    renameSync(staging, options.output);
+    return bundle;
+  } finally {
+    await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
+    if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+async function buildWebsiteClient(staging: string, buildClient?: (directory: string) => Promise<void>) {
     if (buildClient) await buildClient(staging);
     else {
       const [{ build }, { default: tailwind }, { default: autoprefixer }] = await Promise.all([
@@ -175,14 +195,34 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
         build: { outDir: staging, emptyOutDir: false },
       });
     }
-    const indexPath = path.join(staging, 'index.html');
-    const serialized = JSON.stringify(bundle).replace(/</g, '\\u003c');
-    writeFileSync(indexPath, readFileSync(indexPath, 'utf8').replace('<head>', `<head><script>window.__MEADOW_SPEC_RUN_EXPORT__=${serialized};</script>`));
-    writeFileSync(path.join(staging, 'export-manifest.json'), JSON.stringify(bundle, null, 2));
-    renameSync(staging, options.output);
-    return bundle;
-  } finally {
-    await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
-    if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
+}
+
+/** Upgrade presentation without recapturing a run or loading current workstation documentation. */
+export async function refreshWebsite(options: ExportOptions, buildClient?: (directory: string) => Promise<void>): Promise<SpecRunExport> {
+  if (!options.refreshFrom) throw new Error('--refresh-viewer is required');
+  if (existsSync(options.output)) throw new Error(`Output already exists: ${options.output}`);
+  const source = options.refreshFrom;
+  const bundle = JSON.parse(readFileSync(path.join(source, 'export-manifest.json'), 'utf8')) as SpecRunExport;
+  if (bundle.version !== 1 || !Array.isArray(bundle.runIds) || !bundle.runIds.length || !bundle.resources) throw new Error('Not a complete spec run website export');
+  const checkFiles = (directory: string): void => { for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) throw new Error('Export inputs must not contain symbolic links');
+    if (entry.isDirectory()) checkFiles(path.join(directory, entry.name));
+  } }; checkFiles(source);
+  for (const resource of Object.values(bundle.resources)) {
+    const file = path.resolve(source, resource.file);
+    if (!file.startsWith(path.resolve(source) + path.sep) || !existsSync(file)) throw new Error(`Missing exported resource: ${resource.file}`);
   }
+  mkdirSync(path.dirname(options.output), { recursive: true });
+  const staging = mkdtempSync(path.join(path.dirname(options.output), '.meadow-export-'));
+  try {
+    cpSync(source, staging, { recursive: true });
+    await buildWebsiteClient(staging, buildClient);
+    bundle.features = options.callouts ? { callouts: true } : undefined;
+    bundle.viewerRevision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim();
+    bundle.viewerUncommitted = Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim());
+    const index = path.join(staging, 'index.html');
+    writeFileSync(index, readFileSync(index, 'utf8').replace('<head>', `<head><script>window.__MEADOW_SPEC_RUN_EXPORT__=${JSON.stringify(bundle).replace(/</g, '\\u003c')};</script>`));
+    writeFileSync(path.join(staging, 'export-manifest.json'), JSON.stringify(bundle, null, 2));
+    renameSync(staging, options.output); return bundle;
+  } finally { if (existsSync(staging)) rmSync(staging, { recursive: true, force: true }); }
 }

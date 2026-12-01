@@ -95,6 +95,12 @@ export default [
         RequestInit: 'readonly',
         URL: 'readonly',
         ResizeObserver: 'readonly',
+        Element: 'readonly',
+        PointerEvent: 'readonly',
+        MutationObserver: 'readonly',
+        URLSearchParams: 'readonly',
+        requestAnimationFrame: 'readonly',
+        cancelAnimationFrame: 'readonly',
       }
     },
     plugins: {

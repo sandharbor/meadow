@@ -173,9 +173,12 @@ export const coreConceptIds = {
   emptyHome: "empty-home",
   checkpoint: "checkpoint",
   exemplarySpec: "exemplary-spec",
+  scenarioViewLink: "scenario-view-link",
+  reportCallout: "report-callout",
   homeCommit: "home-commit",
   localServices: "local-services",
   serviceTarget: "service-target",
+  toolDirectory: "tool-directory",
 
   appPlace: "app-place",
 } as const;

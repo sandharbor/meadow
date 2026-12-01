@@ -1,17 +1,22 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { scenarioDocumentMembership, type DocumentScenario } from '../../../../../concepts/scenarioMembership.js';
+import { useScenarioSetting, updateViewQuery } from '../useScenarioViewState.ts';
+import { nullableTextView } from '../scenarioViewState.ts';
 import ConceptExplorer from './ConceptExplorer.tsx';
 
 export type ScenarioConceptReference = { id: string; name: string };
 type ScenarioReference = DocumentScenario;
 
 /** Shared concept window for a scenario's chips and linked prose. */
-export function useScenarioConceptDetails(runId: string | undefined) {
-  const [selected, setSelected] = useState<ScenarioConceptReference | null>(null);
+export function useScenarioConceptDetails(runId: string | undefined, shareView = false) {
+  const [conceptId, setConceptId] = useScenarioSetting<string | null>('concept', null, nullableTextView);
+  const linked = useMemo(() => conceptId ? { id: conceptId, name: conceptId } : null, [conceptId]);
+  const [local, setLocal] = useState<ScenarioConceptReference | null>(null);
+  const selected = shareView ? linked : local;
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
-  useEffect(() => { setSelected(null); setCounts(null); }, [runId]);
+  useEffect(() => { setCounts(null); setLocal(null); }, [runId]);
   useEffect(() => {
     if (!selected || !runId) return;
     const controller = new window.AbortController();
@@ -28,8 +33,8 @@ export function useScenarioConceptDetails(runId: string | undefined) {
     return () => controller.abort();
   }, [runId, selected]);
   return {
-    openConcept: (concept: ScenarioConceptReference) => setSelected(concept),
+    openConcept: (concept: ScenarioConceptReference) => { if (!shareView) { setLocal(concept); return; } updateViewQuery(query => { for (const key of ['conceptPage', 'conceptHistory']) query.delete(key); }); setConceptId(concept.id); },
     details: selected && runId ? <ConceptExplorer key={selected.id} concept={selected} selectedConceptIds={[]}
-      scenario={{ runId, counts, onClose: () => setSelected(null) }} /> : null,
+      scenario={{ runId, counts, shareView, onClose: () => shareView ? setConceptId(null) : setLocal(null) }} /> : null,
   };
 }

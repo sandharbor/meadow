@@ -23,11 +23,13 @@ import { BrowserRouter, HashRouter, Routes, Route, Link, useNavigate, useParams,
 import ConceptPage from './components/ConceptPage.tsx'
 import RunsList from './components/RunsList.tsx'
 import RunDetail from './components/RunDetail.tsx'
+import ReportCallouts, { CopyViewLink } from './components/ReportCallouts.tsx'
 import ScenarioViewer from './components/ScenarioViewer.tsx'
 import AgentRunsList from './components/AgentRunsList.tsx'
 import AgentRunDetail from './components/AgentRunDetail.tsx'
 import AgentTrialViewer from './components/AgentTrialViewer.tsx'
 import { CopyReferenceButton } from './components/CopyReferenceButton.tsx'
+import { ToolMenu, mountedBase } from './components/ToolMenu.tsx'
 import { scenarioDisplayName } from './helpers.ts'
 import './index.css'
 import { useScenarioReviews, ReviewActions } from './components/ScenarioReview.tsx'
@@ -222,7 +224,7 @@ const LiveAppActionsMenu: React.FC = () => {
       </button>
       {open && (
         <div className="absolute top-full right-0 mt-1 bg-white border border-neutral-200 rounded shadow-lg z-30 py-1 min-w-[200px]">
-          {document.querySelector('meta[name="meadow-report-base"]') && <a href="/" className="block px-3 py-1 text-xs hover:bg-neutral-50">All reviews</a>}
+          {mountedBase() && <a href="/" className="block px-3 py-1 text-xs hover:bg-neutral-50">All reviews</a>}
           {onScenario && (
             <button
               className="w-full text-left px-3 py-1 text-xs hover:bg-neutral-50 cursor-pointer"
@@ -262,12 +264,8 @@ const ReportsNavigation: React.FC = () => {
 }
 
 const AppHeader: React.FC = () => {
-  const reportsHome = useMatch('/')
-  const runListing = useMatch('/:runId')
-  const agentRunListing = useMatch('/agents/:runId')
   const scenario = useMatch('/:runId/:testSlug')
   const onScenario = Boolean(scenario && !['agents', 'concepts'].includes(scenario.params.runId ?? ''))
-  const showOpenDev = !isStaticExport() && Boolean(reportsHome || runListing || agentRunListing)
   return (
     <header className={`bg-white border-b border-neutral-200 px-4 py-2 items-center flex-shrink-0 ${onScenario ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 lg:flex lg:gap-4' : 'flex gap-4'}`}>
       <Routes>
@@ -280,18 +278,19 @@ const AppHeader: React.FC = () => {
         <Route path="/:runId/:testSlug" element={<Breadcrumbs />} />
       </Routes>
       <div className={`ml-auto flex shrink-0 items-center gap-4 ${onScenario ? 'col-start-2 row-start-1' : ''}`}>
-        {showOpenDev && <a href="/api/dev-tools/open" target="_blank" rel="noopener noreferrer" className="shrink-0 rounded border border-neutral-300 px-3 py-1 text-xs font-semibold text-neutral-700 hover:bg-neutral-50">
-          Open dev <span aria-hidden="true">↗</span>
-        </a>}
+        {onScenario && <><CopyViewLink /><ReportCallouts /></>}
         <AppActionsMenu />
+        {!isStaticExport() && <ToolMenu />}
       </div>
     </header>
   )
 }
 
+const ScenarioRoute = () => { const { runId, testSlug } = useParams(); return <ScenarioViewer key={`${runId}/${testSlug}`} /> }
+
 const App: React.FC = () => {
   return (
-    <ReportRouter basename={isStaticExport() ? '/' : document.querySelector('meta[name="meadow-report-base"]')?.getAttribute('content') || '/'} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <ReportRouter basename={isStaticExport() ? '/' : mountedBase() || '/'} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <div className="h-full flex flex-col">
         <AppHeader />
         <div className="flex-1 min-h-0">
@@ -302,7 +301,7 @@ const App: React.FC = () => {
             <Route path="/agents/:runId" element={<AgentRunDetail />} />
             <Route path="/agents/:runId/:trialId" element={<AgentTrialViewer />} />
             <Route path="/:runId" element={<RunDetail />} />
-            <Route path="/:runId/:testSlug" element={<ScenarioViewer />} />
+            <Route path="/:runId/:testSlug" element={<ScenarioRoute />} />
           </Routes>
         </div>
       </div>

@@ -48,14 +48,19 @@ test('captured scenario names open local concept details and select counted rela
   }
   try {
     await page.goto('/');
-    const headerDev = page.getByRole('banner').getByRole('link', { name: 'Open dev', exact: true });
-    await expect(headerDev).toHaveAttribute('href', '/api/dev-tools/open');
+    const toolsButton = page.getByRole('banner').getByRole('button', { name: 'Tools', exact: true });
+    await toolsButton.click();
+    const toolMenu = page.getByRole('menu', { name: 'Meadow tools' });
+    await expect(toolMenu.getByRole('menuitem', { name: 'E2E Reports' })).toHaveAttribute('aria-current', 'page');
+    await expect(toolMenu.getByRole('menuitem', { name: /^Dev Tools/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(toolMenu).toBeHidden();
     const response = await request.get(`/api/runs/${runId}`);
     const data = await response.json();
     expect(data.scenarios.find((item: { slug: string }) => item.slug === 'linked-scenario').nameText).toEqual(nameText);
     expect(data.scenarios.find((item: { slug: string }) => item.slug === 'linked-scenario').descriptionText).toEqual(descriptionText);
     await page.goto(`/${runId}?view=details`);
-    await expect(headerDev).toBeVisible();
+    await expect(toolsButton).toBeVisible();
     const row = page.getByRole('article', { name: title, exact: true });
     await expect(row).toContainText(description);
     const descriptionBox = (await row.getByText(description, { exact: true }).boundingBox())!;
@@ -105,10 +110,10 @@ test('captured scenario names open local concept details and select counted rela
 
     // The same captured link works on the individual scenario page.
     await page.goto(`/${runId}/linked-scenario`);
-    await expect(headerDev).toHaveCount(0);
+    await expect(toolsButton).toBeVisible();
     const metadata = page.getByRole('region', { name: 'Scenario metadata', exact: true });
     await metadata.getByRole('button', { name: `Read ${bridgeExclusion.name}`, exact: true }).click();
-    await expect(page).toHaveURL(`/${runId}/linked-scenario`);
+    await expect(page).toHaveURL(`/${runId}/linked-scenario?concept=${bridgeExclusion.id}`);
     await expect(panel.getByRole('heading', { name: bridgeExclusion.name, exact: true })).toBeVisible();
     await expect(panel.getByRole('combobox', { name: 'Concept display' })).toHaveCount(0);
     await expect(select.getByLabel('1 related scenarios')).toHaveText('1');

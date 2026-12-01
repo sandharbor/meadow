@@ -2,6 +2,8 @@
 export interface ExportResource { file: string; status: number; contentType: string }
 export interface SpecRunExport {
   version: 1;
+  /** Annotation tools are opt-in for a published demonstration, never the live viewer. */
+  features?: { callouts?: boolean };
   runIds: string[];
   exportedAt: string;
   viewerRevision: string;

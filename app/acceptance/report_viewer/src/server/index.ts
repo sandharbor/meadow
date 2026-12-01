@@ -56,6 +56,8 @@ import {
 } from "./fixture-scenario/index.ts";
 
 import { readBoundaryMap, boundaryDocument } from './boundaryMap.ts';
+import { listTools } from '../../../../shared_code/shared_dev/toolDirectory.ts';
+import { E2E_REPORTS_ID } from '../../../../shared_code/shared_dev/toolLinks.ts';
 
 const documentRegistry = await loadDocumentRegistry();
 
@@ -1092,11 +1094,21 @@ function normalizeLegacyManifest(manifest: Record<string, unknown>): Record<stri
 }
 
 // Checkpoints open in Dev Tools, which owns saved states and Local Services.
+const devToolsUrl = () => (process.env.MEADOW_DEV_TOOLS_URL ?? "http://localhost:5174").replace(/\/$/, "");
 app.get("/api/dev-tools", (_req, res) => {
-  res.json({ url: (process.env.MEADOW_DEV_TOOLS_URL ?? "http://localhost:5174").replace(/\/$/, "") });
+  res.json({ url: devToolsUrl() });
 });
-app.get("/api/dev-tools/open", (_req, res) => {
-  res.redirect((process.env.MEADOW_DEV_TOOLS_URL ?? "http://localhost:5174").replace(/\/$/, ""));
+
+// The header menu lists every development tool and which ones are running.
+app.get("/api/tools", (_req, res) => {
+  listTools({
+    current: E2E_REPORTS_ID,
+    devToolsUrl: devToolsUrl(),
+    reportViewerUrl: `http://localhost:${process.env.REPORT_VIEWER_CLIENT_PORT ?? "5175"}`,
+  }).then(
+    directory => res.json(directory),
+    (error: unknown) => res.status(500).json({ error: error instanceof Error ? error.message : "Could not list tools" }),
+  );
 });
 
 // --- Per-scenario APIs (prefixed with /:runId/:testSlug) ---

@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Ensure every tool in the development tool directory is running: Dev Tools,
+# the E2E report viewer, and each extension tool mounted at
+# tools/meadow-extension. Healthy tools are reused, never restarted, and no
+# browser is opened. Launchers call this after starting their own tool so
+# that starting any one tool starts them all.
+#
+# Usage: tools/ensure-tools [--except <tool-id>]...
+#
+# MEADOW_DEV_LAUNCHER and MEADOW_PACKET_LAUNCHER replace tools/dev and
+# tools/packet; each is invoked with --ensure.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+"$REPO_ROOT/_module/scripts/require-node-version"
+
+EXCEPT=()
+while [ "$#" -gt 0 ]; do
+  if [ "$1" = --except ] && [ "$#" -ge 2 ]; then
+    EXCEPT+=("$2")
+    shift 2
+  else
+    echo "Usage: tools/ensure-tools [--except <tool-id>]..." >&2
+    exit 2
+  fi
+done
+
+skipped() {
+  local id="$1" other
+  for other in ${EXCEPT[@]+"${EXCEPT[@]}"}; do
+    if [ "$other" = "$id" ]; then return 0; fi
+  done
+  return 1
+}
+
+# Nested launchers ensure only themselves and stay in the background.
+export MEADOW_TOOL_COMPANIONS=0 MEADOW_DEV_NO_OPEN=1 MEADOW_PACKET_NO_OPEN=1
+
+# Each line: id, label, executable, argument (tab-separated).
+PLAN="$(printf '%s\t%s\t%s\t%s\n' \
+  dev-tools "Dev Tools" "${MEADOW_DEV_LAUNCHER:-$REPO_ROOT/tools/dev}" --ensure \
+  e2e-reports "E2E Reports" "${MEADOW_PACKET_LAUNCHER:-$REPO_ROOT/tools/packet}" --ensure)"
+EXTENSIONS="$(node --input-type=module -e "
+  const { readExtensionTools } = await import(process.argv[1]);
+  for (const tool of readExtensionTools()) {
+    process.stdout.write([tool.id, tool.label, tool.ensure ?? '', ''].join('\t') + '\n');
+  }
+" "$REPO_ROOT/app/shared_code/shared_dev/extensionTools.ts")"
+if [ -n "$EXTENSIONS" ]; then PLAN="$PLAN"$'\n'"$EXTENSIONS"; fi
+
+FAILED=()
+while IFS=$'\t' read -r -u 3 id label executable argument; do
+  if skipped "$id"; then continue; fi
+  if [ -z "$executable" ]; then
+    echo "$label has no ensure command; start it separately."
+    continue
+  fi
+  if [ ! -x "$executable" ]; then
+    echo "Cannot ensure $label: $executable is not executable." >&2
+    FAILED+=("$label")
+    continue
+  fi
+  echo "Ensuring $label..."
+  if [ -n "$argument" ]; then status=0; "$executable" "$argument" || status=$?
+  else status=0; "$executable" || status=$?
+  fi
+  if [ "$status" -ne 0 ]; then
+    echo "$label failed to start (exit $status)." >&2
+    FAILED+=("$label")
+  fi
+done 3<<< "$PLAN"
+
+if [ "${#FAILED[@]}" -gt 0 ]; then
+  echo "Not running: ${FAILED[*]}" >&2
+  exit 1
+fi

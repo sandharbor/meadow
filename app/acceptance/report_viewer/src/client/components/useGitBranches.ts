@@ -1,4 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
+import { useScenarioSetting } from '../useScenarioViewState.ts'
+import { textView } from '../scenarioViewState.ts'
 import { useEffect, useState } from 'react'
 import type { BranchRevision } from '../../server/gitBranches'
 export type { BranchRevision }
@@ -6,8 +8,7 @@ interface Branches { branches: string[]; defaultBranch: string; revisions: Branc
 const empty: Branches = { branches: [], defaultBranch: '', revisions: [], heads: [], inferredTiming: false }
 
 export function useGitBranches(API: string) {
-  const [selection, setSelection] = useState({ API, branch: '' })
-  const branch = selection.API === API ? selection.branch : ''
+  const [branch, setBranch] = useScenarioSetting('branch', '', textView)
   const [result, setResult] = useState<{ key: string; data: Branches; error: string }>({ key: '', data: empty, error: '' })
   const key = `${API}?branch=${encodeURIComponent(branch)}`
   useEffect(() => {
@@ -20,7 +21,7 @@ export function useGitBranches(API: string) {
   }, [API, branch, key])
   const data = result.key === key ? result.data : empty
   return { ...data, branch, error: result.key === key ? result.error : '', loading: result.key !== key,
-    select: (value: string) => setSelection({ API, branch: value === data.defaultBranch ? '' : value }),
+    select: (value: string) => setBranch(value === data.defaultBranch ? '' : value),
     revisionAt: (tickIndex: number) => data.heads.length ? data.revisions.find(revision => revision.commitHash === data.heads[tickIndex]) : data.revisions.at(-1),
     changedAt: (tickIndex: number) => Boolean(data.heads[tickIndex] && data.heads[tickIndex] !== data.heads[tickIndex - 1]),
   }

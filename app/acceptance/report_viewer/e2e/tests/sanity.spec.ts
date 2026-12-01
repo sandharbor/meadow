@@ -80,7 +80,7 @@ test("cached publish-flow artifact has multiple ticks and multiple home commits"
   //    assert on the counter directly.
   await page.goto(`/${runId}/${testSlug}`);
   await expect(page.getByRole('banner').getByText(testSlug.replace(/-/g, ' '), { exact: true }).and(page.locator(':visible'))).toBeVisible();
-  await expect(page.getByRole("link", { name: "Single file" })).toHaveAttribute(
+  await expect(page.getByRole("link", { name: "Single file", exact: true })).toHaveAttribute(
     "href",
     `/${runId}?mode=single-file`
   );
@@ -114,9 +114,9 @@ test("run detail filters scenarios by bundle-origin mode", async ({ page }) => {
 
   await page.goto(`/${runId}`);
 
-  const singleFile = page.getByRole("button", { name: "Single file" });
-  const singleFolder = page.getByRole("button", { name: "Single folder" });
-  const multipleFolders = page.getByRole("button", { name: "Multiple folders" });
+  const singleFile = page.getByRole("button", { name: "Single file", exact: true });
+  const singleFolder = page.getByRole("button", { name: "Single folder", exact: true });
+  const multipleFolders = page.getByRole("button", { name: "Multiple folders", exact: true });
   await expect(singleFile).toBeVisible();
   await page.getByRole('group', { name: 'Starts with', exact: true }).getByRole('button', { name: /^and \d+ hidden$/ }).click();
   await expect(singleFolder).toBeVisible();
@@ -138,9 +138,9 @@ test("run detail allows selecting web app and CLI interfaces together", async ({
   await page.goto(`/${runId}`);
 
   const interfacePicker = page.getByRole("group", { name: "Interface" });
-  const all = interfacePicker.getByRole("button", { name: "All" });
-  const browser = interfacePicker.getByRole("button", { name: "Web App" });
-  const cli = interfacePicker.getByRole("button", { name: "CLI" });
+  const all = interfacePicker.getByRole("button", { name: "All", exact: true });
+  const browser = interfacePicker.getByRole("button", { name: "Web App", exact: true });
+  const cli = interfacePicker.getByRole("button", { name: "CLI", exact: true });
   const browserScenario = page.getByText("Browser publish flow", { exact: true }).first();
   const cliScenario = page.getByText("CLI bundle nodes", { exact: true }).first();
 

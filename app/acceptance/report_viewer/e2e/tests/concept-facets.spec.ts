@@ -21,7 +21,7 @@ test('generation workflows move under their area and filter declared evidence', 
   await page.route(`**/api/runs/${runId}`, route => route.fulfill({ json: { runId, scenarios } }));
   await page.goto(`/${runId}?view=list&area=${bundleGeneration.id}`);
   const workflows = page.getByRole('group', { name: 'Bundle Generation sub-areas', exact: true });
-  await expect(workflows.getByRole('button')).toHaveText(['All', customize.name]);
+  await expect(workflows.locator('button[aria-pressed]')).toHaveText(['All', customize.name]);
   const customization = page.getByRole('group', { name: 'Bundle Customization sub-areas', exact: true });
   await expect(customization).toHaveCount(0);
   const concepts = page.getByRole('group', { name: 'Concept filters', exact: true });
@@ -33,7 +33,7 @@ test('generation workflows move under their area and filter declared evidence', 
   await workflows.getByRole('button', { name: customize.name, exact: true }).click();
   await expect(page.getByRole('link', { name: /Customized output/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Hook output/ })).toBeVisible();
-  await expect(customization.getByRole('button')).toHaveText(['All', hooks.name, generatedBundleSearch.name, tagPageGeneration.name]);
+  await expect(customization.locator('button[aria-pressed]')).toHaveText(['All', hooks.name, generatedBundleSearch.name, tagPageGeneration.name]);
   await customization.getByRole('button', { name: hooks.name, exact: true }).click();
   await expect(page.getByRole('link', { name: /Hook output/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Customized output/ })).toHaveCount(0);
@@ -125,7 +125,7 @@ test('run filters use explicit category facets while rules remain directly navig
   await expect(conceptsToggle).toHaveText('▸Concepts1 selected');
   await expect(ruleBadge).toHaveAttribute('data-selected', 'true');
   await expect(ruleBadge).toHaveCSS('opacity', '1');
-  await expect(ruleBadge).toHaveCSS('outline-width', '2px');
+  await expect(ruleBadge).toHaveCSS('outline-width', '3px');
   await expect(page.getByText('Frontier rule evidence', { exact: true }).first()).toBeVisible();
   await page.reload();
   await expect(conceptsToggle).toHaveAttribute('aria-expanded', 'false');

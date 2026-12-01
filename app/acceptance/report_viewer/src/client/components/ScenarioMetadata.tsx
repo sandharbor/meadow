@@ -1,12 +1,14 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
+import { useScenarioSetting } from '../useScenarioViewState.ts'
+import { booleanView } from '../scenarioViewState.ts'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 export function ScenarioMetadata({ indicators, children }: {
   indicators: { key: string; label: string; accent: string }[]
   children: (expanded: boolean) => ReactNode
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useScenarioSetting('metadata', false, booleanView)
   const [overflows, setOverflows] = useState(false)
   const viewportRef = useRef<HTMLDivElement>(null)
   const rowRef = useRef<HTMLDivElement>(null)

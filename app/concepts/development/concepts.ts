@@ -100,4 +100,38 @@ export const serviceTarget = define({
   interplay: text`A forked ${link(id.checkpoint, "Checkpoint")} that used local services must stay Local; mixing its captured references with a hosted backend could not work.`,
 });
 
-export const developmentConcepts = [savedState, emptyHome, homeFixture, checkpoint, homeCommit, exemplarySpec, localServices, serviceTarget] as const;
+export const toolDirectory = define({
+  id: id.toolDirectory, name: "Tool Directory", aliases: ["Tools menu", "extension tools"], kind: "mechanism",
+  definition: text`The development tools a developer moves between: Dev Tools, the E2E report viewer, and any mounted extension tools.`,
+  mechanics: [
+    text`Dev Tools and the E2E report viewer are built in. A directory mounted at tools/meadow-extension adds tools through its tools.json; each entry names a label, candidate local URLs, an optional path on a shared origin, and an ensure executable. Without that mount the directory holds only the built-in tools.`,
+    text`Every tool's header has a Tools menu listing the whole directory with the current tool marked. Each server answers the menu from /api/tools after checking which tools answer; a tool that is not running is shown disabled with that reason.`,
+    text`A page mounted under a base path on a shared origin links relatively to tools mounted beside it, so the menu works through whichever origin served the page. Other links use the tool's local URL.`,
+    text`Launching any tool ensures the rest. tools/dev and tools/packet run tools/ensure-tools after their own tool is healthy; it reuses healthy instances without restarting them, opens no browser, and runs each extension tool's ensure executable.`,
+  ],
+  interplay: text`Dev Tools opens ${link(id.savedState, "Saved States")}; the report viewer hands a ${link(id.checkpoint, "Checkpoint")} to the Dev Tools instance the directory lists.`,
+});
+
+export const scenarioViewLink = define({
+  id: id.scenarioViewLink, name: "Scenario View Link", kind: "mechanism",
+  definition: text`A report URL that restores the selected evidence and visible controls of one acceptance scenario.`,
+  mechanics: [
+    text`The query records the one-based tick, playback speed, log sources and levels, evidence tab, selected resources and file lenses, open menus, scroll positions, and floating concept details. Default settings can be omitted. Opening the URL applies the view after its captured evidence loads and leaves playback paused.`,
+    text`The same view state works in the local Node-backed report and its standalone static export. Static navigation keeps the query within its hash route, so links work under a nested hosting path without a server fallback. Copy view link flushes pending scroll changes before copying.`,
+  ],
+  interplay: text`A ${link(id.reportCallout, "Report Callout")} adds shareable explanation to an element within this view; neither mechanism changes the recorded acceptance evidence.`,
+  implementationRoles: ["query-state"] as const,
+});
+
+export const reportCallout = define({
+  id: id.reportCallout, name: "Report Callout", kind: "mechanism",
+  definition: text`A reader-authored explanation associated with an element in a published specification report.`,
+  mechanics: [
+    text`An explicitly opted-in website export offers a Callout control. Hovering highlights a target; selecting it opens a plain-text editor without activating the target. Each callout stores an element reference, content, and its own scenario view query in the URL. Selecting, cycling to, or reopening a callout restores its captured tab, tick, filters, selected resources, open menus, scroll positions, and concept window before locating the target. View snapshots exclude the annotation list itself. Readers can cycle, close, reopen, delete, or share the annotations without a write API.`,
+    text`Callouts are available only when the exporter enables them. Ordinary live reports and exports omit authoring controls. Element references prefer semantic anchors and otherwise use a structural path within the viewer version. A missing target is reported rather than attached to another element.`,
+  ],
+  interplay: text`${link(id.scenarioViewLink, "Scenario View Links")} carry both the view and its callouts. A report callout explains captured evidence; it is distinct from the product's ${link(id.callout, "Callout")} abstraction.`,
+  implementationRoles: ["author-and-present"] as const,
+});
+
+export const developmentConcepts = [savedState, emptyHome, homeFixture, checkpoint, homeCommit, exemplarySpec, localServices, serviceTarget, toolDirectory, scenarioViewLink, reportCallout] as const;

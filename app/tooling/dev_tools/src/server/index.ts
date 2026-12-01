@@ -39,6 +39,8 @@ import { stopOwnedDevAppProcesses } from "./devAppProcessManager.js";
 import { SavedStateRefusal, SavedStateSession, type SavedStateOrigin, type ServiceTarget } from "./savedStateSession.js";
 import { checkpointOptions, reportViewerUrl } from "./checkpointCatalog.js";
 import { designatedScenarioStart } from "./designatedScenario.js";
+import { listTools } from "../../../../shared_code/shared_dev/toolDirectory.js";
+import { DEV_TOOLS_ID } from "../../../../shared_code/shared_dev/toolLinks.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -49,8 +51,16 @@ const PORT = process.env.PORT || 3002;
 // The report viewer opens checkpoints here from another origin.
 app.use(cors());
 app.use(express.json());
-app.get('/api/reports/open', (_req, res) => {
-  res.redirect(reportViewerUrl());
+// The header menu lists every development tool and which ones are running.
+app.get('/api/tools', (_req, res) => {
+  listTools({
+    current: DEV_TOOLS_ID,
+    devToolsUrl: `http://localhost:${process.env.VITE_DEV_TOOLS_CLIENT_PORT ?? '5174'}`,
+    reportViewerUrl: reportViewerUrl(),
+  }).then(
+    directory => res.json(directory),
+    (error: unknown) => res.status(500).json({ error: error instanceof Error ? error.message : 'Could not list tools' }),
+  );
 });
 
 function getProjectRoot(): string {
