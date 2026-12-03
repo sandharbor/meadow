@@ -1,12 +1,12 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
 import { getFastGitOpsPath } from '../utils/configDirectory/gitUtils/gitStatusUtils.js';
 import { getConfigDirectory } from '../bundle-config/bundleConfigPaths.js';
+import { sourceCacheDirectoryForBranch } from '../../../../../shared_code/utils/sourceCacheDirectory.js';
 
 export interface SourceGitTree { commit: string; tree: string; branch: string; }
 interface CapturedTree { commit: string; tree: string; files: Record<string, { digest: string; size: number; objectId: string }>; }
@@ -53,8 +53,7 @@ export async function withPinnedSourceTree<T>(snapshot: SourceGitTree | undefine
 }
 
 function cacheRoot(snapshot: SourceGitTree): string {
-  const hash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 24);
-  return path.join(os.tmpdir(), 'meadow-source-cache', hash(path.resolve(getConfigDirectory())), hash(snapshot.branch));
+  return sourceCacheDirectoryForBranch(getConfigDirectory(), snapshot.branch);
 }
 
 /** Called after bundle readers finish; only the accepted and current candidate stay expanded. */

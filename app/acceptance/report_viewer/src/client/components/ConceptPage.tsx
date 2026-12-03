@@ -11,6 +11,7 @@ import DocumentAreas from './DocumentAreas';
 import type { DocumentSection, DocumentBacklink, DocumentKind, DocumentText as Text } from '../../../../../concepts/index.js';
 import type { BoundaryEntry } from '../../server/boundaryMap';
 import { highlightTypeScriptLines } from './highlightTypeScript';
+import { selectedConceptImplementation } from './conceptImplementationSelection';
 import type { ConceptImplementation } from '../../../../e2e/src/artifacts/conceptImplementations.js';
 import type { AcceptanceConceptView, conceptImplementationNavigation, ParticipatesIn } from '../../../../../concepts/index.js';
 
@@ -111,7 +112,7 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
 export default function ConceptPage() {
   const { conceptId } = useParams();
   const [parameters] = useViewSearchParams();
-  return <main className="h-full overflow-auto p-6"><ConceptDetails conceptId={conceptId ?? ''} runId={parameters.get('run') ?? undefined} selected={new window.URLSearchParams([...parameters].filter(([key]) => key !== 'run')).toString()} /></main>;
+  return <main className="h-full overflow-auto p-6"><ConceptDetails conceptId={conceptId ?? ''} runId={parameters.get('run') ?? undefined} selected={selectedConceptImplementation(parameters)} /></main>;
 }
 
 export type ConceptNavigationMeadowConceptParticipations = [

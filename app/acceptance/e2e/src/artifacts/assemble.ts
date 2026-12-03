@@ -15,7 +15,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { execSync, fork } from "child_process";
+import { execFileSync, execSync, fork, type ChildProcess } from "child_process";
 import {
   existsSync,
   readFileSync,
@@ -46,7 +46,7 @@ import {
 import { compactManifest, contentBlobGitDir, expandManifest } from "./manifestEncoding.ts";
 import { declaredScenarioOptions } from "./declaredScenarioOptions.js";
 import { declaredScenarioAreaIds } from "./declaredScenarioAreas.js";
-import { assembleScenarioVideo, findScenarioRecording } from './scenarioVideo.js';
+import { assembleScenarioVideo, findScenarioRecording, SCENARIO_RECORDING_FORMAT } from './scenarioVideo.js';
 import {
   collectReferencedCliFixtures,
   type TestSourceFixture,
@@ -243,6 +243,8 @@ interface Manifest {
   consolidatedTicks: ConsolidatedTickGroup[];
   tickFileListing: Record<number, string[]>;
   tickConfig: { intervalMs: number; totalTicks: number; totalDurationMs: number };
+  /** Frame rate of the scenario's video, for stepping through it frame by frame. */
+  videoFramesPerSecond: number;
 }
 
 interface AssemblyTimingStep {
@@ -389,17 +391,94 @@ function readTimeline(
 
 const ARTIFACTS_BASE = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
 
-function extractHomeCommits(
+function extractGitCommits(
   stateRepo: string,
+  pathPrefix: string,
   timingSteps?: AssemblyTimingStep[],
-  stepPrefix = "home commits"
+  stepPrefix?: string
 ): StateCommit[] {
   if (!existsSync(stateRepo)) return [];
   const time = <T>(name: string, fn: () => T): T =>
-    timingSteps ? measured(timingSteps, `${stepPrefix}:${name}`, fn) : fn();
+    timingSteps && stepPrefix ? measured(timingSteps, `${stepPrefix}:${name}`, fn) : fn();
 
-  let logOutput: string;
   const timelineMap = readTimeline(path.join(stateRepo, "timeline.jsonl"));
+  // One `git log --name-only` equals diffing each listed commit against the
+  // one before it only for a linear history; otherwise compare pairwise.
+  let hasMerges = false;
+  try {
+    hasMerges = execFileSync("git", ["rev-list", "--merges", "-n", "1", "HEAD"], {
+      cwd: stateRepo, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
+    }).trim().length > 0;
+  } catch {
+    return [];
+  }
+  if (hasMerges) return extractGitCommitsPairwise(stateRepo, pathPrefix, timelineMap, time);
+  let logOutput: string;
+  try {
+    logOutput = time("git log", () =>
+      execFileSync(
+        "git",
+        [
+          "log",
+          "--format=%x00%H %aI %s",
+          "--name-only",
+          "--root",
+          "--reverse",
+          "--no-renames",
+          "-m",
+          "--first-parent",
+        ],
+        {
+          cwd: stateRepo,
+          encoding: "utf8",
+          maxBuffer: 256 * 1024 * 1024,
+          stdio: ["pipe", "pipe", "pipe"],
+        }
+      )
+    );
+  } catch {
+    return [];
+  }
+
+  if (!logOutput) return [];
+
+  const commits: StateCommit[] = [];
+  const chunks = logOutput.split("\0").slice(1);
+  for (const chunk of chunks) {
+    const lines = chunk.split("\n");
+    const header = lines[0];
+    if (!header) continue;
+    const sp1 = header.indexOf(" ");
+    if (sp1 === -1) continue;
+    const sp2 = header.indexOf(" ", sp1 + 1);
+    const hash = header.slice(0, sp1);
+    const gitTimestamp = sp2 === -1 ? header.slice(sp1 + 1) : header.slice(sp1 + 1, sp2);
+    const commitMessage = sp2 === -1 ? "" : header.slice(sp2 + 1);
+    const timelineEntry = timelineMap.get(hash);
+    const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
+
+    const rawFiles: string[] = [];
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i]) rawFiles.push(lines[i]);
+    }
+    const changedFiles = pathPrefix
+      ? rawFiles.filter((f) => f.startsWith(pathPrefix)).map((f) => f.slice(pathPrefix.length))
+      : rawFiles;
+
+    commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
+  }
+
+  return commits;
+}
+
+/** Every commit listed by `git log`, diffed against the commit listed before it. */
+function extractGitCommitsPairwise(
+  stateRepo: string,
+  pathPrefix: string,
+  timelineMap: ReturnType<typeof readTimeline>,
+  time: <T>(name: string, fn: () => T) => T,
+): StateCommit[] {
+  let logOutput: string;
   try {
     logOutput = time("git log", () => execSync('git log --format="%H %aI %s" --reverse', {
       cwd: stateRepo,
@@ -409,49 +488,32 @@ function extractHomeCommits(
   } catch {
     return [];
   }
-
   if (!logOutput) return [];
-
-  const lines = logOutput.split("\n");
-  const homeCommits: StateCommit[] = [];
+  const commits: StateCommit[] = [];
   let prevHash: string | null = null;
-
-  for (const line of lines) {
+  for (const line of logOutput.split("\n")) {
     const [hash, gitTimestamp, ...msgParts] = line.split(" ");
     const commitMessage = msgParts.join(" ");
-    const timelineEntry = timelineMap.get(hash);
-    const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
-
-    // Get changed files vs previous commit
-    let changedFiles: string[] = [];
-    if (prevHash) {
-      changedFiles = time("diff-tree", () =>
-        execSync(
-          `git diff-tree --no-commit-id --name-only -r ${prevHash} ${hash}`,
-          { cwd: stateRepo, encoding: "utf8" }
-        )
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-      );
-    } else {
-      // First commit: all files are "changed"
-      changedFiles = time("ls-tree", () =>
-        execSync(`git ls-tree -r --name-only ${hash}`, {
-          cwd: stateRepo,
-          encoding: "utf8",
-        })
-          .trim()
-          .split("\n")
-          .filter(Boolean)
-      );
-    }
-
-    homeCommits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
+    const timestamp = timelineMap.get(hash)?.timestamp ?? gitTimestamp;
+    const listed = prevHash
+      ? time("diff-tree", () => execSync(`git diff-tree --no-commit-id --name-only -r ${prevHash} ${hash}`, { cwd: stateRepo, encoding: "utf8" }))
+      : time("ls-tree", () => execSync(`git ls-tree -r --name-only ${hash}`, { cwd: stateRepo, encoding: "utf8" }));
+    const files = listed.trim().split("\n").filter(Boolean);
+    const changedFiles = pathPrefix
+      ? files.filter((f) => f.startsWith(pathPrefix)).map((f) => f.slice(pathPrefix.length))
+      : files;
+    commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
     prevHash = hash;
   }
+  return commits;
+}
 
-  return homeCommits;
+function extractHomeCommits(
+  stateRepo: string,
+  timingSteps?: AssemblyTimingStep[],
+  stepPrefix = "home commits"
+): StateCommit[] {
+  return extractGitCommits(stateRepo, "", timingSteps, stepPrefix);
 }
 
 /**
@@ -492,67 +554,7 @@ function readStateRepoMeta(repoPath: string): StateRepoMeta {
 }
 
 function extractStateCommitMeta(stateRepo: string, pathPrefix = "home/"): StateCommitMeta[] {
-  if (!existsSync(stateRepo)) return [];
-
-  let logOutput: string;
-  const timelineMap = readTimeline(path.join(stateRepo, "timeline.jsonl"));
-  try {
-    logOutput = execSync('git log --format="%H %aI %s" --reverse', {
-      cwd: stateRepo,
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "pipe"],
-    }).trim();
-  } catch {
-    return [];
-  }
-
-  if (!logOutput) return [];
-
-  const lines = logOutput.split("\n");
-  const metas: StateCommitMeta[] = [];
-  let prevHash: string | null = null;
-
-  for (const line of lines) {
-    const [hash, gitTimestamp, ...msgParts] = line.split(" ");
-    const commitMessage = msgParts.join(" ");
-    const timelineEntry = timelineMap.get(hash);
-    const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
-
-    let changedFiles: string[] = [];
-    if (prevHash) {
-      const diffOutput = execSync(
-        `git diff-tree --no-commit-id --name-only -r ${prevHash} ${hash}`,
-        { cwd: stateRepo, encoding: "utf8" }
-      )
-        .trim()
-        .split("\n")
-        .filter(Boolean);
-      changedFiles = pathPrefix
-        ? diffOutput
-            .filter((f) => f.startsWith(pathPrefix))
-            .map((f) => f.slice(pathPrefix.length))
-        : diffOutput;
-    } else {
-      // First commit: list all files
-      const fileList = execSync(`git ls-tree -r --name-only ${hash}`, {
-        cwd: stateRepo,
-        encoding: "utf8",
-      })
-        .trim()
-        .split("\n")
-        .filter(Boolean);
-      changedFiles = pathPrefix
-        ? fileList
-            .filter((f) => f.startsWith(pathPrefix))
-            .map((f) => f.slice(pathPrefix.length))
-        : fileList;
-    }
-
-    metas.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
-    prevHash = hash;
-  }
-
-  return metas;
+  return extractGitCommits(stateRepo, pathPrefix);
 }
 
 // Normalize Playwright console message types to match backend log level convention.
@@ -698,7 +700,13 @@ function processTickLog(testDir: string): TickData {
   const content = readFileSync(tickLogPath, "utf8").trim();
   if (!content) return emptyResult;
 
-  const rawTicks: RawTickEntry[] = [];
+  const rawTicks: {
+    raw: RawTickEntry;
+    hadFiles: boolean;
+    hadUncommittedDelta: boolean;
+    hadS3Keys: boolean;
+    hadGitBranches: boolean;
+  }[] = [];
   const carried: Partial<Pick<RawTickEntry, TickListingField>> = {};
   for (const line of content.split("\n")) {
     let row: Partial<RawTickEntry>;
@@ -708,7 +716,17 @@ function processTickLog(testDir: string): TickData {
     for (const field of TICK_LISTING_FIELDS) {
       if (row[field] !== undefined) Object.assign(carried, { [field]: row[field] });
     }
-    rawTicks.push({ ...row, files: [], uncommittedFiles: [], ...carried } as RawTickEntry);
+    rawTicks.push({
+      raw: { ...row, files: [], uncommittedFiles: [], ...carried } as RawTickEntry,
+      hadFiles: row.files !== undefined,
+      hadUncommittedDelta:
+        row.uncommittedFiles !== undefined ||
+        row.uncommittedFileContents !== undefined ||
+        row.ignoredFiles !== undefined ||
+        row.ignoredFileContents !== undefined,
+      hadS3Keys: row.s3Keys !== undefined,
+      hadGitBranches: row.gitBranchHeads !== undefined,
+    });
   }
 
   if (rawTicks.length === 0) return emptyResult;
@@ -738,52 +756,58 @@ function processTickLog(testDir: string): TickData {
   let prevGitHead = "";
   let prevGitBranches = "{}";
 
-  for (const raw of rawTicks) {
-    const currentFiles = new Set(raw.files);
+  for (const { raw, hadFiles, hadUncommittedDelta, hadS3Keys, hadGitBranches } of rawTicks) {
+    const isFirstTick: boolean = prevFiles === null;
+    const currentFiles: Set<string> = isFirstTick || hadFiles ? new Set(raw.files) : prevFiles!;
     const rawS3 = raw.s3Keys || [];
-    const currentS3Keys = new Set(rawS3);
+    const currentS3Keys: Set<string> = isFirstTick || hadS3Keys ? new Set(rawS3) : prevS3Keys!;
     if (raw.stateRecordContents !== undefined) {
       latestStateRecordContents = raw.stateRecordContents;
     }
     const currentStateRecordContents = latestStateRecordContents;
-    const rawStateRecords = Object.keys(currentStateRecordContents ?? {}).sort();
-    const currentStateRecords = new Set(rawStateRecords);
-    if (raw.uncommittedFileContents !== undefined) {
-      latestUncommittedFileContents = {
-        ...latestUncommittedFileContents,
-        ...raw.uncommittedFileContents,
-      };
+    const rawStateRecords = currentStateRecordContents ? Object.keys(currentStateRecordContents).sort() : [];
+    const currentStateRecords = rawStateRecords.length > 0 ? new Set(rawStateRecords) : new Set<string>();
+
+    let currentUncommittedKey = prevUncommittedKey;
+    if (isFirstTick || hadUncommittedDelta) {
+      if (raw.uncommittedFileContents !== undefined) {
+        latestUncommittedFileContents = {
+          ...latestUncommittedFileContents,
+          ...raw.uncommittedFileContents,
+        };
+      }
+      const activeUncommittedPaths = new Set(
+        raw.uncommittedFiles
+          .filter((f) => !f.path.endsWith("/") && !f.status.includes("D") && f.status !== "deleted")
+          .map((f) => f.path)
+      );
+      latestUncommittedFileContents = Object.fromEntries(
+        Object.entries(latestUncommittedFileContents).filter(([filePath]) =>
+          activeUncommittedPaths.has(filePath)
+        )
+      );
+      if (raw.ignoredFileContents !== undefined) {
+        latestIgnoredFileContents = {
+          ...latestIgnoredFileContents,
+          ...raw.ignoredFileContents,
+        };
+      }
+      const activeIgnoredPaths = new Set(raw.ignoredFiles ?? []);
+      latestIgnoredFileContents = Object.fromEntries(
+        Object.entries(latestIgnoredFileContents).filter(([filePath]) =>
+          activeIgnoredPaths.has(filePath)
+        )
+      );
+      currentUncommittedKey = JSON.stringify(
+        [
+          ...raw.uncommittedFiles.map((f) => `${f.status}:${f.path}`),
+          ...Object.entries(latestUncommittedFileContents).map(([filePath, content]) => `content:${filePath}:${content}`),
+          ...Object.entries(latestIgnoredFileContents).map(([filePath, content]) => `ignored:${filePath}:${content}`),
+        ].sort()
+      );
     }
-    const activeUncommittedPaths = new Set(
-      raw.uncommittedFiles
-        .filter((f) => !f.path.endsWith("/") && !f.status.includes("D") && f.status !== "deleted")
-        .map((f) => f.path)
-    );
-    latestUncommittedFileContents = Object.fromEntries(
-      Object.entries(latestUncommittedFileContents).filter(([filePath]) =>
-        activeUncommittedPaths.has(filePath)
-      )
-    );
-    if (raw.ignoredFileContents !== undefined) {
-      latestIgnoredFileContents = {
-        ...latestIgnoredFileContents,
-        ...raw.ignoredFileContents,
-      };
-    }
-    const activeIgnoredPaths = new Set(raw.ignoredFiles ?? []);
-    latestIgnoredFileContents = Object.fromEntries(
-      Object.entries(latestIgnoredFileContents).filter(([filePath]) =>
-        activeIgnoredPaths.has(filePath)
-      )
-    );
-    const currentUncommittedKey = JSON.stringify(
-      [
-        ...raw.uncommittedFiles.map((f) => `${f.status}:${f.path}`),
-        ...Object.entries(latestUncommittedFileContents).map(([filePath, content]) => `content:${filePath}:${content}`),
-        ...Object.entries(latestIgnoredFileContents).map(([filePath, content]) => `ignored:${filePath}:${content}`),
-      ].sort()
-    );
     const currentGitHead = raw.gitHeadSha || "";
+    const currentGitBranches = isFirstTick || hadGitBranches ? JSON.stringify(raw.gitBranchHeads ?? {}) : prevGitBranches;
 
     let addedFiles: string[] = [];
     let removedFiles: string[] = [];
@@ -798,7 +822,7 @@ function processTickLog(testDir: string): TickData {
     let stateRemovedRecords: string[] = [];
     let stateChanged = false;
 
-    if (prevFiles === null) {
+    if (isFirstTick) {
       // First tick: all files are "added"
       addedFiles = raw.files;
       changedUncommitted = raw.uncommittedFiles.length > 0;
@@ -814,8 +838,10 @@ function processTickLog(testDir: string): TickData {
       stateAddedRecords = rawStateRecords;
       stateChanged = stateAddedRecords.length > 0;
     } else {
-      addedFiles = raw.files.filter((f) => !prevFiles!.has(f));
-      removedFiles = [...prevFiles].filter((f) => !currentFiles.has(f));
+      if (hadFiles) {
+        addedFiles = raw.files.filter((f) => !prevFiles!.has(f));
+        removedFiles = [...prevFiles!].filter((f) => !currentFiles.has(f));
+      }
       changedUncommitted = currentUncommittedKey !== prevUncommittedKey;
       changedGitHead = currentGitHead !== prevGitHead;
 
@@ -825,7 +851,10 @@ function processTickLog(testDir: string): TickData {
       }
 
       // S3 diffs
-      s3AddedKeys = rawS3.filter((k) => !prevS3Keys!.has(k));
+      if (hadS3Keys) {
+        s3AddedKeys = rawS3.filter((k) => !prevS3Keys!.has(k));
+        s3RemovedKeys = [...prevS3Keys!].filter((k) => !currentS3Keys.has(k));
+      }
       if (raw.s3ObjectContents && prevS3ObjectContents) {
         s3ModifiedKeys = rawS3.filter((k) =>
           prevS3Keys!.has(k) &&
@@ -834,7 +863,6 @@ function processTickLog(testDir: string): TickData {
           raw.s3ObjectContents[k] !== prevS3ObjectContents[k]
         );
       }
-      s3RemovedKeys = [...prevS3Keys!].filter((k) => !currentS3Keys.has(k));
       s3Changed = s3AddedKeys.length > 0 || s3ModifiedKeys.length > 0 || s3RemovedKeys.length > 0;
 
       if (s3Changed) {
@@ -845,7 +873,7 @@ function processTickLog(testDir: string): TickData {
         if (prevStateRecordContents === null) {
           stateAddedRecords = rawStateRecords;
           stateChanged = stateAddedRecords.length > 0;
-        } else {
+        } else if (currentStateRecordContents !== prevStateRecordContents) {
           const previousContents = prevStateRecordContents;
           stateAddedRecords = rawStateRecords.filter((record) => !prevStateRecords!.has(record));
           stateModifiedRecords = rawStateRecords.filter((record) =>
@@ -878,7 +906,7 @@ function processTickLog(testDir: string): TickData {
       removedFiles,
       changedUncommitted,
       changedGitHead,
-      changedGitBranches: JSON.stringify(raw.gitBranchHeads ?? {}) !== prevGitBranches,
+      changedGitBranches: currentGitBranches !== prevGitBranches,
       s3KeyCount: currentS3Keys.size,
       s3AddedKeys,
       s3ModifiedKeys,
@@ -900,7 +928,7 @@ function processTickLog(testDir: string): TickData {
     prevStateRecordContents = currentStateRecordContents;
     prevUncommittedKey = currentUncommittedKey;
     prevGitHead = currentGitHead;
-    prevGitBranches = JSON.stringify(raw.gitBranchHeads ?? {});
+    prevGitBranches = currentGitBranches;
   }
 
   // Build consolidated tick groups: merge consecutive no-change ticks
@@ -948,8 +976,8 @@ function processTickLog(testDir: string): TickData {
 
   const totalDurationMs =
     rawTicks.length >= 2
-      ? new Date(rawTicks[rawTicks.length - 1].timestamp).getTime() -
-        new Date(rawTicks[0].timestamp).getTime()
+      ? new Date(rawTicks[rawTicks.length - 1].raw.timestamp).getTime() -
+        new Date(rawTicks[0].raw.timestamp).getTime()
       : 0;
 
   return {
@@ -986,16 +1014,158 @@ async function runWithConcurrency<T>(
   await Promise.all(workers);
 }
 
-/** Fork a child process to run assembly for a single test directory. */
-function forkAssembly(workerScript: string, testDir: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const child = fork(workerScript, [testDir], { stdio: "inherit" });
-    child.on("exit", (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`Assembly failed for ${path.basename(testDir)} (exit ${code})`));
+type PoolResponse =
+  | { type: "result"; id: number; ok: boolean; error?: string }
+  | { type: "pack-result"; id: number; ok: boolean; packedObjects?: number; error?: string };
+
+class AssemblyWorkerPool {
+  private readonly workers: ChildProcess[] = [];
+  private readonly idle: ChildProcess[] = [];
+  private readonly waiters: ((worker: ChildProcess) => void)[] = [];
+  private readonly pending = new Map<
+    number,
+    { resolve: (msg: PoolResponse) => void; reject: (err: Error) => void; worker: ChildProcess }
+  >();
+  private nextId = 1;
+  private closed = false;
+
+  constructor(private readonly workerScript: string, size: number) {
+    for (let i = 0; i < size; i++) {
+      this.spawnWorker();
+    }
+  }
+
+  private spawnWorker(): ChildProcess {
+    const child = fork(this.workerScript, ["--pool"], {
+      stdio: ["ignore", "inherit", "inherit", "ipc"],
     });
-    child.on("error", reject);
-  });
+    this.workers.push(child);
+    child.on("message", (msg: PoolResponse) => {
+      if (!msg || typeof msg !== "object" || typeof msg.id !== "number") return;
+      const entry = this.pending.get(msg.id);
+      if (!entry) return;
+      this.pending.delete(msg.id);
+      this.releaseWorker(child);
+      entry.resolve(msg);
+    });
+    child.on("exit", (code, signal) => {
+      this.removeWorker(child);
+      for (const [id, entry] of this.pending.entries()) {
+        if (entry.worker === child) {
+          this.pending.delete(id);
+          entry.reject(new Error(`Assembly worker exited unexpectedly (code=${code}, signal=${signal})`));
+        }
+      }
+      if (!this.closed && this.waiters.length > 0) {
+        this.spawnWorker();
+      }
+    });
+    child.on("error", (err) => {
+      for (const [id, entry] of this.pending.entries()) {
+        if (entry.worker === child) {
+          this.pending.delete(id);
+          entry.reject(err);
+        }
+      }
+    });
+    this.releaseWorker(child);
+    return child;
+  }
+
+  private removeWorker(worker: ChildProcess): void {
+    const wIdx = this.workers.indexOf(worker);
+    if (wIdx !== -1) this.workers.splice(wIdx, 1);
+    const iIdx = this.idle.indexOf(worker);
+    if (iIdx !== -1) this.idle.splice(iIdx, 1);
+  }
+
+  private releaseWorker(worker: ChildProcess): void {
+    if (this.closed || worker.killed || !worker.connected) return;
+    const waiter = this.waiters.shift();
+    if (waiter) {
+      waiter(worker);
+    } else {
+      this.idle.push(worker);
+    }
+  }
+
+  private acquireWorker(): Promise<ChildProcess> {
+    const worker = this.idle.pop();
+    if (worker && !worker.killed && worker.connected) {
+      return Promise.resolve(worker);
+    }
+    if (this.workers.length === 0 && !this.closed) {
+      return Promise.resolve(this.spawnWorker());
+    }
+    return new Promise((resolve) => this.waiters.push(resolve));
+  }
+
+  private async sendRequest(
+    payload:
+      | { type: "assemble"; testDir: string }
+      | { type: "pack"; sharedObjectsDirectory: string }
+  ): Promise<PoolResponse> {
+    const worker = await this.acquireWorker();
+    const id = this.nextId++;
+    return new Promise<PoolResponse>((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, worker });
+      worker.send({ ...payload, id }, (err) => {
+        if (err) {
+          this.pending.delete(id);
+          this.releaseWorker(worker);
+          reject(err);
+        }
+      });
+    });
+  }
+
+  async assemble(testDir: string): Promise<void> {
+    const res = await this.sendRequest({ type: "assemble", testDir });
+    if (!res.ok) {
+      throw new Error(`Assembly failed for ${path.basename(testDir)} (${res.error ?? "unknown error"})`);
+    }
+  }
+
+  async packSharedObjects(sharedObjectsDirectory: string): Promise<{ packedObjects: number }> {
+    const res = await this.sendRequest({ type: "pack", sharedObjectsDirectory });
+    if (!res.ok || res.type !== "pack-result") {
+      throw new Error(res.error ?? "Shared object packing failed");
+    }
+    return { packedObjects: res.packedObjects ?? 0 };
+  }
+
+  async shutdown(): Promise<void> {
+    this.closed = true;
+    const active = [...this.workers];
+    await Promise.all(
+      active.map(
+        (worker) =>
+          new Promise<void>((resolve) => {
+            if (worker.exitCode !== null || worker.killed) {
+              resolve();
+              return;
+            }
+            const timer = setTimeout(() => {
+              worker.kill();
+              resolve();
+            }, 3000);
+            worker.once("exit", () => {
+              clearTimeout(timer);
+              resolve();
+            });
+            try {
+              if (worker.connected) {
+                worker.send({ type: "shutdown" });
+              } else {
+                worker.kill();
+              }
+            } catch {
+              worker.kill();
+            }
+          })
+      )
+    );
+  }
 }
 
 function computeScenarioReportMeta(
@@ -1044,32 +1214,15 @@ function computeScenarioReportMeta(
   const hasIssues = totalErrorCount > 0 || totalWarnCount > 0 || hasUnacceptedUncommittedAtEnd;
 
   // Build checkpoint timestamps from minio + any extension state repos'
-  // timeline.jsonl (same as server health endpoint).
+  // commit metadata already extracted in-memory (same as server health endpoint).
   const checkpointTimestamps: string[] = [];
   const seenMessages = new Set<string>();
 
-  const repoNamesForHealth = ["minio-state-repo", ...listExtensionStateRepos(testDir)];
-  for (const repoName of repoNamesForHealth) {
-    const repoPath = path.join(testDir, repoName);
-    if (!existsSync(repoPath)) continue;
-    const timelineMap = readTimeline(path.join(repoPath, "timeline.jsonl"));
-    try {
-      const logOutput = execSync('git log --format="%H %aI %s" --reverse', {
-        cwd: repoPath,
-        encoding: "utf8",
-        stdio: ["pipe", "pipe", "pipe"],
-      }).trim();
-      if (!logOutput) continue;
-      for (const line of logOutput.split("\n")) {
-        const [hash, gitTimestamp, ...msgParts] = line.split(" ");
-        const commitMessage = msgParts.join(" ");
-        if (seenMessages.has(commitMessage)) continue;
-        seenMessages.add(commitMessage);
-        const timelineEntry = timelineMap.get(hash);
-        checkpointTimestamps.push(timelineEntry?.timestamp ?? gitTimestamp);
-      }
-    } catch {
-      // skip
+  for (const commits of [manifest.minioCommitMeta, ...Object.values(manifest.extensionCommitMeta)]) {
+    for (const commit of commits) {
+      if (seenMessages.has(commit.commitMessage)) continue;
+      seenMessages.add(commit.commitMessage);
+      checkpointTimestamps.push(commit.timestamp);
     }
   }
 
@@ -1175,12 +1328,10 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
       : "unknown",
   }));
 
-  // Extract homeCommits from git repo
+  // Extract homeCommits from git repo (homeCommitMeta is identical with empty prefix)
   const meadowHomeStateRepo = path.join(testDir, "meadowHome-state-repo");
   const homeCommits = extractHomeCommits(meadowHomeStateRepo, assemblySteps, "meadowHome home commits");
-  const homeCommitMeta = measured(assemblySteps, "meadowHome home commit meta", () =>
-    extractStateCommitMeta(meadowHomeStateRepo, "")
-  );
+  const homeCommitMeta: StateCommitMeta[] = homeCommits;
 
   // Extract MinIO commit metadata
   const minioStateRepo = path.join(testDir, "minio-state-repo");
@@ -1341,7 +1492,7 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
   // Write manifest
   const identityPath = path.join(testDir, 'scenario-identity.json');
   const identity = existsSync(identityPath) ? JSON.parse(readFileSync(identityPath, 'utf8')) : {};
-  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, sourceChangeCategories, keyFrames, checkpoints, ...tickData };
+  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
   // On disk the manifest leaves out what the report viewer rebuilds, and
   // skips indentation; see manifestEncoding.ts.
   const blobGitDir = contentBlobGitDir(testDir);
@@ -1447,135 +1598,185 @@ export async function assembleRun(runId: string): Promise<void> {
   const allVideos = new Map(dirs.map(dir => [dir, findScenarioRecording(path.join(runDir, dir))]));
   const videoCollectMs = performance.now() - videoCollectStart;
 
-  // Assemble per-test artifacts in parallel and copy videos
+  // Assemble per-test artifacts in parallel via a persistent worker pool
+  // (or in-process for single-scenario runs) and clone/copy videos.
   const assemblyStart = performance.now();
   const failures: string[] = [];
   const parentTimings = new Map<string, { parentForkMs: number; videoCopyMs: number; videoBytes?: number }>();
+  const usePool = dirs.length > 1 && CONCURRENCY > 1;
+  const pool = usePool ? new AssemblyWorkerPool(workerScript, Math.min(CONCURRENCY, dirs.length)) : null;
 
-  await runWithConcurrency(dirs, CONCURRENCY, async (dir) => {
-    const testDir = path.join(runDir, dir);
-    const forkStart = performance.now();
-    let parentForkMs = 0;
-    let videoCopyMs = 0;
-    let videoBytes: number | undefined;
-
-    try {
-      await forkAssembly(workerScript, testDir);
-      parentForkMs = performance.now() - forkStart;
-    } catch (err) {
-      parentForkMs = performance.now() - forkStart;
-      console.log(`  ${dir}: assembly failed (${err})`);
-      failures.push(dir);
-    }
-
-    const videoStart = performance.now();
-    try {
-      const videoSrc = allVideos.get(dir) ?? null;
-      videoBytes = assembleScenarioVideo(testDir, videoSrc);
-    } finally {
-      videoCopyMs = performance.now() - videoStart;
-      parentTimings.set(dir, { parentForkMs, videoCopyMs, videoBytes });
-    }
-  });
-
-  const assemblyMs = performance.now() - assemblyStart;
-  console.log(`\nParallel assembly: ${dirs.length} tests, ${CONCURRENCY} workers, ${(assemblyMs / 1000).toFixed(1)}s (video scan: ${videoCollectMs.toFixed(0)}ms)`);
-  if (failures.length > 0) {
-    console.log(`  ${failures.length} assembly failure(s): ${failures.join(", ")}`);
-  }
-
-  // Scenario state repositories write loose objects into the run's shared
-  // store; one delta-compressed pack replaces them.
-  const packStart = performance.now();
   try {
-    const { packedObjects } = packSharedObjectStore(path.join(runDir, SHARED_OBJECTS_DIRECTORY));
-    if (packedObjects > 0) {
-      console.log(`Packed ${packedObjects} shared git objects in ${((performance.now() - packStart) / 1000).toFixed(1)}s`);
-    }
-  } catch (err) {
-    console.log(`  Shared object packing failed (${err}); loose objects remain readable.`);
-  }
+    await runWithConcurrency(dirs, CONCURRENCY, async (dir) => {
+      const testDir = path.join(runDir, dir);
+      const forkStart = performance.now();
+      let parentForkMs = 0;
+      let videoCopyMs = 0;
+      let videoBytes: number | undefined;
 
-  const scenarioTimings: AssemblyTimingSummary["scenarios"] = [];
-  const totalsByStep = new Map<string, number>();
-  for (const dir of dirs) {
-    const timingPath = path.join(runDir, dir, "assembly-timing.json");
-    if (!existsSync(timingPath)) continue;
-    try {
-      const timing = JSON.parse(readFileSync(timingPath, "utf8")) as AssemblyTiming;
-      for (const step of timing.steps) {
-        totalsByStep.set(step.name, (totalsByStep.get(step.name) ?? 0) + step.ms);
-      }
-      scenarioTimings.push({
-        ...timing,
-        ...(parentTimings.get(dir) ?? {}),
-      });
-    } catch {
-      // A failed or interrupted assembly may leave timing unavailable.
-    }
-  }
-  if (scenarioTimings.length > 0) {
-    const timingSummary: AssemblyTimingSummary = {
-      version: 1,
-      runId,
-      concurrency: CONCURRENCY,
-      videoCollectMs,
-      parallelAssemblyMs: assemblyMs,
-      scenarios: scenarioTimings.sort((a, b) => b.totalMs - a.totalMs),
-      totalsByStep: [...totalsByStep.entries()]
-        .map(([name, ms]) => ({ name, ms }))
-        .sort((a, b) => b.ms - a.ms),
-    };
-    writeJsonFile(path.join(runDir, "assembly-timing-summary.json"), timingSummary);
-    console.log(`Assembly timing summary written with ${scenarioTimings.length} scenario(s)`);
-  }
-
-  // Compute total wall-clock duration from earliest start to latest end
-  let earliestStart = Infinity;
-  let latestEnd = -Infinity;
-  for (const dir of dirs) {
-    const testDir = path.join(runDir, dir);
-    const startFile = path.join(testDir, "start-time.txt");
-    const endFile = path.join(testDir, "end-time.txt");
-    if (existsSync(startFile)) {
-      const t = new Date(readFileSync(startFile, "utf8").trim()).getTime();
-      if (t < earliestStart) earliestStart = t;
-    }
-    if (existsSync(endFile)) {
-      const t = new Date(readFileSync(endFile, "utf8").trim()).getTime();
-      if (t > latestEnd) latestEnd = t;
-    }
-  }
-  const totalDurationSeconds = (earliestStart < Infinity && latestEnd > -Infinity)
-    ? Math.round((latestEnd - earliestStart) / 1000)
-    : null;
-
-  // Build run-level report meta from per-scenario report-meta.json files
-  const runReportMeta: RunReportMeta = { version: 1, totalDurationSeconds, scenarios: {} };
-  for (const dir of dirs) {
-    const scenarioMetaPath = path.join(runDir, dir, "report-meta.json");
-    if (existsSync(scenarioMetaPath)) {
       try {
-        const meta = JSON.parse(readFileSync(scenarioMetaPath, "utf8")) as ScenarioReportMeta;
-        if (meta.version === 1) {
-          runReportMeta.scenarios[dir] = {
-            totalErrorCount: meta.summary.totalErrorCount,
-            totalWarnCount: meta.summary.totalWarnCount,
-            hasUncommittedAtEnd: meta.summary.hasUncommittedAtEnd,
-            hasIssues: meta.summary.hasIssues,
-          };
+        if (pool) {
+          await pool.assemble(testDir);
+        } else {
+          assembleTestArtifacts(testDir, { dropTickLog: true });
         }
+        parentForkMs = performance.now() - forkStart;
+      } catch (err) {
+        parentForkMs = performance.now() - forkStart;
+        console.log(`  ${dir}: assembly failed (${err})`);
+        failures.push(dir);
+      }
+
+      const videoStart = performance.now();
+      try {
+        const videoSrc = allVideos.get(dir) ?? null;
+        videoBytes = assembleScenarioVideo(testDir, videoSrc);
+      } finally {
+        videoCopyMs = performance.now() - videoStart;
+        parentTimings.set(dir, { parentForkMs, videoCopyMs, videoBytes });
+      }
+    });
+
+    const assemblyMs = performance.now() - assemblyStart;
+    console.log(`\nParallel assembly: ${dirs.length} tests, ${CONCURRENCY} workers, ${(assemblyMs / 1000).toFixed(1)}s (video scan: ${videoCollectMs.toFixed(0)}ms)`);
+    if (failures.length > 0) {
+      console.log(`  ${failures.length} assembly failure(s): ${failures.join(", ")}`);
+    }
+
+    // Scenario state repositories write loose objects into the run's shared
+    // store; one delta-compressed pack replaces them. Run in a pool worker
+    // overlapped with metadata aggregation when a pool is active.
+    const sharedObjectsPath = path.join(runDir, SHARED_OBJECTS_DIRECTORY);
+    const packStart = performance.now();
+    const packPromise: Promise<void> = pool && existsSync(sharedObjectsPath)
+      ? pool
+          .packSharedObjects(sharedObjectsPath)
+          .then(({ packedObjects }) => {
+            if (packedObjects > 0) {
+              console.log(`Packed ${packedObjects} shared git objects in ${((performance.now() - packStart) / 1000).toFixed(1)}s`);
+            }
+          })
+          .catch((err) => {
+            console.log(`  Shared object packing failed (${err}); loose objects remain readable.`);
+          })
+      : Promise.resolve().then(() => {
+          try {
+            const { packedObjects } = packSharedObjectStore(sharedObjectsPath);
+            if (packedObjects > 0) {
+              console.log(`Packed ${packedObjects} shared git objects in ${((performance.now() - packStart) / 1000).toFixed(1)}s`);
+            }
+          } catch (err) {
+            console.log(`  Shared object packing failed (${err}); loose objects remain readable.`);
+          }
+        });
+
+    const scenarioTimings: AssemblyTimingSummary["scenarios"] = [];
+    const totalsByStep = new Map<string, number>();
+    for (const dir of dirs) {
+      const timingPath = path.join(runDir, dir, "assembly-timing.json");
+      if (!existsSync(timingPath)) continue;
+      try {
+        const timing = JSON.parse(readFileSync(timingPath, "utf8")) as AssemblyTiming;
+        for (const step of timing.steps) {
+          totalsByStep.set(step.name, (totalsByStep.get(step.name) ?? 0) + step.ms);
+        }
+        scenarioTimings.push({
+          ...timing,
+          ...(parentTimings.get(dir) ?? {}),
+        });
       } catch {
-        // skip
+        // A failed or interrupted assembly may leave timing unavailable.
       }
     }
-  }
-  if (Object.keys(runReportMeta.scenarios).length > 0) {
-    writeFileSync(
-      path.join(runDir, "run-report-meta.json"),
-      JSON.stringify(runReportMeta, null, 2)
-    );
-    console.log(`Run report meta written with ${Object.keys(runReportMeta.scenarios).length} scenarios`);
+    if (scenarioTimings.length > 0) {
+      const timingSummary: AssemblyTimingSummary = {
+        version: 1,
+        runId,
+        concurrency: CONCURRENCY,
+        videoCollectMs,
+        parallelAssemblyMs: assemblyMs,
+        scenarios: scenarioTimings.sort((a, b) => b.totalMs - a.totalMs),
+        totalsByStep: [...totalsByStep.entries()]
+          .map(([name, ms]) => ({ name, ms }))
+          .sort((a, b) => b.ms - a.ms),
+      };
+      writeJsonFile(path.join(runDir, "assembly-timing-summary.json"), timingSummary);
+      console.log(`Assembly timing summary written with ${scenarioTimings.length} scenario(s)`);
+    }
+
+    // Compute total wall-clock duration from earliest start to latest end
+    let earliestStart = Infinity;
+    let latestEnd = -Infinity;
+    for (const dir of dirs) {
+      const testDir = path.join(runDir, dir);
+      const startFile = path.join(testDir, "start-time.txt");
+      const endFile = path.join(testDir, "end-time.txt");
+      if (existsSync(startFile)) {
+        const t = new Date(readFileSync(startFile, "utf8").trim()).getTime();
+        if (t < earliestStart) earliestStart = t;
+      }
+      if (existsSync(endFile)) {
+        const t = new Date(readFileSync(endFile, "utf8").trim()).getTime();
+        if (t > latestEnd) latestEnd = t;
+      }
+    }
+    const totalDurationSeconds = (earliestStart < Infinity && latestEnd > -Infinity)
+      ? Math.round((latestEnd - earliestStart) / 1000)
+      : null;
+
+    // Build run-level report meta from per-scenario report-meta.json files,
+    // and record per-spec durations for future longest-first scheduling.
+    const runReportMeta: RunReportMeta = { version: 1, totalDurationSeconds, scenarios: {} };
+    const specDurations: Record<string, number> = {};
+    for (const dir of dirs) {
+      const testDir = path.join(runDir, dir);
+      const scenarioMetaPath = path.join(testDir, "report-meta.json");
+      if (existsSync(scenarioMetaPath)) {
+        try {
+          const meta = JSON.parse(readFileSync(scenarioMetaPath, "utf8")) as ScenarioReportMeta;
+          if (meta.version === 1) {
+            runReportMeta.scenarios[dir] = {
+              totalErrorCount: meta.summary.totalErrorCount,
+              totalWarnCount: meta.summary.totalWarnCount,
+              hasUncommittedAtEnd: meta.summary.hasUncommittedAtEnd,
+              hasIssues: meta.summary.hasIssues,
+            };
+            if (typeof meta.scenarioInfo.duration === "number" && meta.scenarioInfo.duration > 0) {
+              const testFilePath = path.join(testDir, "test-file.txt");
+              if (existsSync(testFilePath)) {
+                const rawSpec = readFileSync(testFilePath, "utf8").trim().replace(/\\/g, "/");
+                const marker = "/tests/";
+                const idx = rawSpec.lastIndexOf(marker);
+                if (idx !== -1) {
+                  specDurations[rawSpec.slice(idx + marker.length)] = meta.scenarioInfo.duration;
+                }
+              }
+            }
+          }
+        } catch {
+          // skip
+        }
+      }
+    }
+    if (Object.keys(runReportMeta.scenarios).length > 0) {
+      writeFileSync(
+        path.join(runDir, "run-report-meta.json"),
+        JSON.stringify(runReportMeta, null, 2)
+      );
+      console.log(`Run report meta written with ${Object.keys(runReportMeta.scenarios).length} scenarios`);
+    }
+    if (Object.keys(specDurations).length > 0) {
+      writeFileSync(
+        path.join(runDir, "__spec-durations.json"),
+        JSON.stringify({ version: 1, specs: specDurations }, null, 2)
+      );
+    }
+
+    await packPromise;
+  } finally {
+    if (pool) {
+      await pool.shutdown();
+    }
   }
 
   console.log(`\nArtifacts assembled in ${runDir}/`);

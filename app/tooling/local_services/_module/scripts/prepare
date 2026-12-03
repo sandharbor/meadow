@@ -2,4 +2,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
-npm install
+stamp="node_modules/.prepare_install_stamp"
+if [ ! -f "$stamp" ] || [ ! -d "node_modules" ] || [ "package.json" -nt "$stamp" ] || [ "package-lock.json" -nt "$stamp" ]; then
+  npm install
+  touch "$stamp"
+fi

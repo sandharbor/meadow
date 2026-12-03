@@ -109,6 +109,34 @@ describe('ConfigFileExplorer live content refresh', () => {
     expect(screen.queryByText('first.html')).toBeNull();
   });
 
+  it('keeps a folder the user opened open when the tree is fetched again', async () => {
+    const tree = (): FileTreeResponse => ({ root: '/preview', tree: [
+      { name: '_mw_assets', path: '/preview/_mw_assets', type: 'directory', gitStatus: 'has-changes', children: [
+        { name: 'search.js', path: '/preview/_mw_assets/search.js', type: 'file', gitStatus: 'new' },
+      ] },
+      { name: 'pages', path: '/preview/pages', type: 'directory', gitStatus: 'has-changes', children: [
+        { name: 'welcome.html', path: '/preview/pages/welcome.html', type: 'file', gitStatus: 'new' },
+      ] },
+    ] });
+    const base = { fetchContent: vi.fn(), fetchOriginal: vi.fn() };
+    const props = { readOnly: true, autoExpandFolders: true, shouldAutoExpandFolder: (node: { name: string }) => node.name !== '_mw_assets' };
+    const { rerender } = render(<ConfigFileExplorer {...props} api={{ ...base, fetchTree: vi.fn(async () => tree()) }} />);
+    await waitFor(() => expect(screen.getByText('welcome.html')).toBeInTheDocument());
+    expect(screen.queryByText('search.js')).toBeNull();
+
+    await act(async () => { screen.getByText('_mw_assets').click(); });
+    expect(screen.getByText('search.js')).toBeInTheDocument();
+
+    // A parent can hand over a new api while the user is reading the tree,
+    // for example when section changes finish loading.
+    const refetch = vi.fn(async () => tree());
+    rerender(<ConfigFileExplorer {...props} api={{ ...base, fetchTree: refetch }} />);
+    await waitFor(() => expect(refetch).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByText('search.js')).toBeInTheDocument();
+    expect(screen.getByText('welcome.html')).toBeInTheDocument();
+  });
+
   it('ignores a tree response that a newer fetch has superseded', async () => {
     const file = (path: string) => ({ name: path.split('/').pop()!, path, type: 'file' as const });
     const base = { fetchContent: vi.fn(), fetchOriginal: vi.fn() };

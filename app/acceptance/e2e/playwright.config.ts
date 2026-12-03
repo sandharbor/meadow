@@ -15,19 +15,45 @@ limitations under the License.
 */
 
 import { defineConfig } from "@playwright/test";
-import { writeFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import os from "os";
 import path from "path";
-import { buildFrontendIfStale } from "./src/run/scripts/build_frontend.js";
 
-const WORKERS = parseInt(process.env.E2E_WORKERS || "", 10) || Math.min(os.cpus().length, 8);
+const WORKERS = parseInt(process.env.E2E_WORKERS || "", 10) || Math.min(os.cpus().length, 12);
 
-// --- Build the frontend once so each test can serve a static bundle ---
-// This replaces per-test vite dev mode (which paid a ~1.8s module
-// transform cold-start on the first page.goto of every test).
-// Re-runs are ~free because buildFrontendIfStale uses a source-hash stamp.
-const FRONTEND_DIST_DIR = buildFrontendIfStale();
-writeFileSync(path.join(import.meta.dirname, ".frontend-dist-dir"), FRONTEND_DIST_DIR, "utf8");
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+interface ScheduledProject {
+  name: string;
+  testMatch?: RegExp[];
+  testIgnore?: RegExp[];
+  workers?: number;
+}
+
+/**
+ * The run's schedule, written by the E2E CLI: one project per tier, in the
+ * order Playwright should dispatch them, then a remainder project for every
+ * spec no tier names.
+ */
+function loadScheduledProjects(): ScheduledProject[] | undefined {
+  const scheduleFile = process.env.E2E_SCHEDULE_FILE;
+  if (!scheduleFile || !existsSync(scheduleFile)) return undefined;
+  const tiers = JSON.parse(readFileSync(scheduleFile, "utf8")) as { name: string; specs: string[]; workers?: number }[];
+  if (tiers.length === 0) return undefined;
+  const testsRoot = path.resolve(import.meta.dirname, "tests").split(path.sep).join("/");
+  const matcher = (rel: string) => new RegExp(`^${escapeRegExp(`${testsRoot}/${rel}`)}$`);
+  const projects: ScheduledProject[] = tiers.map(tier => ({
+    name: tier.name,
+    testMatch: tier.specs.map(matcher),
+    ...(tier.workers ? { workers: tier.workers } : {}),
+  }));
+  projects.push({ name: "standard", testIgnore: tiers.flatMap(tier => tier.specs).map(matcher) });
+  return projects;
+}
+
+const scheduledProjects = loadScheduledProjects();
 
 export default defineConfig({
   testDir: "./tests",
@@ -37,6 +63,7 @@ export default defineConfig({
   retries: 0,
   workers: WORKERS,
   reporter: [["list"], ["./src/run/artifactReporter.ts"]],
+  ...(scheduledProjects ? { projects: scheduledProjects } : {}),
 
   globalSetup: "./globalSetup.ts",
   globalTeardown: "./globalTeardown.ts",

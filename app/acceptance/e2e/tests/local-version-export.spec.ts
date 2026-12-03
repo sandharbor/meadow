@@ -86,13 +86,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '88cdda07-2ad
 
     const selectedDirectory = path.join(artifactDir, "selected-version-export");
     const selectedResponse = await sourceCommand(() => exportTo(selectedDirectory, { versionId: firstVersionId }));
-    expect(selectedResponse.ok()).toBe(true);
+    expect(selectedResponse.ok(), `${selectedResponse.status()} ${await selectedResponse.text()}`).toBe(true);
     expect(recursiveFiles(selectedDirectory).some(file => file.endsWith(".html"))).toBe(true);
     expect(fs.existsSync(path.join(selectedDirectory, `${Bundle.Big}-${firstVersionId}`))).toBe(false);
 
     const allDirectory = path.join(artifactDir, "all-versions-export");
     const allResponse = await sourceCommand(() => exportTo(allDirectory, { allVersions: true }));
-    expect(allResponse.ok()).toBe(true);
+    expect(allResponse.ok(), `${allResponse.status()} ${await allResponse.text()}`).toBe(true);
     expect(fs.existsSync(path.join(allDirectory, `${Bundle.Big}-${firstVersionId}`))).toBe(true);
     expect(fs.existsSync(path.join(allDirectory, `${Bundle.Big}-${secondVersionId}`))).toBe(true);
     const allManifestPath = path.join(allDirectory, `${Bundle.Big}-versions.json`);

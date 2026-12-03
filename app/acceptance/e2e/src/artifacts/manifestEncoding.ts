@@ -109,21 +109,32 @@ export function compactManifest<M extends ManifestLike>(manifest: M, objectsDire
   const ticks = (manifest.ticks ?? []) as Tick[];
   const compactTicks: Tick[] = [];
   const previous = new Map<string, string>();
+  const previousRef = new Map<string, unknown>();
+  const blobIdCache = new Map<string, string>();
   let previousStatuses: FileStatus[] | null = null;
   for (const tick of ticks) {
     const compact: Tick = { ...tick };
+    let encodedStatuses: string | undefined;
     for (const field of CARRIED_TICK_FIELDS) {
-      if (compact[field] === undefined) continue;
-      const encoded = JSON.stringify(compact[field]);
+      const value = compact[field];
+      if (value === undefined) continue;
+      if (compactTicks.length > 0 && previousRef.get(field) === value) {
+        delete compact[field];
+        continue;
+      }
+      const encoded = JSON.stringify(value);
+      if (field === "uncommittedFiles") encodedStatuses = encoded;
       if (compactTicks.length > 0 && previous.get(field) === encoded) delete compact[field];
       previous.set(field, encoded);
+      previousRef.set(field, value);
     }
     // A changed status list is usually a few entries away from the last one.
     const statuses = tick.uncommittedFiles as FileStatus[] | undefined;
     if (compact.uncommittedFiles !== undefined && statuses && previousStatuses) {
       const delta = statusDelta(previousStatuses, statuses);
-      if (JSON.stringify(applyStatusDelta(previousStatuses, delta)) === JSON.stringify(statuses)
-        && JSON.stringify(delta).length < JSON.stringify(statuses).length) {
+      const encodedFull = encodedStatuses ?? JSON.stringify(statuses);
+      if (JSON.stringify(applyStatusDelta(previousStatuses, delta)) === encodedFull
+        && JSON.stringify(delta).length < encodedFull.length) {
         delete compact.uncommittedFiles;
         compact.uncommittedFilesDelta = delta;
       }
@@ -137,7 +148,14 @@ export function compactManifest<M extends ManifestLike>(manifest: M, objectsDire
         const blobs: Record<string, string> = {};
         for (const [filePath, content] of Object.entries(contents)) {
           if (content.length < MIN_BLOB_CHARACTERS) inline[filePath] = content;
-          else blobs[filePath] = writeLooseBlob(objectsDirectory, Buffer.from(content, "utf8"));
+          else {
+            let blobId = blobIdCache.get(content);
+            if (blobId === undefined) {
+              blobId = writeLooseBlob(objectsDirectory, Buffer.from(content, "utf8"));
+              blobIdCache.set(content, blobId);
+            }
+            blobs[filePath] = blobId;
+          }
         }
         compact[field] = inline;
         if (Object.keys(blobs).length > 0) compact[blobField] = blobs;
@@ -164,7 +182,8 @@ export function compactManifest<M extends ManifestLike>(manifest: M, objectsDire
 
   // Home commit metadata is computed exactly like the home commits.
   const homeCommitMetaIsHomeCommits = manifest.homeCommits !== undefined
-    && JSON.stringify(manifest.homeCommitMeta) === JSON.stringify(manifest.homeCommits);
+    && (manifest.homeCommitMeta === manifest.homeCommits
+      || JSON.stringify(manifest.homeCommitMeta) === JSON.stringify(manifest.homeCommits));
 
   const compact: M = {
     ...manifest,

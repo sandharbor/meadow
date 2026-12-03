@@ -17,14 +17,15 @@ limitations under the License.
 */
 
 import { test as base, expect } from "@playwright/test";
-import { execSync, execFileSync, type ChildProcess } from "child_process";
-import { createHash } from "crypto";
+import { execFileSync, type ChildProcess } from "child_process";
+import { createHash, randomBytes } from "crypto";
 import {
   mkdirSync,
   writeFileSync,
   readFileSync,
   existsSync,
   copyFileSync,
+  cpSync,
   rmSync,
   unlinkSync,
   appendFileSync,
@@ -39,6 +40,13 @@ import os from "os";
 import path from "path";
 import YAML from "yaml";
 import { EMPTY_HOME, openHomeFixture } from '../../../../shared_code/shared_dev/savedStates.js';
+import { ContextRecorder } from './scenarioRecorder.js';
+import { sourceCacheDirectoryForHome } from '../../../../shared_code/utils/sourceCacheDirectory.js';
+import { findRandomPort } from "../../../../shared_code/utils/portUtils.js";
+import {
+  ensureResourcesConfigInitialized,
+  saveResourcesLocalConfig,
+} from "../../../../shared_code/utils/resourcesConfigUtils.js";
 import { parseAppPlace, placeRegistry } from '../../../../contracts/places/index.js';
 import { resolveFastGitOpsBinary } from "./utils/MeadowHomeGit.js";
 import { MeadowCli } from "./utils/MeadowCli.js";
@@ -46,7 +54,7 @@ import { MinioS3 } from "./utils/MinioS3.js";
 import type { BundleMode } from "./bundleMode.js";
 import type { ExecutionSurface } from "./executionSurface.js";
 import { getTestArtifactDirectory } from "./artifactReporter.js";
-import { scenarioRecordingDirectory } from '../artifacts/scenarioVideo.js';
+import { SCENARIO_RECORDING_FORMAT, scenarioRecordingDirectory } from '../artifacts/scenarioVideo.js';
 import { SourceCommandTracker } from "./SourceCommandTracker.js";
 import type { SourceCommand } from "../artifacts/sourceCommand.js";
 import { renderConceptText, type ConceptText } from '../../../../concepts/types.js';
@@ -69,18 +77,113 @@ import {
   minioBucketName,
   readLocalServices,
   seedS3Provider,
-  startWebServer,
-  stopWebServer,
   type LocalServiceContainer,
   type LocalServicePart,
 } from "../../../../tooling/local_services/src/index.js";
+import {
+  startInProcessWebServer,
+  type InProcessWebServer,
+} from "../../../../tooling/local_services/src/webServer.js";
+import type { CapturedPartSnapshot } from "../../../../tooling/local_services/src/checkpoints.js";
 import { e2eWorkerPartition } from "./localServicePartitions.js";
+import { runMetadataPath, type RunSetupMetadata } from "../../globalSetup.js";
+import { resolvePrebuiltBackendPaths } from "./scripts/build_backend.js";
 // assembleTestArtifacts is called in assembleRun() post-run, not during fixture teardown
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../..");
 const BACKEND_DIR = path.join(REPO_ROOT, "app", "runtime", "service");
-const FRONTEND_DIR = path.join(REPO_ROOT, "app", "clients", "web");
+const EXCALIDRAW_PACKAGE_DIR = path.join(BACKEND_DIR, "node_modules", "@excalidraw", "excalidraw");
+const EXCALIDRAW_ASSETS_DIR = path.join(EXCALIDRAW_PACKAGE_DIR, "dist", "prod");
+const EXCALIDRAW_ASSETS_KEY = "excalidraw-assets";
+
+/** Serves the installed Excalidraw package's font files; resolves to its base URL. */
+async function startExcalidrawAssetServer(): Promise<WorkerResource<string>> {
+  const server = http.createServer((request, response) => {
+    const relative = decodeURIComponent((request.url ?? "").split("?")[0]).replace(/^\/+/, "");
+    const file = path.join(EXCALIDRAW_ASSETS_DIR, relative);
+    const allowed = relative.startsWith("fonts/") && !relative.split("/").includes("..");
+    if (request.method !== "GET" || !allowed || !existsSync(file)) {
+      response.writeHead(404, { "access-control-allow-origin": "*" });
+      response.end();
+      return;
+    }
+    response.writeHead(200, { "content-type": "font/woff2", "access-control-allow-origin": "*" });
+    response.end(readFileSync(file));
+  });
+  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as net.AddressInfo;
+  return {
+    value: `http://127.0.0.1:${port}/`,
+    dispose: () => new Promise<void>(resolve => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    }),
+  };
+}
 const E2E_DIR = path.join(import.meta.dirname, "../..");
+
+let cachedRunMeta: RunSetupMetadata | null = null;
+
+function getRunSetupMetadata(): RunSetupMetadata {
+  if (cachedRunMeta) return cachedRunMeta;
+  const metaPath = runMetadataPath();
+  if (existsSync(metaPath)) {
+    try {
+      cachedRunMeta = JSON.parse(readFileSync(metaPath, "utf8")) as RunSetupMetadata;
+      return cachedRunMeta;
+    } catch {
+      // Fall through to compute once in this worker.
+    }
+  }
+  const codeRevision = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+  }).trim();
+  const uncommittedCode = Boolean(
+    execFileSync("git", ["status", "--porcelain"], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+    }).trim(),
+  );
+  const frontendDistFile = path.join(E2E_DIR, ".frontend-dist-dir");
+  const frontendDistDir = existsSync(frontendDistFile)
+    ? readFileSync(frontendDistFile, "utf8").trim()
+    : path.join(REPO_ROOT, "app", "clients", "web", "dist");
+  const prebuilt = resolvePrebuiltBackendPaths();
+  cachedRunMeta = {
+    codeRevision,
+    uncommittedCode,
+    frontendDistDir,
+    backendEntryPath: prebuilt.backendEntryPath,
+    staticFrontendEntryPath: prebuilt.staticFrontendEntryPath,
+    nativeBinaries: {
+      FAST_GIT_OPS_PATH: resolveFastGitOpsBinary(),
+      WORKING_GRAPH_PATH: "",
+      SOURCE_PAGE_SEARCH_BY_TITLE_PATH: "",
+    },
+  };
+  return cachedRunMeta;
+}
+
+async function createScenarioBaseDir(): Promise<string> {
+  const uniqueId = randomBytes(8).toString("hex");
+  const runId = process.env.E2E_RUN_ID || "default";
+  const safeRunId = runId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "default";
+  const baseDir = path.join(os.tmpdir(), "meadow_parallel", safeRunId, uniqueId);
+  const logsDir = path.join(baseDir, "logs");
+
+  mkdirSync(logsDir, { recursive: true });
+  ensureResourcesConfigInitialized(baseDir);
+  const [devToolsPort, devToolsServerPort] = await Promise.all([
+    findRandomPort(),
+    findRandomPort(),
+  ]);
+  saveResourcesLocalConfig(
+    { devToolsPort, devToolsServerPort, logDirectory: logsDir },
+    baseDir,
+  );
+  return baseDir;
+}
 
 export const E2E_S3_ACCESS_KEY_ID = "FAKE-E2E-MINIO-ACCESS-KEY";
 export const E2E_S3_SECRET_ACCESS_KEY = "FAKE-E2E-MINIO-SECRET-KEY";
@@ -164,7 +267,7 @@ export function waitForPort(port: number, timeoutMs: number, proc: ChildProcess)
       });
       socket.on("error", () => {
         socket.destroy();
-        setTimeout(attempt, 300);
+        setTimeout(attempt, 25);
       });
     }
     attempt();
@@ -217,16 +320,16 @@ export function waitForHttpReady(
             // can require a 2xx payload to prove initialization has finished.
             resolve();
           } else {
-            setTimeout(attempt, 200);
+            setTimeout(attempt, 25);
           }
         },
       );
       req.on("timeout", () => {
         req.destroy();
-        setTimeout(attempt, 200);
+        setTimeout(attempt, 25);
       });
       req.on("error", () => {
-        setTimeout(attempt, 200);
+        setTimeout(attempt, 25);
       });
       req.end();
     }
@@ -376,37 +479,119 @@ function listFilesRecursive(dir: string, excludeDirs: string[]): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// Direct Git ref reader for tick capture (avoids 2 subprocesses per 500ms tick)
+// ---------------------------------------------------------------------------
+
+function readGitRefsDirect(configDir: string): {
+  gitHeadSha: string | undefined;
+  gitBranchHeads: Record<string, string>;
+} {
+  const gitDir = path.join(configDir, ".git");
+  if (!existsSync(gitDir)) {
+    return { gitHeadSha: undefined, gitBranchHeads: {} };
+  }
+
+  // Fallback to git CLI when packed-refs exists.
+  if (existsSync(path.join(gitDir, "packed-refs"))) {
+    let gitBranchHeads: Record<string, string> = {};
+    let gitHeadSha: string | undefined;
+    try {
+      const refs = execFileSync("git", ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"], {
+        cwd: configDir,
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+      gitBranchHeads = Object.fromEntries(
+        refs.trim().split("\n").filter(Boolean).map(line => line.split(" ")),
+      );
+    } catch { /* ignore */ }
+    try {
+      gitHeadSha = execFileSync("git", ["rev-parse", "HEAD"], {
+        cwd: configDir,
+        encoding: "utf8",
+        timeout: 5000,
+        stdio: ["pipe", "pipe", "pipe"],
+      }).trim() || undefined;
+    } catch { /* unborn HEAD */ }
+    return { gitHeadSha, gitBranchHeads };
+  }
+
+  const gitBranchHeads: Record<string, string> = {};
+  const headsDir = path.join(gitDir, "refs", "heads");
+  const walkRefs = (dir: string, prefix: string) => {
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      const refName = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walkRefs(full, refName);
+      } else if (entry.isFile() && !entry.name.endsWith(".lock")) {
+        try {
+          const sha = readFileSync(full, "utf8").trim();
+          if (/^[0-9a-f]{40}$/.test(sha)) {
+            gitBranchHeads[refName] = sha;
+          }
+        } catch { /* transient write */ }
+      }
+    }
+  };
+  walkRefs(headsDir, "refs/heads");
+
+  let gitHeadSha: string | undefined;
+  try {
+    const headRaw = readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
+    if (headRaw.startsWith("ref: ")) {
+      const refName = headRaw.slice(5).trim();
+      gitHeadSha = gitBranchHeads[refName];
+      if (!gitHeadSha) {
+        const refFile = path.join(gitDir, refName);
+        if (existsSync(refFile)) {
+          const sha = readFileSync(refFile, "utf8").trim();
+          if (/^[0-9a-f]{40}$/.test(sha)) gitHeadSha = sha;
+        }
+      }
+    } else if (/^[0-9a-f]{40}$/.test(headRaw)) {
+      gitHeadSha = headRaw;
+    }
+  } catch { /* unborn or initializing */ }
+
+  return { gitHeadSha, gitBranchHeads };
+}
+
+// ---------------------------------------------------------------------------
 // Git helpers for the checkpoint fixture (exported for extension checkpoint layers)
 // ---------------------------------------------------------------------------
 
 export function initGitRepo(repoDir: string, name: string) {
   mkdirSync(repoDir, { recursive: true });
   // An empty template leaves out sample hooks, which every repository would copy.
-  execSync("git init --template=", { cwd: repoDir, stdio: "ignore" });
-  execSync(`git config user.email "${name}@test"`, {
-    cwd: repoDir,
-    stdio: "ignore",
-  });
-  execSync(`git config user.name "${name}"`, {
-    cwd: repoDir,
-    stdio: "ignore",
-  });
+  execFileSync("git", ["init", "--quiet", "--template="], { cwd: repoDir, stdio: "ignore" });
+  appendFileSync(
+    path.join(repoDir, ".git", "config"),
+    `\n[user]\n\tname = ${name}\n\temail = ${name}@test\n`,
+  );
 }
 
 export function gitCommitIfChanged(repoDir: string, message: string, timelinePath: string) {
-  execSync("git add -A", { cwd: repoDir, stdio: "ignore" });
-  const status = execSync("git status --porcelain", {
+  execFileSync("git", ["add", "-A"], { cwd: repoDir, stdio: "ignore" });
+  const status = execFileSync("git", ["status", "--porcelain"], {
     cwd: repoDir,
     encoding: "utf8",
   }).trim();
 
   if (status.length > 0) {
     const timestamp = new Date().toISOString();
-    execSync(`git commit -m "${message}"`, {
+    execFileSync("git", ["commit", "-q", "-m", message], {
       cwd: repoDir,
       stdio: "ignore",
     });
-    const hash = execSync("git rev-parse HEAD", {
+    const hash = execFileSync("git", ["rev-parse", "HEAD"], {
       cwd: repoDir,
       encoding: "utf8",
     }).trim();
@@ -446,6 +631,9 @@ export interface TestServer {
    * Fixture layers add the ports of the processes they start.
    */
   checkpointPorts: Record<string, number>;
+  /** Persistent per-scenario Git index paths shared across checkpoints and teardown snapshot. */
+  homeIndexPath: string;
+  homeGitIndexPath: string;
   /** Return the authenticated renderer connection without exposing it to logs. */
   getBackendConnectionForRendererTest: () => { baseUrl: string; capability: string };
   /**
@@ -482,13 +670,20 @@ export interface TestServer {
   ) => Promise<Record<string, unknown>>;
 }
 
+export interface CheckpointHandlerContext {
+  capturedParts?: Readonly<Record<string, CapturedPartSnapshot>>;
+}
+
 /**
  * Extension point used by fixture layers to attach additional checkpoint
  * capture logic (e.g. a structured backing-store capture). The base
- * `checkpoint` fixture calls every registered handler after its own
- * minio+uncommitted capture.
+ * `checkpoint` fixture calls every registered handler with already-captured
+ * local-service part directories so handlers never query backing stores twice.
  */
-export type CheckpointHandler = (message: string) => Promise<void>;
+export type CheckpointHandler = (
+  message: string,
+  context?: CheckpointHandlerContext,
+) => Promise<void>;
 
 /**
  * Extension point used by fixture layers to attach additional per-tick data
@@ -522,6 +717,20 @@ export type PreSpawnSeed = (deps: {
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
+
+/** A worker-lifetime resource and how to dispose of it when the worker ends. */
+export interface WorkerResource<T> {
+  value: T;
+  dispose(): Promise<void>;
+}
+
+export interface WorkerResources {
+  parallelIndex: number;
+  /** The resource registered under `key`, created on first request. */
+  get<T>(key: string, create: () => Promise<WorkerResource<T>>): Promise<T>;
+  /** Dispose of the resource registered under `key`, if any. */
+  release(key: string): Promise<void>;
+}
 
 export const test = base.extend<{
   /** How the scenario's bundle was originally seeded. Required in every spec. */
@@ -602,7 +811,112 @@ export const test = base.extend<{
   _preSpawnSeed: PreSpawnSeed;
   /** Internal: holds a named serial-group lock for the duration of the test server fixture. */
   _serialGroupLock: void;
+  /**
+   * Internal extension point: Local Service part IDs active for this scenario.
+   * Defaults to `null`, every loaded part, so checkpoints stay complete and no
+   * partition state leaks between scenarios; an extension layer may override
+   * it with an explicit list.
+   */
+  _activeLocalServicePartIds: string[] | null;
+}, {
+  /**
+   * Extension point: resources that live as long as the worker, such as
+   * helper processes an extension layer starts once and reuses across its
+   * scenarios. Extension layers use this registry instead of declaring their
+   * own worker fixtures: Playwright gives a worker to specs with identical
+   * worker fixtures only, so a worker fixture declared by one layer would
+   * restart the worker whenever it alternates between that layer's specs and
+   * the others.
+   */
+  _workerResources: WorkerResources;
+  /** Ends the worker's browser at worker teardown without a graceful shutdown. */
+  _browserShutdown: void;
+  /** Worker-scoped Local Services discovery + in-process MinIO web proxy for this worker's partition. */
+  _workerLocalServices: {
+    partition: string;
+    parts: LocalServicePart[];
+    containers: Record<string, LocalServiceContainer>;
+    minioEndpoint: string;
+    minioBucket: string;
+    webServer: InProcessWebServer;
+  };
 }>({
+  _workerResources: [
+    async ({}, use, workerInfo) => {
+      const resources = new Map<string, Promise<WorkerResource<unknown>>>();
+      await use({
+        parallelIndex: workerInfo.parallelIndex,
+        async get<T>(key: string, create: () => Promise<WorkerResource<T>>): Promise<T> {
+          let entry = resources.get(key) as Promise<WorkerResource<T>> | undefined;
+          if (!entry) {
+            entry = create();
+            resources.set(key, entry);
+            // A failed creation is retried by the next caller.
+            entry.catch(() => resources.delete(key));
+          }
+          return (await entry).value;
+        },
+        async release(key: string): Promise<void> {
+          const entry = resources.get(key);
+          if (!entry) return;
+          resources.delete(key);
+          await (await entry.catch(() => null))?.dispose();
+        },
+      });
+      await Promise.all([...resources.values()].map(async entry => (await entry.catch(() => null))?.dispose()));
+    },
+    { scope: "worker" },
+  ],
+  _browserShutdown: [
+    async ({ browser }, use) => {
+      await use();
+      // Every context, and with it every video, is closed by now, so the
+      // worker's browser holds nothing a report needs. A graceful shutdown
+      // still writes out its throwaway profile and, with many workers
+      // finishing at once, takes from several seconds to half a minute.
+      // Playwright waits for it before starting the next worker, so end the
+      // browser process directly; Playwright then sees it exit.
+      if (browser.contexts().length > 0) return;
+      const processes = execFileSync("ps", ["-A", "-o", "pid=,ppid=,comm="], { encoding: "utf8" });
+      for (const line of processes.split("\n")) {
+        const [pid, ppid, ...command] = line.trim().split(/\s+/);
+        if (Number(ppid) === process.pid && /chrom/i.test(command.join(" "))) {
+          try { process.kill(Number(pid), "SIGKILL"); } catch { /* already exited */ }
+        }
+      }
+    },
+    { scope: "worker", auto: true },
+  ],
+  _workerLocalServices: [
+    async ({}, use, workerInfo) => {
+      const partition = e2eWorkerPartition(workerInfo.parallelIndex);
+      const { parts, containers } = await readLocalServices();
+      const minioEndpoint = containers.minio.endpoint;
+      const minioBucket = minioBucketName(partition);
+      const webServer = await startInProcessWebServer({
+        minioEndpoint,
+        minioBucket,
+      });
+      try {
+        await use({
+          partition,
+          parts,
+          containers,
+          minioEndpoint,
+          minioBucket,
+          webServer,
+        });
+      } finally {
+        await webServer.stop();
+      }
+    },
+    { scope: "worker" },
+  ],
+  _activeLocalServicePartIds: async ({}, use) => {
+    // Every scenario prepares and captures every loaded part so checkpoints
+    // stay complete and no partition state leaks between scenarios.
+    await use(null);
+  },
   bundleMode: ["single-file", { option: true }],
   executionSurface: ["browser", { option: true }],
   executionSurfaces: [async ({ executionSurface }, use) => { await use([executionSurface]); }, { option: true }],
@@ -653,37 +967,46 @@ export const test = base.extend<{
   // the browser context (and its video recording) only starts AFTER the
   // backend / frontend / web-server are ready, keeping video duration
   // close to the actual test-body duration.
-  context: async ({ browser, testServer, recordVideo }, use, testInfo) => {
+  context: async ({ browser, testServer, recordVideo, _workerResources }, use, testInfo) => {
     const videoDir = scenarioRecordingDirectory(getTestArtifactDirectory(testInfo.title));
     // Clear only this executing scenario; later runs cannot erase the recordings
     // belonging to another run or scenario through temporary-output cleanup.
     rmSync(videoDir, { recursive: true, force: true });
     mkdirSync(videoDir, { recursive: true });
-    const context = await browser.newContext({
-      ...(recordVideo ? { recordVideo: { dir: videoDir, size: { width: 1200, height: 675 } } } : {}),
-      viewport: { width: 1200, height: 675 },
-    });
+    const context = await browser.newContext({ viewport: { width: 1200, height: 675 } });
+    // Record each page from Chrome's screencast at the scenario recording
+    // format; Playwright's own recorder always encodes full size at 25 fps.
+    const recorder = recordVideo ? new ContextRecorder(context, videoDir, SCENARIO_RECORDING_FORMAT) : null;
+    // The vendored Excalidraw renderer inlines its fonts by downloading them
+    // from a public CDN unless EXCALIDRAW_ASSET_PATH names another location.
+    // Serve the installed package's own files instead, so drawings render
+    // without depending on the internet.
+    const excalidrawAssets = await _workerResources.get(EXCALIDRAW_ASSETS_KEY, startExcalidrawAssetServer);
+    await context.addInitScript(`window.EXCALIDRAW_ASSET_PATH = ${JSON.stringify(excalidrawAssets)};`);
     const browserSessionResponse = await context.request.get(testServer.browserLaunchUrl);
     if (!browserSessionResponse.ok()) {
       throw new Error(`Browser launch-token exchange failed (${browserSessionResponse.status()})`);
     }
     await use(context);
+    await recorder?.stop();
     await context.close();
   },
 
   testServer: [
-    async ({ fixtureHome, includeOversizedImage, trackBigBundleExcalidrawPages: shouldTrackBigBundleExcalidrawPages, _backendExtraEnv, _preSpawnSeed, _serialGroupLock: _lock }, use, testInfo) => {
-      const partition = e2eWorkerPartition(testInfo.parallelIndex);
-      const { parts, containers } = await readLocalServices();
-      const minioBucket = minioBucketName(partition);
+    async ({ fixtureHome, includeOversizedImage, trackBigBundleExcalidrawPages: shouldTrackBigBundleExcalidrawPages, _backendExtraEnv, _preSpawnSeed, _serialGroupLock: _lock, _activeLocalServicePartIds, _workerLocalServices }, use, testInfo) => {
+      const { partition, parts, containers, minioEndpoint, minioBucket, webServer } = _workerLocalServices;
+      const activeParts = _activeLocalServicePartIds === null
+        ? parts
+        : parts.filter(part => _activeLocalServicePartIds.includes(part.id));
 
-      // 1. Create a fresh per-scenario directory with machine-local runtime
-      // resources (ports and log location).
-      const baseDir = execSync("npx tsx src/shared/scripts/setup_worktree_resources_config.ts", {
-        cwd: BACKEND_DIR,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
+      // 1. Create a fresh per-scenario directory in-process and prepare active
+      //    Local Services partitions in parallel.
+      const [baseDir] = await Promise.all([
+        createScenarioBaseDir(),
+        Promise.all(activeParts.map(part => part.preparePartition(containers[part.id], partition))),
+      ]);
+      const homeIndexPath = `${baseDir}.home.index`;
+      const homeGitIndexPath = `${baseDir}.home-git.index`;
 
       // 2. Open the saved state. Tooling only writes files; the application
       // establishes Git and the home's first commit at startup.
@@ -704,21 +1027,9 @@ export const test = base.extend<{
         perspective,
       } as const;
 
-      // 4. Prepare this worker's partition of every Local Services part so
-      // the test starts with a clean slate and its checkpoints capture only
-      // its own state.
-      const minioEndpoint = containers.minio.endpoint;
-      await Promise.all(parts.map(part => part.preparePartition(containers[part.id], partition)));
-
-      // 5. Let the child bind port 0 so the OS chooses and reserves its port
-      // atomically. Probing a free port and launching later races with every
-      // other Playwright worker doing the same thing.
-      const startedWebServer = await startWebServer({
-        minioEndpoint,
-        minioBucket,
-      });
-      const webServerProc = startedWebServer.process;
-      const webServerPort = startedWebServer.port;
+      // 4. Reuse this worker's in-process MinIO HTTP proxy (its bucket was
+      //    just prepared/emptied for this scenario).
+      const webServerPort = webServer.port;
       let backendStderrFd: number | undefined;
       let frontendStderrFd: number | undefined;
       let runtimeSupervisor: RuntimeSupervisor | undefined;
@@ -726,7 +1037,7 @@ export const test = base.extend<{
       let leaseAcquired = false;
 
       try {
-        // 6. Pre-spawn provider seeding hook. Base does nothing; fixture layers
+        // 5. Pre-spawn provider seeding hook. Base does nothing; fixture layers
         //    override to write provider-specific pp_resources.local.yaml entries
         //    (e.g. an S3-backed provider wiring up MinIO endpoints).
         await _preSpawnSeed({ configDir, minioEndpoint, minioBucket, webServerPort });
@@ -742,12 +1053,16 @@ export const test = base.extend<{
       backendStderrFd = openSync(backendStderrPath, "a");
       frontendStderrFd = openSync(frontendStderrPath, "a");
 
-      // 7. Describe the service and lightweight static Web child. The
-      // Runtime Supervisor below is the sole process allowed to create them.
-      const frontendDistDir = readFileSync(
-        path.join(E2E_DIR, ".frontend-dist-dir"),
-        "utf8",
-      ).trim();
+      // 6. Launch pre-compiled service and static Web child with plain Node
+      //    (zero per-test `tsx` cold transpilation) via the Runtime Supervisor.
+      const runMeta = getRunSetupMetadata();
+      const usePrebuiltBackend = existsSync(runMeta.backendEntryPath);
+      const usePrebuiltStaticFrontend = existsSync(runMeta.staticFrontendEntryPath);
+      const nativeBinaryEnv: Record<string, string> = {};
+      for (const [key, value] of Object.entries(runMeta.nativeBinaries)) {
+        if (value) nativeBinaryEnv[key] = value;
+      }
+
       runtimeSupervisor = new RuntimeSupervisor({
         schemaVersion: 1,
         homeDirectory: configDir,
@@ -758,23 +1073,23 @@ export const test = base.extend<{
             // Opt-in diagnosis for native V8 background-GC crashes; assertions
             // and parallel scenario workers remain unchanged.
             ...(process.env.MEADOW_TEST_SINGLE_THREADED_GC === "1" ? ["--single-threaded-gc"] : []),
-            "--import", "tsx", "src/shared/app-shell/index.ts",
+            ...(usePrebuiltBackend
+              ? [runMeta.backendEntryPath]
+              : ["--import", "tsx", "src/shared/app-shell/index.ts"]),
           ],
           cwd: BACKEND_DIR,
           environment: {
             MEADOW_IS_DEV: "true",
             MEADOW_LOG_DIRECTORY_OVERRIDE: logsDirectory,
+            ...nativeBinaryEnv,
             ..._backendExtraEnv,
           },
         },
         web: {
           executable: process.execPath,
-          args: [
-            "--import",
-            "tsx",
-            path.join(E2E_DIR, "src/run/scripts/start_static_frontend.ts"),
-            frontendDistDir,
-          ],
+          args: usePrebuiltStaticFrontend
+            ? [runMeta.staticFrontendEntryPath, runMeta.frontendDistDir]
+            : ["--import", "tsx", path.join(E2E_DIR, "src/run/scripts/start_static_frontend.ts"), runMeta.frontendDistDir],
           cwd: E2E_DIR,
         },
         idleTimeoutMs: 60 * 60 * 1_000,
@@ -793,17 +1108,8 @@ export const test = base.extend<{
       let { backendPort, frontendPort, capability: apiCapability } = runtimeSession;
       const browserLaunchUrl = await createBrowserLaunchUrl(runtimeSession);
 
-      // 9. RuntimeSupervisor.start() already proved the service and Web
-      // client are healthy; the independent MinIO web fixture reported
-      // readiness only after its operating-system-assigned port was bound.
-
-      // 9b. Wait for backend to actually respond to HTTP requests. TCP
-      // accept is not sufficient — under heavy parallel load it has been
-      // observed as bound-but-unresponsive, surfacing as 502s through the
-      // static-frontend proxy (frontend page load).
-      await waitForHttpReady(backendPort, "/api/app-config", 60_000, undefined, true, {
-        "x-meadow-capability": apiCapability,
-      });
+      // RuntimeSupervisor.start() already confirmed both GET /api/health and
+      // the static frontend respond 200 OK over HTTP.
       closeSync(backendStderrFd);
       backendStderrFd = undefined;
       closeSync(frontendStderrFd);
@@ -819,8 +1125,10 @@ export const test = base.extend<{
         webServerPort,
         minioEndpoint,
         minioBucket,
-        localServices: { partition, parts, containers },
+        localServices: { partition, parts: activeParts, containers },
         checkpointPorts: { webServer: webServerPort },
+        homeIndexPath,
+        homeGitIndexPath,
         restartRuntime: async () => {
           const previous = runtimeSupervisor!;
           await previous.shutdown("requested");
@@ -869,7 +1177,7 @@ export const test = base.extend<{
             });
             const cfg = await res.json() as Record<string, unknown>;
             if (cfg[key]) return cfg;
-            await new Promise(r => setTimeout(r, 250));
+            await new Promise(r => setTimeout(r, 25));
           }
           throw new Error(`Timed out waiting for app config key "${key}" after ${timeoutMs}ms`);
         },
@@ -884,7 +1192,7 @@ export const test = base.extend<{
               const cfg = await res.json() as Record<string, unknown>;
               if (cfg[key]) return cfg;
             }
-            await new Promise(r => setTimeout(r, 250));
+            await new Promise(r => setTimeout(r, 25));
           }
           throw new Error(`Timed out waiting for ${providerId} account key "${key}" after ${timeoutMs}ms`);
         },
@@ -902,7 +1210,7 @@ export const test = base.extend<{
               const secrets = YAML.parse(readFileSync(secretPath, "utf8")) as Record<string, unknown>;
               if (secrets[key]) return secrets;
             }
-            await new Promise(r => setTimeout(r, 250));
+            await new Promise(r => setTimeout(r, 25));
           }
           throw new Error(`Timed out waiting for private ${providerId} key "${key}" after ${timeoutMs}ms`);
         },
@@ -920,12 +1228,24 @@ export const test = base.extend<{
             // The descriptor may already have been closed during readiness.
           }
         }
-        await stopWebServer(webServerProc);
         if (runtimeSupervisor) {
           if (leaseAcquired) {
             runtimeSupervisor.leases.release("client", leaseId);
           }
           await runtimeSupervisor.shutdown("requested");
+        }
+        // Promptly remove this scenario's temporary home and checkpoint index
+        // files once artifactDir teardown has copied all logs and snapshots,
+        // keeping peak disk usage small and avoiding a huge end-of-run rmSync.
+        // The app also expands source trees into a cache keyed by the home's
+        // path. Every scenario home is new, so its entries are never reused.
+        const sourceCache = sourceCacheDirectoryForHome(configDir);
+        for (const tempTarget of [baseDir, sourceCache, homeIndexPath, `${homeIndexPath}.lock`, homeGitIndexPath, `${homeGitIndexPath}.lock`]) {
+          try {
+            rmSync(tempTarget, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+          } catch {
+            // Remaining files (if any) are removed at end of run by cli.ts.
+          }
         }
       }
     },
@@ -935,14 +1255,15 @@ export const test = base.extend<{
   artifactDir: [
     async ({ page, testServer, minioS3, bundleMode, executionSurface, executionSurfaces, _tickCaptureRegistry, _expectedErrorWindows: expectedErrorWindows }, use, testInfo) => {
       const { configDir } = testServer;
+      const runMeta = getRunSetupMetadata();
 
       // Create artifact directory
       const artifactDir = getTestArtifactDirectory(testInfo.title);
       mkdirSync(artifactDir, { recursive: true });
       writeFileSync(path.join(artifactDir, 'scenario-identity.json'), JSON.stringify({
         scenarioId: testInfo.annotations.find(annotation => annotation.type === 'scenario-id')?.description,
-        codeRevision: execSync('git rev-parse HEAD', { cwd: REPO_ROOT, encoding: 'utf8' }).trim(),
-        uncommittedCode: Boolean(execSync('git status --porcelain', { cwd: REPO_ROOT, encoding: 'utf8' }).trim()),
+        codeRevision: runMeta.codeRevision,
+        uncommittedCode: runMeta.uncommittedCode,
         testFile: testInfo.file,
       }));
 
@@ -982,7 +1303,7 @@ export const test = base.extend<{
 
       let fastGitBinary: string | null = null;
       try {
-        fastGitBinary = resolveFastGitOpsBinary();
+        fastGitBinary = runMeta.nativeBinaries.FAST_GIT_OPS_PATH || resolveFastGitOpsBinary();
         if (!existsSync(fastGitBinary)) fastGitBinary = null;
       } catch {
         // fast_git_ops not available — ticks will still capture file listings
@@ -991,36 +1312,48 @@ export const test = base.extend<{
       let tickIndex = 0;
       let lastUncommittedContentSignatureByPath = new Map<string, string>();
       let lastIgnoredContentSignatureByPath = new Map<string, string>();
+      const lastStatSignatureByPath = new Map<string, { statKey: string; signature: string }>();
       let lastAdditionalTickDataKey = "";
       const lastListingByField = new Map<string, string>();
       // Cache for gitignored files. The set is a pure function of
       // (.gitignore contents, files on disk), so we can safely reuse the
-      // last result when neither has changed. This matters: running
-      // `git ls-files --ignored` every tick across 16 parallel workers
-      // caused I/O contention that destabilized
-      // unrelated tests (publish-flow, bundle-deletion) with empty-error
-      // timeouts. The cache collapses the steady-state cost to zero
-      // subprocess calls per tick while remaining correct when files
-      // or .gitignore change. .gitignore changes very rarely (it's
-      // written once by AppConfigGitUtils.initRepo and basically never
-      // touched after that); files typically change at only a handful
-      // of ticks per test.
+      // last result when neither has changed.
       let cachedIgnoredFiles: string[] = [];
       let cachedFilesKey = "";
       let cachedGitignoreKey = "";
       const observedBranchCommits = new Set<string>();
+      // `dir-log --limit 1` reports the newest non-merge commit reachable from
+      // HEAD. Its answer can only change when HEAD moves, so it is re-run only
+      // then instead of on every tick.
+      let dirLogHeadRef: string | undefined;
+      let dirLogHeadSha: string | undefined;
       function captureTickSync(options: { finalTick?: boolean } = {}) {
         try {
           const files = listFilesRecursive(configDir, ["logs", ".git"]);
 
           let uncommittedFiles: { path: string; status: string }[] = [];
+          const { gitHeadSha: headRefSha, gitBranchHeads } = readGitRefsDirect(configDir);
+          for (const sha of Object.values(gitBranchHeads)) observedBranchCommits.add(sha);
           let gitHeadSha: string | undefined;
-          let gitBranchHeads: Record<string, string> = {};
-          try {
-            const refs = execFileSync("git", ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/"], { cwd: configDir, encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] });
-            gitBranchHeads = Object.fromEntries(refs.trim().split("\n").filter(Boolean).map(line => line.split(" ")));
-            for (const sha of Object.values(gitBranchHeads)) observedBranchCommits.add(sha);
-          } catch { /* Git may not be initialized on the first tick. */ }
+          if (fastGitBinary && headRefSha) {
+            if (headRefSha !== dirLogHeadRef) {
+              try {
+                const logOut = execFileSync(
+                  fastGitBinary,
+                  ["dir-log", configDir, "--limit", "1"],
+                  { encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] }
+                ).trim();
+                const parsed = JSON.parse(logOut) as { commits: { sha: string }[] };
+                dirLogHeadSha = parsed.commits?.length > 0 ? parsed.commits[0].sha : undefined;
+                dirLogHeadRef = headRefSha;
+              } catch {
+                // git may not be initialized yet; retry on the next tick
+                dirLogHeadSha = undefined;
+                dirLogHeadRef = undefined;
+              }
+            }
+            gitHeadSha = dirLogHeadSha;
+          }
 
           // Which files in the working tree does git consider gitignored?
           // `git ls-files --others --ignored --exclude-standard` returns
@@ -1037,8 +1370,9 @@ export const test = base.extend<{
           }
           if (filesKey !== cachedFilesKey || gitignoreKey !== cachedGitignoreKey) {
             try {
-              const ignoredOut = execSync(
-                `git --git-dir="${configDir}/.git" --work-tree="${configDir}" ls-files --others --ignored --exclude-standard`,
+              const ignoredOut = execFileSync(
+                "git",
+                [`--git-dir=${configDir}/.git`, `--work-tree=${configDir}`, "ls-files", "--others", "--ignored", "--exclude-standard"],
                 { encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] }
               );
               cachedIgnoredFiles = ignoredOut.split("\n").map(s => s.trim()).filter(Boolean);
@@ -1050,10 +1384,11 @@ export const test = base.extend<{
           }
           const ignoredFiles = cachedIgnoredFiles;
 
-          if (fastGitBinary) {
+          if (fastGitBinary && existsSync(path.join(configDir, ".git"))) {
             try {
-              const statusOut = execSync(
-                `"${fastGitBinary}" status "${configDir}"`,
+              const statusOut = execFileSync(
+                fastGitBinary,
+                ["status", configDir],
                 { encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] }
               ).trim();
               const rawFiles: { path: string; status: string }[] = statusOut ? JSON.parse(statusOut) : [];
@@ -1065,18 +1400,6 @@ export const test = base.extend<{
                   status: f.status,
                 }))
                 .filter(f => !f.path.startsWith("logs/") && !f.path.startsWith("logs"));
-            } catch {
-              // git may not be initialized yet
-            }
-            try {
-              const logOut = execSync(
-                `"${fastGitBinary}" dir-log "${configDir}" --limit 1`,
-                { encoding: "utf8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] }
-              ).trim();
-              const parsed = JSON.parse(logOut) as { commits: { sha: string }[] };
-              if (parsed.commits?.length > 0) {
-                gitHeadSha = parsed.commits[0].sha;
-              }
             } catch {
               // git may not be initialized yet
             }
@@ -1132,10 +1455,28 @@ export const test = base.extend<{
                 return capturedBytes;
               }
 
+              // Fast path: if (mtimeMs, size) is unchanged since we already
+              // hashed and emitted this file in lastSignatures, skip reading
+              // and SHA-256 hashing its bytes.
+              const statKey = `${stat.mtimeMs}:${stat.size}`;
+              const prevSig = lastSignatures.get(relPath);
+              const cachedStat = lastStatSignatureByPath.get(relPath);
+              if (
+                prevSig !== undefined
+                && !prevSig.startsWith("deferred:")
+                && cachedStat
+                && cachedStat.statKey === statKey
+                && cachedStat.signature === prevSig
+              ) {
+                currentSignatures.set(relPath, prevSig);
+                return capturedBytes;
+              }
+
               const bytes = readFileSync(resolved);
               const hash = createHash("sha256").update(bytes).digest("hex");
               const signature = `sha256:${hash}:size=${stat.size}`;
-              if (signature === lastSignatures.get(relPath)) {
+              lastStatSignatureByPath.set(relPath, { statKey, signature });
+              if (signature === prevSig) {
                 currentSignatures.set(relPath, signature);
                 return capturedBytes;
               }
@@ -1327,12 +1668,9 @@ export const test = base.extend<{
         sharedObjectsDirectory: path.join(path.dirname(artifactDir), SHARED_OBJECTS_DIRECTORY),
         excludedTopLevel: ["logs*"],
         finalStatusPath: path.join(artifactDir, MEADOW_HOME_FINAL_STATUS_FILE),
+        // A fresh index: the checkpoints' warm index uses different excludes.
+        observedBranchCommits,
       });
-
-      // Artifact-only references retain replaced candidate revisions for tick replay.
-      for (const sha of observedBranchCommits) {
-        execFileSync("git", ["update-ref", `refs/meadow-e2e/observed/${sha}`, sha], { cwd: meadowHomeStateRepo });
-      }
 
       // Write frontend log
       writeFileSync(
@@ -1521,12 +1859,11 @@ export const test = base.extend<{
     });
   },
 
-  checkpoint: async ({ page, artifactDir, testServer, minioS3, fixtureHome, _additionalCheckpointHandlers, _tickCaptureRegistry, _keyFrameRecorder }, use, testInfo) => {
-    // --- Setup: init repos ---
+  checkpoint: async ({ page, artifactDir, testServer, fixtureHome, _additionalCheckpointHandlers, _tickCaptureRegistry, _keyFrameRecorder }, use, testInfo) => {
+    // --- Setup ---
 
     const { minioEndpoint, configDir } = testServer;
-    const codeRevision = execSync("git rev-parse HEAD", { cwd: REPO_ROOT, encoding: "utf8" }).trim();
-    const uncommittedCode = Boolean(execSync("git status --porcelain", { cwd: REPO_ROOT, encoding: "utf8" }).trim());
+    const { codeRevision, uncommittedCode } = getRunSetupMetadata();
     const uncommittedLogPath = path.join(artifactDir, "meadowHome-uncommitted.jsonl");
     const checkpointRepo = path.join(artifactDir, CHECKPOINT_REPO_DIRECTORY);
 
@@ -1536,21 +1873,20 @@ export const test = base.extend<{
     rmSync(checkpointRepo, { recursive: true, force: true });
     rmSync(uncommittedLogPath, { force: true });
 
-    let minioStateRepo: string | null = null;
-    let minioTimelinePath: string | null = null;
-
-    if (minioEndpoint) {
-      minioStateRepo = path.join(artifactDir, "minio-state-repo");
+    const minioStateRepo = minioEndpoint ? path.join(artifactDir, "minio-state-repo") : null;
+    const minioTimelinePath = minioStateRepo ? path.join(minioStateRepo, "timeline.jsonl") : null;
+    let minioRepoInitialized = false;
+    if (minioStateRepo) {
       rmSync(minioStateRepo, { recursive: true, force: true });
-      minioTimelinePath = path.join(minioStateRepo, "timeline.jsonl");
-      const objectsDir = path.join(minioStateRepo, "objects");
-      mkdirSync(objectsDir, { recursive: true });
+      mkdirSync(path.join(minioStateRepo, "objects"), { recursive: true });
       initGitRepo(minioStateRepo, "minio-checkpoint");
+      minioRepoInitialized = true;
     }
 
     // --- The checkpoint function ---
 
     const checkpoints: RecordedCheckpoint[] = [];
+    let lastCheckpointSummary: { index: number; commit: string } | null = null;
     const checkpointMetadataPath = path.join(artifactDir, 'checkpoints.json');
     writeFileSync(checkpointMetadataPath, '[]');
     const checkpointFn = async (text: string | ConceptText, options: CheckpointOptions = {}) => {
@@ -1560,53 +1896,12 @@ export const test = base.extend<{
       const checkpointId = checkpoints.length + 1;
       const checkpointHome = target?.homeDirectory ?? configDir;
       const checkpointPartition = target?.partition ?? testServer.localServices.partition;
-      const storage = target && minioEndpoint ? new MinioS3(minioEndpoint, minioBucketName(checkpointPartition), expect) : minioS3;
-      // MinIO capture
-      if (minioStateRepo && minioTimelinePath) {
-        try {
-          const objectsDir = path.join(minioStateRepo, "objects");
-          const keys = await storage.listKeys();
-
-          // Clear and re-download to handle deletions
-          if (existsSync(objectsDir)) {
-            rmSync(objectsDir, { recursive: true });
-          }
-          mkdirSync(objectsDir, { recursive: true });
-
-          // Bound concurrent reads so large publications do not pay one
-          // network round trip per object at every checkpoint.
-          for (let offset = 0; offset < keys.length; offset += 8) {
-            const results = await Promise.allSettled(keys.slice(offset, offset + 8).map(async key => {
-              let content: string;
-              try {
-                content = await storage.getObjectContent(key);
-              } catch (err) {
-                const code = typeof err === "object" && err !== null && "Code" in err
-                  ? (err as { Code?: string }).Code
-                  : undefined;
-                if (code === "NoSuchKey") return;
-                throw err;
-              }
-              const filePath = path.join(objectsDir, key);
-              mkdirSync(path.dirname(filePath), { recursive: true });
-              writeFileSync(filePath, content);
-            }));
-            const failed = results.find(result => result.status === "rejected");
-            if (failed?.status === "rejected") throw failed.reason;
-          }
-          gitCommitIfChanged(minioStateRepo, message, minioTimelinePath);
-        } catch (err) {
-          console.error("minio checkpoint error:", err);
-        } finally {
-          if (storage !== minioS3) storage.destroy();
-        }
-      }
 
       // Check for uncommitted files in the app's configDir.
       const gitDir = path.join(checkpointHome, ".git");
       if (existsSync(gitDir)) {
         try {
-          const statusOutput = execSync("git status --porcelain -z", {
+          const statusOutput = execFileSync("git", ["status", "--porcelain", "-z"], {
             cwd: checkpointHome,
             encoding: "utf8",
           });
@@ -1628,18 +1923,15 @@ export const test = base.extend<{
         }
       }
 
-      // Let layered fixtures contribute their own checkpoint capture.
-      for (const handler of target ? [] : _additionalCheckpointHandlers) {
-        await handler(message);
-      }
-
       // The App Place the page is at, and every open dialog, so a fork can
       // open the same screen and escaped dialogs are caught.
       const screen = await readPlaceAndDialogs(page);
 
-      // Capture a restorable saved state: the whole home plus every Local
-      // Services partition, so Dev Tools can open (fork) this exact moment.
-      await captureCheckpoint({
+      // Capture a restorable saved state: the whole home plus active Local
+      // Services partitions in a single pass. State-repo mirrors (MinIO and
+      // extension handlers) read directly from the captured part staging dirs
+      // via afterPartsCaptured so backing services are never queried twice.
+      const captured = await captureCheckpoint({
         ...screen,
         repo: checkpointRepo,
         homeDirectory: checkpointHome,
@@ -1653,7 +1945,42 @@ export const test = base.extend<{
         fixtureHome,
         scenario: testInfo.title,
         sharedObjectsDirectory: path.join(path.dirname(artifactDir), SHARED_OBJECTS_DIRECTORY),
+        ...(target ? {} : {
+          homeIndexPath: testServer.homeIndexPath,
+          homeGitIndexPath: testServer.homeGitIndexPath,
+        }),
+        previousCheckpoint: lastCheckpointSummary,
+        afterPartsCaptured: async (capturedParts) => {
+          const minioSnap = capturedParts.minio;
+          if (minioStateRepo && minioTimelinePath && minioSnap && (minioSnap.hasState || minioRepoInitialized)) {
+            try {
+              if (!minioRepoInitialized) {
+                mkdirSync(path.join(minioStateRepo, "objects"), { recursive: true });
+                initGitRepo(minioStateRepo, "minio-checkpoint");
+                minioRepoInitialized = true;
+              }
+              const objectsDir = path.join(minioStateRepo, "objects");
+              if (existsSync(objectsDir)) {
+                rmSync(objectsDir, { recursive: true });
+              }
+              const capturedObjectsDir = path.join(minioSnap.directory, "objects");
+              if (existsSync(capturedObjectsDir)) {
+                cpSync(capturedObjectsDir, objectsDir, { recursive: true });
+              } else {
+                mkdirSync(objectsDir, { recursive: true });
+              }
+              gitCommitIfChanged(minioStateRepo, message, minioTimelinePath);
+            } catch (err) {
+              console.error("minio checkpoint error:", err);
+            }
+          }
+
+          for (const handler of target ? [] : _additionalCheckpointHandlers) {
+            await handler(message, { capturedParts });
+          }
+        },
       });
+      lastCheckpointSummary = { index: captured.index, commit: captured.commit };
 
       // Every open dialog must be a linkable App Place or a declared transient.
       const escaped = screen.openDialogs?.filter(dialog => dialog.classification === "unaddressable") ?? [];
@@ -1680,7 +2007,7 @@ export const test = base.extend<{
 
     // MinIO history is read through git; its objects join the run's shared
     // store and the downloaded object files are dropped.
-    if (minioStateRepo && existsSync(path.join(minioStateRepo, ".git"))) {
+    if (minioRepoInitialized && minioStateRepo && existsSync(path.join(minioStateRepo, ".git"))) {
       moveObjectsToSharedStore(
         path.join(minioStateRepo, ".git"),
         path.join(path.dirname(artifactDir), SHARED_OBJECTS_DIRECTORY)
@@ -1699,7 +2026,7 @@ export const test = base.extend<{
         );
       }
       // Use -z so paths are NUL-separated and never quoted/escaped.
-      const out = execSync("git status --porcelain -z", {
+      const out = execFileSync("git", ["status", "--porcelain", "-z"], {
         cwd: configDir,
         encoding: "utf8",
       });
@@ -1778,8 +2105,7 @@ export const test = base.extend<{
   _keyFrameRecorder: async ({ page, artifactDir }, use) => {
     const keyFrames: RecordedKeyFrame[] = [];
     writeFileSync(path.join(artifactDir, 'keyframes.json'), '[]');
-    const codeRevision = execSync("git rev-parse HEAD", { cwd: REPO_ROOT, encoding: "utf8" }).trim();
-    const uncommittedCode = Boolean(execSync("git status --porcelain", { cwd: REPO_ROOT, encoding: "utf8" }).trim());
+    const { codeRevision, uncommittedCode } = getRunSetupMetadata();
 
     const docIdCounts = new Map<string, number>();
 

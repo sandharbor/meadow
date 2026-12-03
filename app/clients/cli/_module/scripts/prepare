@@ -3,9 +3,14 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 stamp="node_modules/.prepare_install_stamp"
-if [[ ! -f "$stamp" || ! -d node_modules || package-lock.json -nt "$stamp" ]]; then
+if [[ ! -f "$stamp" || ! -d node_modules || package.json -nt "$stamp" || package-lock.json -nt "$stamp" ]]; then
   npm install --force
   touch "$stamp"
 fi
 
-npm run build
+build_stamp="dist/.prepare_build_stamp"
+if [[ ! -f "$build_stamp" || ! -f dist/meadow.cjs || ! -f ../../runtime/supervisor/dist/meadow-runtime-supervisor.cjs || package.json -nt "$build_stamp" || package-lock.json -nt "$build_stamp" || ../../runtime/supervisor/package.json -nt "$build_stamp" || ../../runtime/supervisor/package-lock.json -nt "$build_stamp" ]] || \
+   [[ -n "$(find src ../../runtime/supervisor/src ../../shared_code ../../contracts -name node_modules -prune -o -newer "$build_stamp" -print -quit 2>/dev/null)" ]]; then
+  npm run build
+  touch "$build_stamp"
+fi

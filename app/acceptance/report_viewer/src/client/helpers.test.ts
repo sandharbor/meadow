@@ -37,6 +37,12 @@ describe('video frame navigation', () => {
     expect(adjacentVideoFrameTime(1.04, 5, -1)).toBe(1)
   })
 
+  it('steps by the frame rate the scenario was recorded at', () => {
+    expect(adjacentVideoFrameTime(1.01, 5, 1, 10)).toBe(1.1)
+    expect(adjacentVideoFrameTime(1.01, 5, -1, 10)).toBe(0.9)
+    expect(adjacentVideoFrameTime(5, 5, -1, 10)).toBe(4.8)
+  })
+
   it('keeps stepping when the browser reports a seek one microsecond short', () => {
     expect(adjacentVideoFrameTime(8.199999, 10, 1)).toBe(8.24)
     expect(adjacentVideoFrameTime(8.199999, 10, -1)).toBe(8.16)

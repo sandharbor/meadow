@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { execSync, execFileSync } from "child_process";
+import { execFileSync } from "child_process";
 import { existsSync } from "fs";
 import path from "path";
 import type { Expect } from "@playwright/test";
@@ -47,7 +47,7 @@ export class MeadowHomeGit {
 
   /** Run fast_git_ops status and return the list of uncommitted files. */
   private getUncommittedFiles(): { path: string; status: string }[] {
-    const output = execSync(`"${this.binaryPath}" status "${this.configDir}"`, {
+    const output = execFileSync(this.binaryPath, ["status", this.configDir], {
       encoding: "utf8",
       timeout: 30_000,
     }).trim();
@@ -61,7 +61,7 @@ export class MeadowHomeGit {
    *
    * @param dirPath — absolute path to a directory within configDir to check
    */
-  async expectDirFullyCommitted(dirPath: string, { retries = 10, delayMs = 1000 } = {}) {
+  async expectDirFullyCommitted(dirPath: string, { retries = 200, delayMs = 50 } = {}) {
     let uncommitted: { path: string; status: string }[] = [];
     for (let attempt = 0; attempt <= retries; attempt++) {
       const all = this.getUncommittedFiles();

@@ -14,20 +14,14 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { spawnSync } from "child_process";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync, rmSync, unlinkSync } from "fs";
+import { spawn } from "child_process";
+import { existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, rmSync } from "fs";
 import os from "os";
 import path from "path";
 import { performance } from "perf_hooks";
-import { assembleRun } from "./artifacts/assemble.ts";
-import { reportPlaceCoverage } from "./artifacts/placeCoverage.ts";
-import { loadDocumentRegistry } from '../../../concepts/loadRegistry.js';
-import { declaredScenarioAreaIds } from './artifacts/declaredScenarioAreas.ts';
 
 const E2E_DIR = path.join(import.meta.dirname, '..');
-const registry = await loadDocumentRegistry();
 const extensionMounted = existsSync(path.join(import.meta.dirname, '../../../concepts/meadow-extension/index.ts'));
-const appAreaConcepts = registry.appAreas;
 // Recursively count *.spec.ts files under a directory. Playwright's testDir
 // recurses into subdirectories (e.g. tests/meadow-extension/), so the
 // guardrail needs to match. Symlinks to directories are followed because
@@ -47,12 +41,11 @@ function countSpecFiles(dir: string): number {
 }
 const ARTIFACTS_BASE = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
 
-const allAcceptanceConcepts = registry.acceptanceConcepts;
-const exportNameToConceptId = registry.exportNameToId;
-
-const acceptanceIds = new Set(allAcceptanceConcepts.map(concept => concept.id));
-
-function extractImportedConceptIds(testSource: string, acceptedIds: ReadonlySet<string>): string[] {
+function extractImportedConceptIds(
+  testSource: string,
+  acceptedIds: ReadonlySet<string>,
+  exportNameToConceptId: ReadonlyMap<string, string>
+): string[] {
   const re = /import\s+\{([^}]+)\}\s+from\s+["'][^"']*concepts[^"']*["']/g;
   const ids: string[] = [];
   const seen = new Set<string>();
@@ -69,8 +62,6 @@ function extractImportedConceptIds(testSource: string, acceptedIds: ReadonlySet<
   return ids;
 }
 
-const extractAcceptanceConceptIds = (source: string) => extractImportedConceptIds(source, acceptanceIds);
-
 function listSpecFiles(dir: string): string[] {
   const files: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -85,13 +76,242 @@ function listSpecFiles(dir: string): string[] {
   return files;
 }
 
-function resolveSpecFilesForScenarios(scenarioIds: string[]): string[] {
+function normalizeSpecRelPath(filePath: string, testsDir: string): string | null {
+  const normalized = filePath.replace(/\\/g, "/");
+  const rel = path.relative(testsDir, filePath).replace(/\\/g, "/");
+  if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+    return rel;
+  }
+  const marker = "/tests/";
+  const idx = normalized.lastIndexOf(marker);
+  return idx !== -1 ? normalized.slice(idx + marker.length) : null;
+}
+
+/**
+ * Each spec's most recent recorded duration. Newer runs win; older runs fill
+ * in specs a newer, partial run (a `--spec` run, say) did not include.
+ */
+function loadHistoricalSpecDurations(testsDir: string, wanted: ReadonlySet<string>): Map<string, number> {
+  const covered = (durations: Map<string, number>) => [...wanted].filter(rel => durations.has(rel)).length >= wanted.size * 0.95;
+  const durations = new Map<string, number>();
+  if (!existsSync(ARTIFACTS_BASE)) return durations;
+
+  let runDirs: string[];
+  try {
+    // Only timestamped run directories; other entries (report-viewer
+    // fixtures, for example) sort after them and are not runs of this suite.
+    runDirs = readdirSync(ARTIFACTS_BASE)
+      .filter((d) => /^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$/.test(d))
+      .sort()
+      .reverse();
+  } catch {
+    return durations;
+  }
+
+  let completedRunsChecked = 0;
+  for (const runName of runDirs) {
+    if (completedRunsChecked >= 20) break;
+    const runPath = path.join(ARTIFACTS_BASE, runName);
+    try {
+      if (!statSync(runPath).isDirectory()) continue;
+    } catch {
+      continue;
+    }
+
+    // Fast path: single run-level spec duration map written by assembleRun().
+    const summaryPath = path.join(runPath, "__spec-durations.json");
+    if (existsSync(summaryPath)) {
+      try {
+        const parsed = JSON.parse(readFileSync(summaryPath, "utf8")) as { specs?: Record<string, number> };
+        if (parsed.specs && typeof parsed.specs === "object") {
+          completedRunsChecked++;
+          for (const [rel, dur] of Object.entries(parsed.specs)) {
+            if (!durations.has(rel) && typeof dur === "number" && dur > 0) {
+              durations.set(rel, dur);
+            }
+          }
+          if (covered(durations)) break;
+          continue;
+        }
+      } catch {
+        // Fall through to scanning scenario directories.
+      }
+    }
+
+    if (!existsSync(path.join(runPath, "run-report-meta.json"))) continue;
+    completedRunsChecked++;
+
+    let scenarioDirs: string[];
+    try {
+      scenarioDirs = readdirSync(runPath).filter((d) => !d.startsWith("__"));
+    } catch {
+      continue;
+    }
+
+    for (const dir of scenarioDirs) {
+      const scenarioPath = path.join(runPath, dir);
+      const testFilePath = path.join(scenarioPath, "test-file.txt");
+      if (!existsSync(testFilePath)) continue;
+      let rel: string | null = null;
+      try {
+        rel = normalizeSpecRelPath(readFileSync(testFilePath, "utf8").trim(), testsDir);
+      } catch {
+        continue;
+      }
+      if (!rel || durations.has(rel)) continue;
+
+      let duration: number | null = null;
+      const reportMetaPath = path.join(scenarioPath, "report-meta.json");
+      if (existsSync(reportMetaPath)) {
+        try {
+          const meta = JSON.parse(readFileSync(reportMetaPath, "utf8")) as {
+            scenarioInfo?: { duration?: number | null };
+          };
+          if (typeof meta.scenarioInfo?.duration === "number" && meta.scenarioInfo.duration > 0) {
+            duration = meta.scenarioInfo.duration;
+          }
+        } catch {
+          // Fallback to start/end files below.
+        }
+      }
+      if (duration === null) {
+        const startPath = path.join(scenarioPath, "start-time.txt");
+        const endPath = path.join(scenarioPath, "end-time.txt");
+        if (existsSync(startPath) && existsSync(endPath)) {
+          try {
+            const startMs = new Date(readFileSync(startPath, "utf8").trim()).getTime();
+            const endMs = new Date(readFileSync(endPath, "utf8").trim()).getTime();
+            if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+              duration = (endMs - startMs) / 1000;
+            }
+          } catch {
+            // skip
+          }
+        }
+      }
+      if (duration !== null && duration > 0) {
+        durations.set(rel, duration);
+      }
+    }
+
+    if (covered(durations)) break;
+  }
+
+  return durations;
+}
+
+/** One Playwright project in the run's schedule; see playwright.config.ts. */
+interface ScheduleTier {
+  name: string;
+  specs: string[];
+  workers?: number;
+}
+
+/**
+ * Orders the run longest-first by splitting spec files into Playwright
+ * projects, which Playwright dispatches in order:
+ *
+ *   1. one project per serial group, limited to one worker, so the group's
+ *      specs run one after another from the start without idle workers
+ *      waiting on the group's lock;
+ *   2. the longest specs, limited to half the workers so these heavy specs
+ *      share the machine with lighter ones instead of all slowing down
+ *      together;
+ *   3. the next longest specs, and specs with no recorded duration;
+ *   4. everything else (the config's remainder project).
+ *
+ * The run then ends on short specs instead of a lone long straggler. Each
+ * worker restarts when it moves to another project, so there are few tiers.
+ */
+function buildSpecSchedule(testsDir: string, candidateSpecFiles: string[]): ScheduleTier[] {
+  if (candidateSpecFiles.length < 24) return [];
+
+  const rels = candidateSpecFiles.map(specFile => path.relative(testsDir, specFile).replace(/\\/g, "/"));
+  const durations = loadHistoricalSpecDurations(testsDir, new Set(rels));
+  const serialGroups = new Map<string, string[]>();
+  const timed: { rel: string; duration: number }[] = [];
+  const untimed: string[] = [];
+  for (const specFile of candidateSpecFiles) {
+    const rel = path.relative(testsDir, specFile).replace(/\\/g, "/");
+    let serialGroup: string | undefined;
+    try {
+      serialGroup = /\bserialGroup\s*:\s*["'`]([^"'`]+)["'`]/.exec(readFileSync(specFile, "utf8"))?.[1];
+    } catch {
+      // Unreadable specs are scheduled like any other.
+    }
+    if (serialGroup) {
+      serialGroups.set(serialGroup, [...(serialGroups.get(serialGroup) ?? []), rel]);
+      continue;
+    }
+    const duration = durations.get(rel);
+    if (duration === undefined) untimed.push(rel);
+    else timed.push({ rel, duration });
+  }
+  timed.sort((a, b) => b.duration - a.duration || a.rel.localeCompare(b.rel));
+
+  const tiers: ScheduleTier[] = [...serialGroups].map(([group, specs]) => ({
+    name: `serial-${group}`,
+    // Longest first within the group, so its chain finishes as early as it can.
+    specs: specs.sort((a, b) => (durations.get(b) ?? Infinity) - (durations.get(a) ?? Infinity) || a.localeCompare(b)),
+    workers: 1,
+  }));
+  if (timed.length > 0) {
+    const workers = parseInt(process.env.E2E_WORKERS || "", 10) || Math.min(os.cpus().length, 12);
+    const longestCount = Math.ceil(timed.length * 0.12);
+    const longCount = Math.ceil(timed.length * 0.2);
+    tiers.push({
+      name: "longest",
+      specs: timed.slice(0, longestCount).map(entry => entry.rel),
+      workers: Math.max(1, Math.ceil(workers / 2)),
+    });
+    // A spec with no recorded duration may be long, so it starts early too.
+    tiers.push({ name: "long", specs: [...timed.slice(longestCount, longestCount + longCount).map(entry => entry.rel), ...untimed] });
+  }
+  return tiers.filter(tier => tier.specs.length > 0);
+}
+
+function cleanupRunTempDirAsync(safeRunId: string): void {
+  const runTempDir = path.join(os.tmpdir(), "meadow_parallel", safeRunId);
+  if (!existsSync(runTempDir)) return;
+
+  const cleanupDir = `${runTempDir}.cleanup-${process.pid}`;
+  let targetDir = runTempDir;
+  try {
+    renameSync(runTempDir, cleanupDir);
+    targetDir = cleanupDir;
+  } catch {
+    // Fall back to removing in place if rename fails.
+  }
+
+  if (process.platform !== "win32") {
+    try {
+      const child = spawn("rm", ["-rf", targetDir], {
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+      return;
+    } catch {
+      // Fall back to synchronous removal below.
+    }
+  }
+
+  try {
+    rmSync(targetDir, { recursive: true, force: true });
+  } catch { /* ignore */ }
+}
+
+function resolveSpecFilesForScenarios(
+  scenarioIds: string[],
+  acceptedIds: ReadonlySet<string>,
+  exportNameToConceptId: ReadonlyMap<string, string>
+): string[] {
   const testsDir = path.join(E2E_DIR, "tests");
   const matchingFiles: Set<string> = new Set();
 
   for (const specFile of listSpecFiles(testsDir)) {
     const source = readFileSync(specFile, "utf8");
-    const conceptIds = extractAcceptanceConceptIds(source);
+    const conceptIds = extractImportedConceptIds(source, acceptedIds, exportNameToConceptId);
     if (scenarioIds.some((id) => conceptIds.includes(id))) {
       matchingFiles.add(specFile);
     }
@@ -100,7 +320,11 @@ function resolveSpecFilesForScenarios(scenarioIds: string[]): string[] {
   return [...matchingFiles];
 }
 
-function resolveSpecFilesForAppAreas(appAreaIds: string[]): string[] {
+async function resolveSpecFilesForAppAreas(
+  appAreaIds: string[],
+  exportNameToConceptId: ReadonlyMap<string, string>
+): Promise<string[]> {
+  const { declaredScenarioAreaIds } = await import("./artifacts/declaredScenarioAreas.ts");
   const testsDir = path.join(E2E_DIR, "tests");
   const matchingFiles: Set<string> = new Set();
 
@@ -377,6 +601,10 @@ if (highlighted) {
 // Validate and resolve --scenarios
 let scenarioSpecFiles: string[] | undefined;
 if (scenarios) {
+  const { loadDocumentRegistry } = await import("../../../concepts/loadRegistry.js");
+  const registry = await loadDocumentRegistry();
+  const allAcceptanceConcepts = registry.acceptanceConcepts;
+  const acceptanceIds = new Set(allAcceptanceConcepts.map((concept) => concept.id));
   const validIds = allAcceptanceConcepts.map((concept) => concept.id);
   const invalidIds = scenarios.filter((s) => !validIds.includes(s));
   if (invalidIds.length > 0) {
@@ -384,7 +612,7 @@ if (scenarios) {
     console.error(`\nAvailable acceptance concept IDs:\n  ${validIds.join("\n  ")}`);
     process.exit(1);
   }
-  scenarioSpecFiles = resolveSpecFilesForScenarios(scenarios);
+  scenarioSpecFiles = resolveSpecFilesForScenarios(scenarios, acceptanceIds, registry.exportNameToId);
   if (scenarioSpecFiles.length === 0) {
     console.error(`ERROR: No spec files found that import concept(s): ${scenarios.join(", ")}`);
     process.exit(1);
@@ -395,14 +623,16 @@ if (scenarios) {
 // Validate and resolve --areas
 let appAreaSpecFiles: string[] | undefined;
 if (appAreas) {
-  const validIds: string[] = appAreaConcepts.map((concept) => concept.id);
+  const { loadDocumentRegistry } = await import("../../../concepts/loadRegistry.js");
+  const registry = await loadDocumentRegistry();
+  const validIds: string[] = registry.appAreas.map((concept) => concept.id);
   const invalidIds = appAreas.filter((s) => !validIds.includes(s));
   if (invalidIds.length > 0) {
     console.error(`ERROR: Unknown app area ID(s): ${invalidIds.join(", ")}`);
     console.error(`\nAvailable app area IDs:\n  ${validIds.join("\n  ")}`);
     process.exit(1);
   }
-  appAreaSpecFiles = resolveSpecFilesForAppAreas(appAreas);
+  appAreaSpecFiles = await resolveSpecFilesForAppAreas(appAreas, registry.exportNameToId);
   if (appAreaSpecFiles.length === 0) {
     console.error(`ERROR: No spec files found for app area(s): ${appAreas.join(", ")}`);
     process.exit(1);
@@ -410,48 +640,111 @@ if (appAreas) {
   console.log(`Filtering to ${appAreaSpecFiles.length} spec file(s) for app area(s): ${appAreas.join(", ")}`);
 }
 
-// Step 1: Run Playwright
+// Step 1: Run Playwright (with LPT scheduling from latest historical run)
 const totalStart = performance.now();
 console.log(`\nE2E run: ${runId}\n`);
-const playwrightArgs = ["playwright", "test"];
+const testsDir = path.join(E2E_DIR, "tests");
+const safeRunId = runId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "default";
+
+const candidateSpecFiles =
+  scenarioSpecFiles ?? appAreaSpecFiles ?? selectedSpecFiles ?? listSpecFiles(testsDir);
+const scheduleTiers = buildSpecSchedule(testsDir, candidateSpecFiles);
+
+let scheduleFile: string | undefined;
+if (scheduleTiers.length > 0) {
+  scheduleFile = path.join(os.tmpdir(), `meadow-e2e-schedule-${safeRunId}-${process.pid}.json`);
+  writeFileSync(scheduleFile, JSON.stringify(scheduleTiers), "utf8");
+  console.log(`Schedule: ${scheduleTiers.map(tier => `${tier.name} ${tier.specs.length}`).join(", ")}, then the rest`);
+}
+
+const localPlaywright = path.join(
+  E2E_DIR,
+  "node_modules",
+  ".bin",
+  process.platform === "win32" ? "playwright.cmd" : "playwright"
+);
+const useLocalPlaywright = existsSync(localPlaywright);
+const playwrightCommand = useLocalPlaywright
+  ? localPlaywright
+  : process.platform === "win32"
+    ? "npx.cmd"
+    : "npx";
+const playwrightArgs = useLocalPlaywright ? ["test"] : ["playwright", "test"];
 if (grep) {
   playwrightArgs.push("--grep", grep);
 }
-if (scenarioSpecFiles) {
-  playwrightArgs.push(...scenarioSpecFiles);
+if (scenarioSpecFiles || appAreaSpecFiles || selectedSpecFiles) {
+  playwrightArgs.push(...candidateSpecFiles);
 }
-if (appAreaSpecFiles) {
-  playwrightArgs.push(...appAreaSpecFiles);
-}
-if (selectedSpecFiles) {
-  playwrightArgs.push(...selectedSpecFiles);
-}
-const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
-const result = spawnSync(npxCommand, playwrightArgs, {
-  cwd: E2E_DIR,
-  env: {
-    ...process.env,
-    // A mounted extension layer makes this the composed distribution, whose
-    // default publishing provider some scenarios rely on. The workspace's
-    // scripts/e2e.sh exports this too; running slowcheck directly must match.
-    ...(extensionMounted && !process.env.MEADOW_BUILD_PERSPECTIVE && { MEADOW_BUILD_PERSPECTIVE: "composed" }),
-    E2E_RUN_ID: runId,
-  },
-  stdio: "inherit",
-});
 
-const playwrightExitCode = result.status ?? 1;
+// Git flushes each pack it writes to stable storage, and on macOS every flush
+// is a full device-cache flush that stalls file operations machine-wide,
+// including the browsers recording scenarios. Scenario homes are discarded
+// and a run's artifacts can be produced again, so git in this run, in the
+// scenarios and in artifact assembly writes without flushing.
+const gitConfigCount = Number(process.env.GIT_CONFIG_COUNT ?? 0);
+process.env.GIT_CONFIG_COUNT = String(gitConfigCount + 1);
+process.env[`GIT_CONFIG_KEY_${gitConfigCount}`] = "core.fsync";
+process.env[`GIT_CONFIG_VALUE_${gitConfigCount}`] = "none";
+
+let playwrightExitCode = 1;
+try {
+  // Pack the scenarios' shared git objects while they run, so the end of the
+  // run only packs what the last scenarios wrote.
+  const { stageSharedObjectPack, SHARED_OBJECTS_DIRECTORY } = await import("./run/stateRepoCompaction.ts");
+  const sharedObjectsDirectory = path.join(ARTIFACTS_BASE, runId, SHARED_OBJECTS_DIRECTORY);
+  let stagingPass: Promise<unknown> = Promise.resolve();
+  const stagingTimer = setInterval(() => {
+    stagingPass = stagingPass
+      .then(() => stageSharedObjectPack(sharedObjectsDirectory, 4000))
+      .catch(error => console.log(`  Staged object packing failed (${error}); the final pack covers it.`));
+  }, 30_000);
+  const playwright = spawn(playwrightCommand, playwrightArgs, {
+    cwd: E2E_DIR,
+    env: {
+      ...process.env,
+      // A mounted extension layer makes this the composed distribution, whose
+      // default publishing provider some scenarios rely on.
+      ...(extensionMounted && !process.env.MEADOW_BUILD_PERSPECTIVE && { MEADOW_BUILD_PERSPECTIVE: "composed" }),
+      E2E_RUN_ID: runId,
+      ...(scheduleFile && { E2E_SCHEDULE_FILE: scheduleFile }),
+      // Scenario homes are discarded, so durable writes skip the flush to
+      // stable storage. Each flush is a full device-cache flush on macOS
+      // that stalls file operations in every parallel scenario.
+      MEADOW_SKIP_STORAGE_FLUSH: "1",
+    },
+    stdio: "inherit",
+  });
+  const result = await new Promise<{ status: number | null }>((resolve) => {
+    playwright.on("error", () => resolve({ status: 1 }));
+    playwright.on("close", (status) => resolve({ status }));
+  });
+  clearInterval(stagingTimer);
+  await stagingPass;
+  playwrightExitCode = result.status ?? 1;
+} finally {
+  if (scheduleFile) {
+    try {
+      rmSync(scheduleFile, { force: true });
+    } catch { /* ignore */ }
+  }
+}
 const playwrightMs = performance.now() - totalStart;
+
+// Kick off non-blocking temp directory cleanup immediately after Playwright exits
+// so any leftover scenario temp dirs are reclaimed in parallel with assembly
+// without blocking CLI exit.
+cleanupRunTempDirAsync(safeRunId);
 
 // Step 2: Assemble artifacts (even if tests failed, to capture what we can)
 const assembleStart = performance.now();
+const { assembleRun } = await import("./artifacts/assemble.ts");
 await assembleRun(runId);
 const assembleMs = performance.now() - assembleStart;
 
 const artifactsDir = path.join(ARTIFACTS_BASE, runId);
 
 // Step 3: Guardrail — verify every spec produced an artifact directory
-const testsDir = path.join(E2E_DIR, "tests");
 const specCount = countSpecFiles(testsDir);
 const artifactCount = existsSync(artifactsDir)
   ? readdirSync(artifactsDir).filter((d) => !d.startsWith("__") && statSync(path.join(artifactsDir, d)).isDirectory()).length
@@ -468,6 +761,7 @@ if (!grep && !specs && !scenarios && !appAreas && specCount !== artifactCount) {
 }
 
 // Step 3b: App Place coverage — a full run fails when a surface has no click path.
+const { reportPlaceCoverage } = await import("./artifacts/placeCoverage.ts");
 const placeCoverageHeld = reportPlaceCoverage(artifactsDir, !grep && !specs && !scenarios && !appAreas);
 
 // Step 4: Write run-level notes and filter/highlight metadata
@@ -503,16 +797,6 @@ console.log(`\n--- E2E Timing ---`);
 console.log(`  Playwright tests:   ${(playwrightMs / 1000).toFixed(1)}s`);
 console.log(`  Artifact assembly:  ${(assembleMs / 1000).toFixed(1)}s`);
 console.log(`  Total wall-clock:   ${(totalMs / 1000).toFixed(1)}s`);
-
-// Step 6: Clean up temp files
-const safeRunId =
-  runId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "default";
-try {
-  rmSync(path.join(os.tmpdir(), "meadow_parallel", safeRunId), {
-    recursive: true,
-    force: true,
-  });
-} catch { /* ignore */ }
 
 // Propagate Playwright exit code
 if (playwrightExitCode !== 0) {

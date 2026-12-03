@@ -127,7 +127,16 @@ export const minioPart: LocalServicePart = {
       // a serial round trip for every file in every saved checkpoint.
       for (let offset = 0; offset < keys.length; offset += 8) {
         const results = await Promise.allSettled(keys.slice(offset, offset + 8).map(async key => {
-          const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          let result;
+          try {
+            result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+          } catch (error) {
+            // The app may still be deleting objects when a checkpoint is
+            // taken. An object deleted after the listing is not part of the
+            // state being captured.
+            if ((error as { name?: string }).name === "NoSuchKey") return;
+            throw error;
+          }
           const bytes = Buffer.from(await result.Body!.transformToByteArray());
           const target = path.join(directory, "objects", key);
           fs.mkdirSync(path.dirname(target), { recursive: true });

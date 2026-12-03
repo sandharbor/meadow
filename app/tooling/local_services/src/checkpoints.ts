@@ -101,14 +101,25 @@ function ensureRepository(repo: string, sharedObjectsDirectory?: string): Record
   fs.mkdirSync(sharedObjectsDirectory, { recursive: true });
   const objects = path.join(repo, "objects");
   const alternates = path.join(objects, "info", "alternates");
-  fs.mkdirSync(path.dirname(alternates), { recursive: true });
-  fs.writeFileSync(alternates, `${path.relative(objects, sharedObjectsDirectory)}\n`);
+  const expected = `${path.relative(objects, sharedObjectsDirectory)}\n`;
+  if (!fs.existsSync(alternates) || fs.readFileSync(alternates, "utf8") !== expected) {
+    fs.mkdirSync(path.dirname(alternates), { recursive: true });
+    fs.writeFileSync(alternates, expected);
+  }
   return { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory, GIT_ALTERNATE_OBJECT_DIRECTORIES: objects };
 }
 
 /** Write a work tree's files, including ignored ones, into a tree object. */
-async function treeOf(repo: string, workTree: string, objectEnv: Record<string, string>, excludes: string[] = []): Promise<string> {
-  const index = path.join(os.tmpdir(), `meadow-checkpoint-index-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+async function treeOf(
+  repo: string,
+  workTree: string,
+  objectEnv: Record<string, string>,
+  excludes: string[] = [],
+  persistentIndexPath?: string,
+): Promise<string> {
+  const index = persistentIndexPath
+    ?? path.join(os.tmpdir(), `meadow-checkpoint-index-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const isPersistent = persistentIndexPath !== undefined;
   try {
     const env = { ...objectEnv, GIT_INDEX_FILE: index };
     // The application keeps running while a checkpoint is captured, so a
@@ -117,7 +128,10 @@ async function treeOf(repo: string, workTree: string, objectEnv: Record<string, 
     // writes (a preview rebuilding its output, say) can finish.
     for (let attempt = 1; ; attempt++) {
       try {
-        fs.rmSync(index, { force: true });
+        if (!isPersistent || attempt > 1) {
+          fs.rmSync(index, { force: true });
+          fs.rmSync(`${index}.lock`, { force: true });
+        }
         git(repo, ["--work-tree", workTree, "add", "--all", "--force", "--", ".", ...excludes.map(exclude => `:(exclude)${exclude}`), ...DOCUMENT_SCRATCH_EXCLUDES], { env });
         return git(repo, ["write-tree"], { env });
       } catch (error) {
@@ -127,7 +141,30 @@ async function treeOf(repo: string, workTree: string, objectEnv: Record<string, 
       }
     }
   } finally {
-    fs.rmSync(index, { force: true });
+    if (!isPersistent) fs.rmSync(index, { force: true });
+  }
+}
+
+function hasPackFiles(objectsDir: string): boolean {
+  const packDir = path.join(objectsDir, "pack");
+  if (!fs.existsSync(packDir)) return false;
+  try {
+    return fs.readdirSync(packDir).some(name => name.endsWith(".pack"));
+  } catch {
+    return false;
+  }
+}
+
+function copyLooseObjectAtomic(sourcePath: string, targetPath: string): void {
+  if (fs.existsSync(targetPath)) return;
+  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tempPath = `${targetPath}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+  try {
+    fs.copyFileSync(sourcePath, tempPath);
+    fs.renameSync(tempPath, targetPath);
+  } catch (error) {
+    fs.rmSync(tempPath, { force: true });
+    if (!fs.existsSync(targetPath)) throw error;
   }
 }
 
@@ -137,6 +174,31 @@ async function treeOf(repo: string, workTree: string, objectEnv: Record<string, 
  * reachable or not, so a restored repository is the one captured.
  */
 function storeHomeObjects(repo: string, homeGit: string, objectEnv: Record<string, string>): string {
+  const homeObjectsDir = path.join(homeGit, "objects");
+  const targetObjectsDir = objectEnv.GIT_OBJECT_DIRECTORY ?? path.join(repo, "objects");
+
+  // Fast path: when neither the live home nor the shared store has packfiles
+  // (the standard state during live runs), copy missing loose objects directly
+  // in Node without spawning four git subprocesses.
+  if (fs.existsSync(homeObjectsDir) && !hasPackFiles(homeObjectsDir) && !hasPackFiles(targetObjectsDir)) {
+    const ids: string[] = [];
+    for (const fanout of fs.readdirSync(homeObjectsDir)) {
+      if (!/^[0-9a-f]{2}$/.test(fanout)) continue;
+      const fanoutDir = path.join(homeObjectsDir, fanout);
+      for (const rest of fs.readdirSync(fanoutDir)) {
+        if (!/^[0-9a-f]{38}$/.test(rest)) continue;
+        ids.push(fanout + rest);
+        const target = path.join(targetObjectsDir, fanout, rest);
+        if (!fs.existsSync(target)) {
+          copyLooseObjectAtomic(path.join(fanoutDir, rest), target);
+        }
+      }
+    }
+    if (ids.length === 0) return "";
+    ids.sort();
+    return `${ids.join("\n")}\n`;
+  }
+
   const ids = execFileSync("git", ["--git-dir", homeGit, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"], {
     encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"],
   }).trim().split("\n").filter(Boolean).sort();
@@ -179,6 +241,11 @@ function readHomeFormat(homeDirectory: string): CheckpointMetadata["home"] {
   };
 }
 
+export interface CapturedPartSnapshot {
+  directory: string;
+  hasState: boolean;
+}
+
 export interface CaptureCheckpointOptions {
   repo: string;
   homeDirectory: string;
@@ -196,6 +263,29 @@ export interface CaptureCheckpointOptions {
   editorView?: EditorViewCheckpoint;
   /** Object store shared by every scenario repository in a run. */
   sharedObjectsDirectory?: string;
+  /** Optional persistent Git index path for homeDirectory to reuse Git's stat cache across checkpoints. */
+  homeIndexPath?: string;
+  /** Optional persistent Git index path for homeDirectory/.git (excluding objects). */
+  homeGitIndexPath?: string;
+  /** Optional prior checkpoint state to avoid re-scanning checkpoint refs on repeated captures. */
+  previousCheckpoint?: { index: number; commit: string } | null;
+  /**
+   * Optional callback invoked once all active parts have been captured into
+   * staging directories, before staging cleanup. Allows callers to mirror part
+   * snapshots without querying backing services a second time.
+   */
+  afterPartsCaptured?: (capturedParts: Readonly<Record<string, CapturedPartSnapshot>>) => void | Promise<void>;
+}
+
+function latestCheckpointState(repo: string): { index: number; commit?: string } {
+  if (!fs.existsSync(path.join(repo, "HEAD"))) return { index: 0 };
+  const refs = git(repo, ["for-each-ref", "--sort=refname", "--format=%(refname) %(objectname)", CHECKPOINT_REF_PREFIX]);
+  if (!refs) return { index: 0 };
+  const lines = refs.split("\n").filter(Boolean);
+  if (lines.length === 0) return { index: 0 };
+  const last = lines[lines.length - 1];
+  const [, commit] = last.split(" ");
+  return { index: lines.length, commit };
 }
 
 export async function captureCheckpoint(options: CaptureCheckpointOptions): Promise<CheckpointSummary> {
@@ -204,20 +294,33 @@ export async function captureCheckpoint(options: CaptureCheckpointOptions): Prom
     throw new Error(`Checkpoints only capture homes wired to Local Services; found hosted settings: ${hosted.join(", ")}`);
   }
   const objectEnv = ensureRepository(options.repo, options.sharedObjectsDirectory);
-  const existing = listCheckpoints(options.repo);
-  const index = existing.length + 1;
+  const previous = options.previousCheckpoint !== undefined
+    ? (options.previousCheckpoint ?? { index: 0 })
+    : latestCheckpointState(options.repo);
+  const index = previous.index + 1;
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), "meadow-checkpoint-"));
   try {
-    const parts: CheckpointMetadata["parts"] = [];
-    for (const part of options.parts) {
+    const activeParts = options.parts.filter(part => Boolean(options.containers[part.id]));
+    const capturedResults = await Promise.all(activeParts.map(async part => {
       const container = options.containers[part.id];
-      if (!container) continue;
       const directory = path.join(staging, "parts", part.id);
       fs.mkdirSync(directory, { recursive: true });
       const hasState = await part.capture(container, options.partition, directory);
       // Git does not store empty directories; keep every captured part visible.
       fs.writeFileSync(path.join(directory, ".part"), `${part.id}\n`);
-      parts.push({ id: part.id, displayName: part.displayName, hasState });
+      return { part, directory, hasState };
+    }));
+    const parts: CheckpointMetadata["parts"] = capturedResults.map(({ part, hasState }) => ({
+      id: part.id,
+      displayName: part.displayName,
+      hasState,
+    }));
+    if (options.afterPartsCaptured) {
+      const capturedByPart: Record<string, CapturedPartSnapshot> = {};
+      for (const { part, directory, hasState } of capturedResults) {
+        capturedByPart[part.id] = { directory, hasState };
+      }
+      await options.afterPartsCaptured(capturedByPart);
     }
     const metadata: CheckpointMetadata = {
       version: 2,
@@ -244,23 +347,33 @@ export async function captureCheckpoint(options: CaptureCheckpointOptions): Prom
     }
 
     const stagingTree = await treeOf(options.repo, staging, objectEnv);
-    const homeTree = fs.existsSync(options.homeDirectory) ? await treeOf(options.repo, options.homeDirectory, objectEnv, EXCLUDED_HOME_PATHS) : null;
-    const homeGitTree = fs.existsSync(homeGit) ? await treeOf(options.repo, homeGit, objectEnv, ["objects"]) : null;
+    const homeTree = fs.existsSync(options.homeDirectory)
+      ? await treeOf(options.repo, options.homeDirectory, objectEnv, EXCLUDED_HOME_PATHS, options.homeIndexPath)
+      : null;
+    const homeGitTree = fs.existsSync(homeGit)
+      ? await treeOf(options.repo, homeGit, objectEnv, ["objects"], options.homeGitIndexPath)
+      : null;
 
-    const combinedIndex = path.join(staging, ".combined-index");
-    const env = { ...objectEnv, GIT_INDEX_FILE: combinedIndex };
-    git(options.repo, ["read-tree", stagingTree], { env });
-    if (homeTree) git(options.repo, ["--work-tree", staging, "read-tree", "--prefix=home/", homeTree], { env });
-    if (homeGitTree) git(options.repo, ["--work-tree", staging, "read-tree", "--prefix=home.git/", homeGitTree], { env });
-    const tree = git(options.repo, ["write-tree"], { env });
-    const parent = existing.at(-1)?.commit;
+    // Combine staging's top-level entries with the home/ and home.git/ trees
+    // via a single mktree call instead of rewriting a combined index with read-tree.
+    const rootTreeLines = git(options.repo, ["ls-tree", stagingTree], { env: objectEnv })
+      .split("\n")
+      .filter(Boolean);
+    if (homeTree) rootTreeLines.push(`040000 tree ${homeTree}\thome`);
+    if (homeGitTree) rootTreeLines.push(`040000 tree ${homeGitTree}\thome.git`);
+    const tree = git(options.repo, ["mktree"], {
+      env: objectEnv,
+      input: `${rootTreeLines.join("\n")}\n`,
+    });
+    const parent = previous.commit;
     const commitEnv = {
       GIT_AUTHOR_NAME: "meadow-checkpoint", GIT_AUTHOR_EMAIL: "checkpoint@meadow.invalid",
       GIT_COMMITTER_NAME: "meadow-checkpoint", GIT_COMMITTER_EMAIL: "checkpoint@meadow.invalid",
     };
     const commit = git(options.repo, ["commit-tree", tree, ...(parent ? ["-p", parent] : []), "-m", `CP${metadata.index}: ${options.message}`], { env: { ...objectEnv, ...commitEnv } });
-    git(options.repo, ["update-ref", `${CHECKPOINT_REF_PREFIX}${String(metadata.index).padStart(4, "0")}`, commit]);
-    git(options.repo, ["update-ref", "refs/heads/main", commit]);
+    git(options.repo, ["update-ref", "--stdin"], {
+      input: `update ${CHECKPOINT_REF_PREFIX}${String(metadata.index).padStart(4, "0")} ${commit}\nupdate refs/heads/main ${commit}\n`,
+    });
     return { index: metadata.index, commit, metadata };
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });

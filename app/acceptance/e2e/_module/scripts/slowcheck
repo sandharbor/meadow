@@ -2,7 +2,9 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
-"$REPO_ROOT/_module/scripts/require-node-version"
+if [ "${MEADOW_NODE_VERSION_VERIFIED:-}" != "1" ]; then
+    "$REPO_ROOT/_module/scripts/require-node-version"
+fi
 
 cd "$(dirname "$0")/../.."
 
@@ -11,8 +13,28 @@ cd "$(dirname "$0")/../.."
 # are mounted via symlinks so relative imports still resolve.
 export NODE_OPTIONS="${NODE_OPTIONS:-} --preserve-symlinks"
 
-npm install --force 2>&1
-npx playwright install chromium 2>&1
+install_stamp="node_modules/.prepare_install_stamp"
+if [ ! -f "$install_stamp" ] || [ ! -d "node_modules" ] || [ "package.json" -nt "$install_stamp" ] || [ "package-lock.json" -nt "$install_stamp" ] || [ "scripts/ensure-node-pty.mjs" -nt "$install_stamp" ] || [ "scripts/link-agent-eval-package-views.mjs" -nt "$install_stamp" ] || [ ! -L "src/agent-evals" ] || [ ! -L "tests/agent-eval-harness.test.ts" ]; then
+    npm install --force 2>&1
+    touch "$install_stamp"
+fi
+
+pw_stamp="node_modules/.playwright_chromium_stamp"
+pw_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-}"
+pw_stamp_browsers_path=""
+pw_exe=""
+if [ -f "$pw_stamp" ]; then
+    {
+        IFS= read -r pw_stamp_browsers_path || true
+        IFS= read -r pw_exe || true
+    } < "$pw_stamp"
+fi
+if [ ! -f "$pw_stamp" ] || [ "package-lock.json" -nt "$pw_stamp" ] || [ "node_modules/playwright-core/browsers.json" -nt "$pw_stamp" ] || [ "$pw_stamp_browsers_path" != "$pw_browsers_path" ] || [ -z "$pw_exe" ] || [ ! -x "$pw_exe" ]; then
+    ./node_modules/.bin/playwright install chromium 2>&1
+    pw_exe="$(node -e 'import("playwright-core").then(({ chromium }) => console.log(chromium.executablePath()))')"
+    printf '%s\n%s\n' "$pw_browsers_path" "$pw_exe" > "$pw_stamp"
+fi
+
 ../../clients/cli/_module/scripts/prepare
 ../../tooling/local_services/_module/scripts/prepare
 
@@ -23,4 +45,4 @@ if [ -f "$AGENT_NAME_FILE" ]; then
     RUN_ID="${RUN_ID}_$(cat "$AGENT_NAME_FILE" | tr -d '[:space:]')"
 fi
 
-npx tsx src/cli.ts --run-id "$RUN_ID" "$@"
+./node_modules/.bin/tsx src/cli.ts --run-id "$RUN_ID" "$@"

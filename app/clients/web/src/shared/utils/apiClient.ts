@@ -87,6 +87,14 @@ function requestPath(input: RequestInfo | URL): string {
   }
 }
 
+// Leaving the page aborts every in-flight request. Those failures belong to a
+// document that is going away, so callers must not report them as errors.
+let documentUnloading = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { documentUnloading = true; });
+  window.addEventListener('pageshow', () => { documentUnloading = false; });
+}
+
 function elapsedMilliseconds(startedAt: number): number {
   return Math.round(performance.now() - startedAt);
 }
@@ -113,6 +121,9 @@ async function sendRequest(
     // Navigation and effect cleanup routinely abort in-flight requests. The
     // caller decides whether a transport failure is user-visible or actionable.
     apiLogger.debug(`${kind} ${method} ${path} failed (${elapsedMilliseconds(startedAt)}ms)`, error);
+    // The page is unloading: settle never, so no caller reacts to an abort
+    // caused only by leaving the page.
+    if (documentUnloading) return new Promise<Response>(() => {});
     throw error;
   }
 }

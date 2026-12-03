@@ -474,6 +474,9 @@ const ConfigFileExplorer: React.FC<ConfigFileExplorerProps> = ({
   const [selectedFileGitStatus, setSelectedFileGitStatus] = useState<string | undefined>(undefined);
   // Refs, not state: changing them must not re-run the tree fetch effect.
   const hasAutoSelectedRef = useRef(false);
+  // Folders this view has already opened automatically. A refetch opens only
+  // folders it has not seen, so folders the user opened or closed stay that way.
+  const autoExpandedPathsRef = useRef<Set<string>>(new Set());
   const selectedKeyRef = useRef(selectedKey);
   selectedKeyRef.current = selectedKey;
   const [fileType, setFileType] = useState<'text' | 'image' | 'binary'>('text');
@@ -811,8 +814,10 @@ const ConfigFileExplorer: React.FC<ConfigFileExplorerProps> = ({
       if (cancelled || !loadedTree) return;
       // Auto-expand folders if requested
       if (autoExpandFolders && loadedTree.length > 0) {
-        const allPaths = collectDirectoryPaths(loadedTree, shouldAutoExpandFolder);
-        setExpandedPaths(new Set(allPaths));
+        const newPaths = collectDirectoryPaths(loadedTree, shouldAutoExpandFolder)
+          .filter((path) => !autoExpandedPathsRef.current.has(path));
+        for (const path of newPaths) autoExpandedPathsRef.current.add(path);
+        setExpandedPaths((previous) => new Set([...previous, ...newPaths]));
       }
       
       // A refetch keeps the selected file while the new tree still lists it.

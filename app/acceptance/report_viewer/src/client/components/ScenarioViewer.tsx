@@ -89,6 +89,8 @@ interface Manifest {
   subAreaDocIds?: string[]
   designPressureIds?: string[]
   keyFrames?: KeyFrame[]
+  /** Frame rate of the scenario's video; older runs recorded 25. */
+  videoFramesPerSecond?: number
 }
 
 interface LogEntry {
@@ -1693,7 +1695,7 @@ export default function ScenarioViewer() {
       if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return
       video.pause()
       explicitTickJumpRef.current = null
-      video.currentTime = adjacentVideoFrameTime(video.currentTime, video.duration, direction)
+      video.currentTime = adjacentVideoFrameTime(video.currentTime, video.duration, direction, manifest?.videoFramesPerSecond)
     }
 
     const navigateCheckpoint = (direction: number) => {
@@ -1749,7 +1751,7 @@ export default function ScenarioViewer() {
 
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [timelineCheckpointMessages, toVideoTime, hasTicks, navigateTick])
+  }, [timelineCheckpointMessages, toVideoTime, hasTicks, navigateTick, manifest?.videoFramesPerSecond])
 
   // --- Close level dropdown on outside click ---
 

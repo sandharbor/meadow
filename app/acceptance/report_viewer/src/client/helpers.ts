@@ -63,17 +63,19 @@ export function setMediaPlaybackSpeed(
   }
 }
 
-// Playwright's WebM recorder produces a fixed 25 frames per second.
-const RECORDING_FRAMES_PER_SECOND = 25
+// Runs recorded before manifests named their frame rate used Playwright's
+// recorder, which produces a fixed 25 frames per second.
+export const DEFAULT_RECORDING_FRAMES_PER_SECOND = 25
 
-export function adjacentVideoFrameTime(currentTime: number, duration: number, direction: -1 | 1): number {
+export function adjacentVideoFrameTime(currentTime: number, duration: number, direction: -1 | 1,
+  framesPerSecond = DEFAULT_RECORDING_FRAMES_PER_SECOND): number {
   if (!Number.isFinite(duration) || duration <= 0) return currentTime
-  const lastFrame = Math.max(0, Math.ceil(duration * RECORDING_FRAMES_PER_SECOND) - 1)
+  const lastFrame = Math.max(0, Math.ceil(duration * framesPerSecond) - 1)
   // Browsers can report a seek a microsecond short of its requested frame.
   // Allow that precision loss so another step cannot get stuck on the same frame.
-  const currentFrame = Math.min(lastFrame, Math.floor((currentTime + 2e-6) * RECORDING_FRAMES_PER_SECOND))
+  const currentFrame = Math.min(lastFrame, Math.floor((currentTime + 2e-6) * framesPerSecond))
   const nextFrame = Math.max(0, Math.min(lastFrame, currentFrame + direction))
-  return nextFrame / RECORDING_FRAMES_PER_SECOND
+  return nextFrame / framesPerSecond
 }
 
 export function escapeHtml(str: string): string {

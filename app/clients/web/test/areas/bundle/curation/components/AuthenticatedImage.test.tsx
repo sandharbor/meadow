@@ -15,7 +15,7 @@ limitations under the License.
 */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { apiRequest, requireApiSuccess } from '../../../../../src/shared/utils/apiClient';
 import { AuthenticatedImage } from '../../../../../src/shared/components/AuthenticatedImage';
 
@@ -30,6 +30,12 @@ vi.mock('../../../../../src/shared/utils/logger', () => ({
 
 const mockedApiRequest = vi.mocked(apiRequest);
 const mockedRequireApiSuccess = vi.mocked(requireApiSuccess);
+
+/** jsdom never reads blob URLs, so mark the image read the way a browser would. */
+function finishReading(image: Parameters<typeof fireEvent.load>[0]) {
+  Object.defineProperty(image, 'complete', { configurable: true, value: true });
+  fireEvent.load(image);
+}
 
 describe('AuthenticatedImage', () => {
   beforeEach(() => {
@@ -64,10 +70,8 @@ describe('AuthenticatedImage', () => {
     );
 
     expect(screen.getByRole('status', { name: 'Loading flower' })).toBeInTheDocument();
-    expect(await screen.findByRole('img', { name: 'flower' })).toHaveAttribute(
-      'src',
-      'blob:authenticated-thumbnail',
-    );
+    const image = await screen.findByRole('img', { name: 'flower' });
+    expect(image).toHaveAttribute('src', 'blob:authenticated-thumbnail');
     expect(mockedApiRequest).toHaveBeenCalledWith(
       'bundles/example/generation/source-file/flower.png',
       expect.objectContaining({
@@ -76,7 +80,27 @@ describe('AuthenticatedImage', () => {
       }),
     );
 
+    finishReading(image);
     unmount();
+    expect(globalThis.URL.revokeObjectURL).toHaveBeenCalledWith('blob:authenticated-thumbnail');
+  });
+
+  it('keeps the URL until an image that left the page has finished reading it', async () => {
+    mockedApiRequest.mockResolvedValue(new globalThis.Response(
+      new globalThis.Blob(['image bytes'], { type: 'image/png' }),
+      { status: 200 },
+    ));
+    const { unmount } = render(
+      <AuthenticatedImage sourcePath="bundles/example/generation/source-file/flower.png" alt="flower" />,
+    );
+    const image = await screen.findByRole('img', { name: 'flower' });
+
+    // The surrounding view can be replaced before the browser starts reading
+    // the blob. Revoking it then makes the detached image fail to load.
+    unmount();
+    expect(globalThis.URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    finishReading(image);
     expect(globalThis.URL.revokeObjectURL).toHaveBeenCalledWith('blob:authenticated-thumbnail');
   });
 
@@ -108,7 +132,7 @@ describe('AuthenticatedImage', () => {
     });
     const sourcePath = 'bundles/example/generation/source-file/flower.png';
     const { rerender, unmount } = render(<AuthenticatedImage sourcePath={sourcePath} alt="flower" />);
-    await screen.findByRole('img', { name: 'flower' });
+    finishReading(await screen.findByRole('img', { name: 'flower' }));
 
     rerender(<AuthenticatedImage sourcePath={`${sourcePath}?sourceView=live`} alt="flower" />);
 

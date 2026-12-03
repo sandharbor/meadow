@@ -1,6 +1,21 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
+
+/** How a scenario's pages are recorded. */
+export interface RecordingFormat {
+  /** Size of the recorded frames; the page is scaled down to fit. */
+  width: number;
+  height: number;
+  framesPerSecond: number;
+}
+
+/**
+ * Scenario recordings show the 1200×675 viewport at three-quarter size and ten
+ * frames a second: sharp enough to read the page and follow what happens, at a
+ * fraction of the encoding cost of full size at 25 frames a second.
+ */
+export const SCENARIO_RECORDING_FORMAT: RecordingFormat = { width: 900, height: 506, framesPerSecond: 10 };
 
 export const scenarioRecordingDirectory = (testDirectory: string): string => path.join(testDirectory, '.video-recordings');
 
@@ -15,6 +30,12 @@ export function findScenarioRecording(testDirectory: string): string | null {
 /** A saved recording belongs to its run, even after Playwright cleans its temporary output. */
 export function assembleScenarioVideo(testDirectory: string, recording: string | null): number | undefined {
   const destination = path.join(testDirectory, 'video.webm');
-  if (recording) copyFileSync(recording, destination);
+  if (recording) {
+    try {
+      copyFileSync(recording, destination, constants.COPYFILE_FICLONE);
+    } catch {
+      copyFileSync(recording, destination);
+    }
+  }
   return existsSync(destination) ? statSync(destination).size : undefined;
 }

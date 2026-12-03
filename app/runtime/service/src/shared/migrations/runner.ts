@@ -237,12 +237,15 @@ async function recoverIncompleteMigration(
   scopes: PreparedScope[],
   applicationVersion: string,
   options: RunMigrationsOptions,
-): Promise<void> {
+): Promise<boolean> {
   const recovery = readMigrationRecovery(configDir);
   const journal = readMigrationJournal(configDir);
   if (!journal) {
-    if (recovery) await finishRecoveredBatch(configDir, options);
-    return;
+    if (recovery) {
+      await finishRecoveredBatch(configDir, options);
+      return true;
+    }
+    return false;
   }
   if (!recovery || recovery.checkpointId !== journal.checkpointId) {
     throw new IncompleteMigrationError(
@@ -275,7 +278,7 @@ async function recoverIncompleteMigration(
 
   if (journal.phase === 'prepared') {
     await finishRecoveredBatch(configDir, options);
-    return;
+    return true;
   }
 
   if (journal.phase === 'data-written' || journal.phase === 'ledger-written') {
@@ -289,7 +292,7 @@ async function recoverIncompleteMigration(
       saveMigrationLedger(prepared.scope.ledgerPath, prepared.loadedLedger.ledger);
     }
     await finishRecoveredBatch(configDir, options);
-    return;
+    return true;
   }
 
   throw new IncompleteMigrationError(
@@ -307,9 +310,11 @@ export async function runMigrationsForScopes(
   const configDir = options.configDir ?? path.dirname(scopes[0]?.ledgerPath ?? process.cwd());
   const preparedScopes = await Promise.all(scopes.map(scope => prepareScope(scope, applicationVersion)));
 
-  await recoverIncompleteMigration(configDir, preparedScopes, applicationVersion, options);
+  const recovered = await recoverIncompleteMigration(configDir, preparedScopes, applicationVersion, options);
 
-  const currentScopes = await Promise.all(scopes.map(scope => prepareScope(scope, applicationVersion)));
+  const currentScopes = recovered
+    ? await Promise.all(scopes.map(scope => prepareScope(scope, applicationVersion)))
+    : preparedScopes;
   const pending = currentScopes.flatMap(prepared =>
     prepared.descriptors.filter(descriptor => !ledgerHas(prepared.loadedLedger.ledger, descriptor.id)),
   );

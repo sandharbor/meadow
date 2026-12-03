@@ -320,7 +320,10 @@ export class RuntimeSupervisor {
     child: ChildProcess,
     diagnosticPath?: string,
   ): Promise<void> {
-    for (let attempt = 0; attempt < 60; attempt += 1) {
+    const deadline = Date.now() + 30_000;
+    const backoffMs = [15, 30, 50, 100];
+    let attempt = 0;
+    while (Date.now() < deadline) {
       if (diagnosticPath && existsSync(diagnosticPath)) {
         throw new Error("Runtime service reported a safe startup failure");
       }
@@ -328,7 +331,9 @@ export class RuntimeSupervisor {
         throw new Error(`Runtime child exited before becoming healthy: ${url}`);
       }
       if (await this.healthCheck(url)) return;
-      await new Promise(resolve => setTimeout(resolve, 500));
+      const delayMs = backoffMs[Math.min(attempt, backoffMs.length - 1)]!;
+      attempt += 1;
+      await new Promise(resolve => setTimeout(resolve, delayMs));
     }
     throw new Error(`Runtime child did not become healthy: ${url}`);
   }

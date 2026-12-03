@@ -18,9 +18,130 @@ import {
   spawn,
   type ChildProcessWithoutNullStreams,
 } from "node:child_process";
+import http from "node:http";
 import path from "node:path";
+import type { Readable } from "node:stream";
+import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { MINIO_ACCESS_KEY_ID, MINIO_SECRET_ACCESS_KEY } from "./minio.js";
 
 const MODULE_DIR = path.resolve(import.meta.dirname, "..");
+
+const WEB_CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html",
+  ".css": "text/css",
+  ".js": "application/javascript",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+};
+
+export interface InProcessWebServer {
+  port: number;
+  url: string;
+  stop: () => Promise<void>;
+}
+
+/**
+ * In-process MinIO HTTP proxy for long-lived worker partitions.
+ * Matches scripts/start_web_server.ts behavior without spawning a child runtime.
+ */
+export async function startInProcessWebServer(options: {
+  minioEndpoint: string;
+  minioBucket: string;
+  port?: number;
+}): Promise<InProcessWebServer> {
+  const s3 = new S3Client({
+    endpoint: options.minioEndpoint,
+    region: "us-west-2",
+    forcePathStyle: true,
+    credentials: {
+      accessKeyId: MINIO_ACCESS_KEY_ID,
+      secretAccessKey: MINIO_SECRET_ACCESS_KEY,
+    },
+  });
+
+  const server = http.createServer(async (req, res) => {
+    if (!req.url || req.method !== "GET") {
+      res.writeHead(405);
+      res.end("Method Not Allowed");
+      return;
+    }
+
+    const urlPath = decodeURIComponent(req.url.split("?")[0]);
+    const key = urlPath.replace(/^\//, "");
+    if (!key) {
+      res.writeHead(400);
+      res.end("Bad Request");
+      return;
+    }
+
+    try {
+      const result = await s3.send(
+        new GetObjectCommand({ Bucket: options.minioBucket, Key: key }),
+      );
+      const ext = path.extname(key).toLowerCase();
+      res.writeHead(200, { "Content-Type": WEB_CONTENT_TYPES[ext] || "application/octet-stream" });
+      const body = result.Body as Readable;
+      body.pipe(res);
+    } catch (err: unknown) {
+      const code = (err as { name?: string }).name;
+      if (code === "NoSuchKey" || code === "NotFound") {
+        res.writeHead(404);
+        res.end("Not Found");
+      } else {
+        res.writeHead(500);
+        res.end("Internal Server Error");
+      }
+    }
+  });
+
+  const bindPort = (requestedPort: number) =>
+    new Promise<number>((resolve, reject) => {
+      const onError = (err: Error) => {
+        server.off("listening", onListening);
+        reject(err);
+      };
+      const onListening = () => {
+        server.off("error", onError);
+        const addr = server.address();
+        if (!addr || typeof addr === "string") {
+          reject(new Error("In-process web server did not receive a TCP address"));
+          return;
+        }
+        resolve(addr.port);
+      };
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(requestedPort, "127.0.0.1");
+    });
+
+  let actualPort: number;
+  try {
+    actualPort = options.port ? await bindPort(options.port).catch(() => bindPort(0)) : await bindPort(0);
+  } catch (err) {
+    s3.destroy();
+    throw err;
+  }
+
+  return {
+    port: actualPort,
+    url: `http://127.0.0.1:${actualPort}`,
+    stop: async () => {
+      await new Promise<void>(resolve => {
+        server.close(() => resolve());
+        server.closeAllConnections?.();
+      });
+      s3.destroy();
+    },
+  };
+}
 
 export interface WebServerProcess {
   process: ChildProcessWithoutNullStreams;

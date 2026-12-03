@@ -146,6 +146,15 @@ export function requireValidDocument<T>(
   throw new InvalidDurableDocumentError(result);
 }
 
+/**
+ * Homes that are discarded after use, such as acceptance-test homes, never
+ * need to survive power loss. Setting MEADOW_SKIP_STORAGE_FLUSH=1 omits only
+ * the flush to stable storage; temporary files, renames, locks and fault
+ * hooks behave exactly as they do with flushing. On macOS each flush is a
+ * full device-cache flush, which stalls file operations machine-wide.
+ */
+const flushToStableStorage = process.env.MEADOW_SKIP_STORAGE_FLUSH !== '1';
+
 function writeAndFlush(path: string, content: Buffer, mode: number, faults?: DurableDocumentFaults): void {
   const descriptor = fs.openSync(path, 'wx', mode);
   try {
@@ -153,7 +162,7 @@ function writeAndFlush(path: string, content: Buffer, mode: number, faults?: Dur
     faults?.beforeWrite?.();
     fs.writeFileSync(descriptor, content);
     faults?.beforeFileFlush?.();
-    fs.fsyncSync(descriptor);
+    if (flushToStableStorage) fs.fsyncSync(descriptor);
   } finally {
     fs.closeSync(descriptor);
   }
@@ -168,6 +177,7 @@ const UNSUPPORTED_DIRECTORY_FLUSH_CODES = new Set([
 ]);
 
 function flushDirectory(path: string): void {
+  if (!flushToStableStorage) return;
   let descriptor: number;
   try {
     descriptor = fs.openSync(path, 'r');

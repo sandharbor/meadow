@@ -19,9 +19,10 @@ limitations under the License.
 // readable through git while storing its objects once per run, in the object
 // store the checkpoint repositories already share, instead of as plain files.
 
-import { execFileSync } from "child_process";
+import { execFileSync, spawn } from "child_process";
 import { createHash } from "crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -56,6 +57,29 @@ function gitText(args: string[], options: Parameters<typeof git>[1] = {}): strin
   return git(args, options).toString("utf8").trim();
 }
 
+function hasPackFiles(objectsDir: string): boolean {
+  const packDir = path.join(objectsDir, "pack");
+  if (!existsSync(packDir)) return false;
+  try {
+    return readdirSync(packDir).some(name => name.endsWith(".pack"));
+  } catch {
+    return false;
+  }
+}
+
+function copyLooseObjectAtomic(sourcePath: string, targetPath: string): void {
+  if (existsSync(targetPath)) return;
+  mkdirSync(path.dirname(targetPath), { recursive: true });
+  const tempPath = `${targetPath}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
+  try {
+    copyFileSync(sourcePath, tempPath);
+    renameSync(tempPath, targetPath);
+  } catch (error) {
+    rmSync(tempPath, { force: true });
+    if (!existsSync(targetPath)) throw error;
+  }
+}
+
 /**
  * Copy every object in `sourceGitDir` into the shared store (skipping those
  * already there) and point `targetGitDir` at the store through alternates.
@@ -63,15 +87,42 @@ function gitText(args: string[], options: Parameters<typeof git>[1] = {}): strin
  */
 function shareObjects(sourceGitDir: string, targetGitDir: string, sharedObjectsDirectory: string): void {
   mkdirSync(sharedObjectsDirectory, { recursive: true });
-  const ids = git(["--git-dir", sourceGitDir, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"]);
-  if (ids.length > 0) {
-    const pack = git(["--git-dir", sourceGitDir, "pack-objects", "--stdout", "-q"], { input: ids });
-    // unpack-objects leaves objects the store already holds untouched, so
-    // concurrent scenarios share one copy of the fixture.
-    git(["--git-dir", targetGitDir, "unpack-objects", "-q"], {
-      env: { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory },
-      input: pack,
-    });
+  const sourceObjectsDir = path.join(sourceGitDir, "objects");
+
+  // Fast path: copy missing loose objects directly in Node without packing
+  // and unpacking objects the shared store already holds.
+  if (existsSync(sourceObjectsDir) && !hasPackFiles(sourceObjectsDir) && !hasPackFiles(sharedObjectsDirectory)) {
+    for (const fanout of readdirSync(sourceObjectsDir)) {
+      if (!/^[0-9a-f]{2}$/.test(fanout)) continue;
+      const fanoutDir = path.join(sourceObjectsDir, fanout);
+      for (const rest of readdirSync(fanoutDir)) {
+        if (!/^[0-9a-f]{38}$/.test(rest)) continue;
+        const target = path.join(sharedObjectsDirectory, fanout, rest);
+        if (!existsSync(target)) {
+          copyLooseObjectAtomic(path.join(fanoutDir, rest), target);
+        }
+      }
+    }
+  } else {
+    const idsText = gitText(["--git-dir", sourceGitDir, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)"]);
+    if (idsText.length > 0) {
+      const missing = gitText(["--git-dir", targetGitDir, "cat-file", "--batch-check=%(objectname) %(objecttype)"], {
+        env: { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory },
+        input: `${idsText}\n`,
+      })
+        .split("\n")
+        .filter(line => line.endsWith(" missing"))
+        .map(line => line.split(" ")[0]);
+      if (missing.length > 0) {
+        const pack = git(["--git-dir", sourceGitDir, "pack-objects", "--stdout", "-q"], {
+          input: `${missing.join("\n")}\n`,
+        });
+        git(["--git-dir", targetGitDir, "unpack-objects", "-q"], {
+          env: { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory },
+          input: pack,
+        });
+      }
+    }
   }
   const objects = path.join(targetGitDir, "objects");
   mkdirSync(path.join(objects, "info"), { recursive: true });
@@ -141,8 +192,20 @@ export function snapshotHomeRepository(options: {
   /** Top-level names left out of the snapshot (glob, e.g. "logs*"). */
   excludedTopLevel: readonly string[];
   finalStatusPath: string;
+  /** Optional warm Git index from checkpoint captures to reuse Git's stat cache. */
+  homeIndexPath?: string;
+  /** Optional observed commit SHAs to preserve under refs/meadow-e2e/observed/<sha>. */
+  observedBranchCommits?: Iterable<string>;
 }): void {
-  const { homeDirectory, destination, sharedObjectsDirectory, excludedTopLevel, finalStatusPath } = options;
+  const {
+    homeDirectory,
+    destination,
+    sharedObjectsDirectory,
+    excludedTopLevel,
+    finalStatusPath,
+    homeIndexPath,
+    observedBranchCommits,
+  } = options;
   const sourceGitDir = path.join(homeDirectory, ".git");
   const targetGitDir = path.join(destination, ".git");
   mkdirSync(destination, { recursive: true });
@@ -150,31 +213,48 @@ export function snapshotHomeRepository(options: {
   git(["init", "--quiet", "--template=", destination]);
   shareObjects(sourceGitDir, targetGitDir, sharedObjectsDirectory);
 
+  const refCommands: string[] = [];
   const refs = gitText(["--git-dir", sourceGitDir, "for-each-ref", "--format=%(objectname) %(refname)"]);
   if (refs) {
-    const commands = refs.split("\n").map(line => {
+    for (const line of refs.split("\n")) {
+      if (!line) continue;
       const [sha, ref] = line.split(" ");
-      return `update ${ref} ${sha}\n`;
-    }).join("");
-    git(["--git-dir", targetGitDir, "update-ref", "--stdin"], { input: commands });
-  }
-  try {
-    git(["--git-dir", targetGitDir, "symbolic-ref", "HEAD", gitText(["--git-dir", sourceGitDir, "symbolic-ref", "-q", "HEAD"])]);
-  } catch {
-    // Detached HEAD: record the commit itself.
-    try {
-      writeFileSync(path.join(targetGitDir, "HEAD"), `${gitText(["--git-dir", sourceGitDir, "rev-parse", "HEAD"])}\n`);
-    } catch {
-      // No commits yet; the snapshot keeps its unborn default branch.
+      refCommands.push(`update ${ref} ${sha}\n`);
     }
   }
+
+  // Copy HEAD directly from sourceGitDir instead of spawning symbolic-ref / rev-parse.
+  const sourceHeadPath = path.join(sourceGitDir, "HEAD");
+  if (existsSync(sourceHeadPath)) {
+    writeFileSync(path.join(targetGitDir, "HEAD"), readFileSync(sourceHeadPath));
+  }
   let head: string | null = null;
-  try { head = gitText(["--git-dir", targetGitDir, "rev-parse", "--verify", "-q", "HEAD"]); } catch { /* unborn */ }
+  const headText = existsSync(sourceHeadPath) ? readFileSync(sourceHeadPath, "utf8").trim() : "";
+  if (headText.startsWith("ref: ")) {
+    const refName = headText.slice(5).trim();
+    const refFile = path.join(sourceGitDir, refName);
+    if (existsSync(refFile)) {
+      head = readFileSync(refFile, "utf8").trim() || null;
+    } else if (refs) {
+      for (const line of refs.split("\n")) {
+        const [sha, ref] = line.split(" ");
+        if (ref === refName) {
+          head = sha;
+          break;
+        }
+      }
+    }
+  } else if (/^[0-9a-f]{40}$/.test(headText)) {
+    head = headText;
+  }
 
   writeFileSync(finalStatusPath, git(["status", "--porcelain"], { cwd: homeDirectory }));
 
   const objectEnv = { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory };
-  const index = path.join(os.tmpdir(), `meadow-home-snapshot-index-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const usingWarmIndex = Boolean(homeIndexPath && existsSync(homeIndexPath));
+  const index = usingWarmIndex
+    ? homeIndexPath!
+    : path.join(os.tmpdir(), `meadow-home-snapshot-index-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   try {
     let tree = "";
     // The application may still be settling at teardown, so a generated
@@ -182,7 +262,10 @@ export function snapshotHomeRepository(options: {
     // sees a consistent tree.
     for (let attempt = 1; ; attempt++) {
       try {
-        rmSync(index, { force: true });
+        if (!usingWarmIndex || attempt > 1) {
+          rmSync(index, { force: true });
+          rmSync(`${index}.lock`, { force: true });
+        }
         const env = { ...objectEnv, GIT_INDEX_FILE: index };
         git(["--git-dir", targetGitDir, "--work-tree", homeDirectory, "add", "--all", "--force", "--", ".",
           // A glob matches the entry itself, `/**` everything beneath it.
@@ -201,11 +284,18 @@ export function snapshotHomeRepository(options: {
         GIT_COMMITTER_NAME: "meadow-e2e", GIT_COMMITTER_EMAIL: "e2e@meadow.invalid",
       },
     });
-    git(["--git-dir", targetGitDir, "update-ref", FINAL_WORKTREE_REF, commit]);
+    refCommands.push(`update ${FINAL_WORKTREE_REF} ${commit}\n`);
+    if (observedBranchCommits) {
+      for (const sha of observedBranchCommits) {
+        refCommands.push(`update refs/meadow-e2e/observed/${sha} ${sha}\n`);
+      }
+    }
+    if (refCommands.length > 0) {
+      git(["--git-dir", targetGitDir, "update-ref", "--stdin"], { input: refCommands.join("") });
+    }
   } finally {
-    rmSync(index, { force: true });
+    if (!usingWarmIndex) rmSync(index, { force: true });
   }
-
 }
 
 function markAllSkipWorktree(repository: string, keep: readonly string[]): void {
@@ -231,12 +321,13 @@ export function dropCommittedWorkTree(repository: string, keep: readonly string[
 }
 
 /**
- * Pack the loose objects scenarios wrote into the run's shared store. One
- * delta-compressed pack replaces tens of thousands of small files. Every
- * loose object is packed, reachable or not, so no repository loses anything.
+ * Packs written while scenarios still run. They live outside `pack/`, where
+ * neither git nor the scenarios' copy-loose-objects fast path looks, and the
+ * objects they hold stay loose until the run's final pack moves them in.
  */
-export function packSharedObjectStore(sharedObjectsDirectory: string): { packedObjects: number } {
-  if (!existsSync(sharedObjectsDirectory)) return { packedObjects: 0 };
+const STAGED_PACKS_DIRECTORY = "staged-packs";
+
+function looseObjectIds(sharedObjectsDirectory: string): string[] {
   const ids: string[] = [];
   for (const fanout of readdirSync(sharedObjectsDirectory)) {
     if (!/^[0-9a-f]{2}$/.test(fanout)) continue;
@@ -244,19 +335,154 @@ export function packSharedObjectStore(sharedObjectsDirectory: string): { packedO
       if (/^[0-9a-f]{38}$/.test(rest)) ids.push(fanout + rest);
     }
   }
-  if (ids.length === 0) return { packedObjects: 0 };
-  const scratch = path.join(os.tmpdir(), `meadow-object-pack-${process.pid}-${Date.now()}`);
+  return ids;
+}
+
+/** Object ids held by the staged packs, read from their version 2 indexes. */
+function stagedObjectIds(stagedDirectory: string): Set<string> {
+  const ids = new Set<string>();
+  if (!existsSync(stagedDirectory)) return ids;
+  for (const name of readdirSync(stagedDirectory)) {
+    if (!name.endsWith(".idx")) continue;
+    const idx = readFileSync(path.join(stagedDirectory, name));
+    if (idx.readUInt32BE(0) !== 0xff744f63 || idx.readUInt32BE(4) !== 2) {
+      throw new Error(`Unsupported pack index ${name}`);
+    }
+    const count = idx.readUInt32BE(8 + 255 * 4);
+    const first = 8 + 256 * 4;
+    for (let i = 0; i < count; i++) ids.add(idx.toString("hex", first + i * 20, first + (i + 1) * 20));
+  }
+  return ids;
+}
+
+/** Arguments that pack `ids` from the shared store into `<directory>/pack-*`. */
+function packObjectsArgs(scratch: string, directory: string): string[] {
+  return [
+    "-c", "core.compression=1",
+    "-c", "pack.compression=1",
+    "--git-dir", scratch,
+    "pack-objects",
+    "-q",
+    "--threads=0",
+    "--window=2",
+    "--depth=10",
+    path.join(directory, "pack"),
+  ];
+}
+
+function withScratchRepository<T>(run: (scratch: string) => T): T {
+  const scratch = path.join(os.tmpdir(), `meadow-object-pack-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  git(["init", "--bare", "--quiet", "--template=", scratch]);
   try {
-    git(["init", "--bare", "--quiet", "--template=", scratch]);
-    const env = { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory };
-    mkdirSync(path.join(sharedObjectsDirectory, "pack"), { recursive: true });
-    git(["--git-dir", scratch, "pack-objects", "-q", path.join(sharedObjectsDirectory, "pack", "pack")], {
-      env,
-      input: ids.map(id => `${id}\n`).join(""),
-    });
-    git(["--git-dir", scratch, "prune-packed"], { env });
+    return run(scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * While scenarios run, pack the loose objects they have written so far into
+ * a staged pack, so the run's final pack only has the remainder left to do.
+ * Runs git at low priority beside the scenarios and never blocks the caller's
+ * event loop. Returns how many objects it packed.
+ */
+export async function stageSharedObjectPack(
+  sharedObjectsDirectory: string,
+  minimumObjects: number,
+): Promise<number> {
+  if (!existsSync(sharedObjectsDirectory)) return 0;
+  const stagedDirectory = path.join(sharedObjectsDirectory, STAGED_PACKS_DIRECTORY);
+  const staged = stagedObjectIds(stagedDirectory);
+  const ids = looseObjectIds(sharedObjectsDirectory).filter(id => !staged.has(id));
+  if (ids.length < minimumObjects) return 0;
+  mkdirSync(stagedDirectory, { recursive: true });
+  const scratch = path.join(os.tmpdir(), `meadow-object-pack-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const run = (command: string, args: string[], input?: string) => new Promise<void>((resolve, reject) => {
+    const child = spawn(command, args, {
+      env: { ...process.env, GIT_OBJECT_DIRECTORY: sharedObjectsDirectory },
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+    let stderr = "";
+    child.stderr.on("data", chunk => { stderr += chunk; });
+    child.on("error", reject);
+    child.on("close", code => code === 0 ? resolve() : reject(new Error(`${args.join(" ")} failed: ${stderr}`)));
+    child.stdin.end(input ?? "");
+  });
+  try {
+    await run("git", ["init", "--bare", "--quiet", "--template=", scratch]);
+    // pack-objects writes the .pack and .rev before the .idx, so a staged pack
+    // is only ever read once it is complete.
+    await run("nice", ["-n", "10", "git", ...packObjectsArgs(scratch, stagedDirectory)], ids.map(id => `${id}\n`).join(""));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+  return ids.length;
+}
+
+/**
+ * Pack the loose objects scenarios wrote into the run's shared store. A few
+ * delta-compressed packs replace tens of thousands of small files. Every
+ * loose object is packed, reachable or not, so no repository loses anything.
+ * Packs staged during the run already hold most objects; only the rest is
+ * packed here.
+ */
+export function packSharedObjectStore(sharedObjectsDirectory: string): { packedObjects: number } {
+  if (!existsSync(sharedObjectsDirectory)) return { packedObjects: 0 };
+  const stagedDirectory = path.join(sharedObjectsDirectory, STAGED_PACKS_DIRECTORY);
+  const ids = looseObjectIds(sharedObjectsDirectory);
+  if (ids.length === 0) {
+    rmSync(stagedDirectory, { recursive: true, force: true });
+    return { packedObjects: 0 };
+  }
+  // A staged pack without its index was interrupted; its objects are still loose.
+  if (existsSync(stagedDirectory)) {
+    for (const name of readdirSync(stagedDirectory)) {
+      const base = name.replace(/\.(pack|idx|rev)$/, "");
+      if (!existsSync(path.join(stagedDirectory, `${base}.idx`))) rmSync(path.join(stagedDirectory, name), { force: true });
+    }
+  }
+  const staged = stagedObjectIds(stagedDirectory);
+  const remaining = ids.filter(id => !staged.has(id));
+  if (remaining.length > 0) {
+    mkdirSync(stagedDirectory, { recursive: true });
+    withScratchRepository(scratch => git(packObjectsArgs(scratch, stagedDirectory), {
+      env: { GIT_OBJECT_DIRECTORY: sharedObjectsDirectory },
+      input: remaining.map(id => `${id}\n`).join(""),
+    }));
+  }
+
+  // Every loose object is now in a staged pack. Install the packs (each
+  // index after its pack, as git expects) and drop the loose copies.
+  const packDirectory = path.join(sharedObjectsDirectory, "pack");
+  mkdirSync(packDirectory, { recursive: true });
+  const names = readdirSync(stagedDirectory);
+  for (const extension of [".pack", ".rev", ".idx"]) {
+    for (const name of names.filter(entry => entry.endsWith(extension))) {
+      renameSync(path.join(stagedDirectory, name), path.join(packDirectory, name));
+    }
+  }
+  rmSync(stagedDirectory, { recursive: true, force: true });
+  removeLooseObjectDirectories(sharedObjectsDirectory);
   return { packedObjects: ids.length };
+}
+
+/**
+ * Remove the loose fanout directories. They move aside at once and are
+ * deleted in the background: tens of thousands of unlinks would otherwise
+ * hold up the end of the run.
+ */
+function removeLooseObjectDirectories(sharedObjectsDirectory: string): void {
+  const fanouts = readdirSync(sharedObjectsDirectory).filter(entry => /^[0-9a-f]{2}$/.test(entry));
+  const trash = path.join(os.tmpdir(), `meadow-loose-objects-${process.pid}-${Date.now()}`);
+  try {
+    mkdirSync(trash, { recursive: true });
+    for (const fanout of fanouts) renameSync(path.join(sharedObjectsDirectory, fanout), path.join(trash, fanout));
+    spawn("rm", ["-rf", trash], { detached: true, stdio: "ignore" }).unref();
+  } catch {
+    // A store on another volume cannot be moved aside; delete in place.
+    for (const fanout of readdirSync(sharedObjectsDirectory).filter(entry => /^[0-9a-f]{2}$/.test(entry))) {
+      rmSync(path.join(sharedObjectsDirectory, fanout), { recursive: true, force: true });
+    }
+    rmSync(trash, { recursive: true, force: true });
+  }
 }

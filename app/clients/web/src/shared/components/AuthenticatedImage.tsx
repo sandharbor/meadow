@@ -14,12 +14,28 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { apiRequest, requireApiSuccess } from '../utils/apiClient';
 import { logger } from '../utils/logger';
 
 export interface AuthenticatedImageProps extends Omit<React.ImgHTMLAttributes<HTMLImageElement>, 'src'> {
   sourcePath: string;
+}
+
+/**
+ * Revoking a blob URL before an image has finished reading it makes that
+ * image fail to load, even when the image has already left the page. A view
+ * can be replaced in the same moment its image first renders, so release the
+ * URL only once the last image given it has settled.
+ */
+function revokeWhenImageSettles(objectUrl: string, image: HTMLImageElement | null) {
+  if (!image || image.getAttribute('src') !== objectUrl || image.complete) {
+    URL.revokeObjectURL(objectUrl);
+    return;
+  }
+  const revoke = () => URL.revokeObjectURL(objectUrl);
+  image.addEventListener('load', revoke, { once: true });
+  image.addEventListener('error', revoke, { once: true });
 }
 
 /**
@@ -37,6 +53,9 @@ export function AuthenticatedImage({
 }: AuthenticatedImageProps) {
   const [loadedImage, setLoadedImage] = useState<{ sourcePath: string; objectUrl: string } | null>(null);
   const [errored, setErrored] = useState(false);
+  // React clears element refs before effect cleanups run, so keep the last
+  // rendered image for the cleanup to inspect.
+  const lastImageRef = useRef<HTMLImageElement | null>(null);
   // Remove the old <img> during render, before the previous effect revokes its
   // URL. Clearing URL state inside the new effect happens after that cleanup.
   const objectUrl = loadedImage?.sourcePath === sourcePath ? loadedImage.objectUrl : null;
@@ -72,7 +91,7 @@ export function AuthenticatedImage({
       window.removeEventListener('pagehide', onPageHide);
       cancelled = true;
       abortController.abort();
-      if (generatedObjectUrl) URL.revokeObjectURL(generatedObjectUrl);
+      if (generatedObjectUrl) revokeWhenImageSettles(generatedObjectUrl, lastImageRef.current);
     };
   }, [sourcePath]);
 
@@ -107,6 +126,7 @@ export function AuthenticatedImage({
   return (
     <img
       {...imageProps}
+      ref={image => { if (image) lastImageRef.current = image; }}
       src={objectUrl}
       alt={alt}
       className={className}
