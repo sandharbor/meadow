@@ -58,6 +58,7 @@ import {
 } from '../../../shared/bundle-config/folderBundleRepair.js';
 import selectedFolderRepairRoutes from './selectedFolderRepairRoutes.js';
 import bundleSettingsRoutes from './bundleSettingsRoutes.js';
+import meadowBundleImportRoutes from './meadowBundleImportRoutes.js';
 import { createMultiSourceBundle, type CreateMultiSourceBundleInput } from '../services/multiSourceBundleCreation.js';
 import { sourceDirectorySuggestions } from '../services/sourceDirectorySuggestions.js';
 import {
@@ -75,6 +76,7 @@ import {
 const router = express.Router();
 router.use(selectedFolderRepairRoutes);
 router.use(bundleSettingsRoutes);
+router.use(meadowBundleImportRoutes);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -64,6 +64,7 @@ const MANAGED_GITIGNORE_PATTERNS = [
   'logs/',
   '/cache/source-index/',
   '/cache/editor-view/',
+  '/imported_sources/',
   '.meadow-migration-recovery/',
   'app/secret_app_config.yaml',
   'app/resources.local.yaml',
@@ -80,6 +81,7 @@ const GITIGNORE_CONTENT = `${MANAGED_GITIGNORE_START}
 logs/
 /cache/source-index/
 /cache/editor-view/
+/imported_sources/
 .meadow-migration-recovery/
 app/secret_app_config.yaml
 app/resources.local.yaml

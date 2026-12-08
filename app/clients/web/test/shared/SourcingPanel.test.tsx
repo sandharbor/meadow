@@ -103,7 +103,7 @@ describe('refreshing pending source changes', () => {
     await act(async () => { fireEvent.click(update); });
     expect(await screen.findByRole('button', { name: '2 source changes available – Review' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(apiRequest).toHaveBeenLastCalledWith('bundles/example/sourcing/scan', expect.objectContaining({ body: JSON.stringify({ replaceCandidate: true }) }));
+    expect(apiRequest).toHaveBeenLastCalledWith('bundles/example/sourcing/scan', expect.objectContaining({ body: JSON.stringify({ replaceCandidate: true, refreshImportedSources: true }) }));
   });
 
   it('uses only the underline for automatic checks and lets a manual refresh join the running check', async () => {
@@ -122,6 +122,7 @@ describe('refreshing pending source changes', () => {
     expect(update).toBeDisabled();
     expect(screen.queryByTestId('source-background-progress')).not.toBeInTheDocument();
     expect(apiRequest).toHaveBeenCalledTimes(2);
+    expect(apiRequest).toHaveBeenLastCalledWith('bundles/example/sourcing/scan', expect.objectContaining({ body: JSON.stringify({ replaceCandidate: true }) }));
     await act(async () => { background.resolve(response(pendingReview)); });
     await act(async () => { await vi.advanceTimersByTimeAsync(125); });
     expect(update).toBeEnabled();
@@ -132,5 +133,22 @@ describe('refreshing pending source changes', () => {
     expect(update.querySelector('svg')!.parentElement).toHaveClass('motion-safe:animate-[source-refresh-fade-in_125ms_ease-out_both]');
     await act(async () => { await vi.advanceTimersByTimeAsync(125); });
     expect(update.querySelector('svg')!.parentElement).not.toHaveClass('motion-safe:animate-[source-refresh-fade-in_125ms_ease-out_both]');
+  });
+
+  it('acquires imported Meadow bundles only on a manual refresh, even one that joins a background check', async () => {
+    vi.useFakeTimers();
+    const background = deferredResponse();
+    const imported = { ...review, importedSources: true };
+    vi.mocked(apiRequest).mockResolvedValueOnce(response(imported)).mockReturnValueOnce(background.promise).mockResolvedValueOnce(response(imported));
+    render(panel());
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(apiRequest).toHaveBeenLastCalledWith('bundles/example/sourcing/scan', expect.objectContaining({ body: JSON.stringify({ replaceCandidate: true }) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh sources' }));
+    expect(apiRequest).toHaveBeenCalledTimes(2);
+    await act(async () => { background.resolve(response(imported)); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(125); });
+    expect(apiRequest).toHaveBeenCalledTimes(3);
+    expect(apiRequest).toHaveBeenLastCalledWith('bundles/example/sourcing/scan', expect.objectContaining({ body: JSON.stringify({ replaceCandidate: true, refreshImportedSources: true }) }));
   });
 });

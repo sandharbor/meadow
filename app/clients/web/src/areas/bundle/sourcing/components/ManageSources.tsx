@@ -135,7 +135,12 @@ export function ManageSources({ bundleSlug, graph, isOpen, onClose, onOpen, onSt
           {sources.map(source => <fieldset key={source.id} disabled={busy || !status} className="space-y-3 rounded border border-neutral-200 p-4" data-testid={`source-${source.id}`}>
             <div className="flex items-center justify-between gap-3"><label className="flex-1">Source name<input aria-label={`Source name ${source.name || 'new'}`} className="mt-1 block w-full rounded border px-3 py-2" value={source.name} onChange={event => update(source.id, 'name', event.target.value)} /></label>
               <button className="mt-5 text-red-700 underline" onClick={() => setSources(previous => previous.filter(item => item.id !== source.id))}>Remove source</button></div>
-            <div>Directory<DirectoryPathInput ariaLabel={`Directory for ${source.name || 'new source'}`} dialogTitle={`Choose directory for ${source.name || 'source'}`} value={source.directory} onChange={directory => update(source.id, 'directory', directory)} /></div>
+            {source.acquisition
+              ? <div data-testid={`imported-source-${source.id}`}><p className="text-xs font-semibold uppercase tracking-wide text-emerald-800">Imported Meadow bundle</p>
+                <label className="mt-1 block">Meadow bundle URL or path<input aria-label={`Meadow bundle URL or path for ${source.name}`} className="mt-1 block w-full rounded border px-3 py-2" value={source.acquisition.input}
+                  onChange={event => setSources(previous => previous.map(item => item.id === source.id && item.acquisition ? { ...item, acquisition: { ...item.acquisition, input: event.target.value } } : item))} /></label>
+                <p className="mt-1 text-xs text-neutral-500">Meadow keeps a managed copy. Refresh sources downloads or reads this location again; nothing is fetched in the background.</p></div>
+              : <div>Directory<DirectoryPathInput ariaLabel={`Directory for ${source.name || 'new source'}`} dialogTitle={`Choose directory for ${source.name || 'source'}`} value={source.directory} onChange={directory => update(source.id, 'directory', directory)} /></div>}
             {status?.disconnectedIds.includes(source.id) && <p role="status" className="text-amber-800">Disconnected. Captured pages remain available. Reconnect this directory or choose its new location.</p>}
             {source.aliases?.length ? <p className="text-xs text-neutral-500">Aliases: {source.aliases.join(', ')}</p> : null}
           </fieldset>)}

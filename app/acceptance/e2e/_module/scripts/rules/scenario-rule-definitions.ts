@@ -37,11 +37,13 @@ export const bundleModeGuidance: LintRuleGuidance = {
   id: 'bundle-mode', title: 'Declare the scenario starting selection shape',
   script: '_module/scripts/lint-bundle-mode.ts', enforcement: 'quickcheck',
   why: 'A declared bundle mode classifies the scenario starting selection in the report and selects the matching fixture.',
-  requirements: ['Include exactly one standalone test.use({ bundleMode: "…" }); declaration in each spec.', 'Supported values are single-file, single-folder, multiple-folders, and mixed-starts. The source matcher expects the standalone declaration with only bundleMode, including its trailing semicolon.'],
+  requirements: ['Include exactly one standalone test.use({ bundleMode: "…" }); declaration in each spec. A scenario that explicitly combines starting shapes declares them as a list, such as test.use({ bundleMode: ["meadow-bundle", "mixed-starts"] });.', 'Supported values are single-file, single-folder, multiple-folders, mixed-starts, and meadow-bundle; a list must not repeat one. The source matcher expects the standalone declaration with only bundleMode, including its trailing semicolon.'],
   repair: 'Add or correct the standalone declaration for the starting selection the scenario uses. Keep other fixture options in separate declarations.',
   examples: [
     { name: 'Standalone supported mode', code: "test.use({ bundleMode: 'single-file' });", expected: 'pass' },
+    { name: 'Explicitly combined starting shapes', code: "test.use({ bundleMode: ['meadow-bundle', 'mixed-starts'] });", expected: 'pass' },
     { name: 'Unsupported mode', code: "test.use({ bundleMode: 'unknown' });", expected: 'fail' },
+    { name: 'Repeated starting shape', code: "test.use({ bundleMode: ['meadow-bundle', 'meadow-bundle'] });", expected: 'fail' },
     { name: 'Combined options are not the required standalone declaration', code: "test.use({ bundleMode: 'single-file', other: true });", expected: 'fail' },
   ],
 };

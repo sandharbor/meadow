@@ -19,9 +19,17 @@ export const BUNDLE_MODES = [
   "single-folder",
   "multiple-folders",
   "mixed-starts",
+  "meadow-bundle",
 ] as const;
 
 export type BundleMode = (typeof BUNDLE_MODES)[number];
+
+/** A scenario declares one starting shape, or several when it combines them explicitly. */
+export type BundleModeDeclaration = BundleMode | readonly BundleMode[];
+
+export function declaredBundleModes(declaration: BundleModeDeclaration): BundleMode[] {
+  return typeof declaration === "string" ? [declaration] : [...declaration];
+}
 
 export function isBundleMode(value: unknown): value is BundleMode {
   return BUNDLE_MODES.includes(value as BundleMode);

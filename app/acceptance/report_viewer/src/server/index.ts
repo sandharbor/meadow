@@ -48,7 +48,7 @@ import {
   readReferencedCliFixture,
   type TestSourceFixture,
 } from "../../../e2e/src/artifacts/testSourceFixtures.ts";
-import { isBundleMode, type BundleMode } from "../bundleModes.ts";
+import { isBundleMode, scenarioBundleModes, type BundleMode } from "../bundleModes.ts";
 import {
   isExecutionSurface,
   executionSurfacesFor,
@@ -764,6 +764,7 @@ app.get("/api/runs/:runId", (req, res) => {
       let sections;
       let duration: number | null = null;
       let bundleMode: BundleMode | null = null;
+      let bundleModes: BundleMode[] = [];
       let executionSurface: ExecutionSurface = "browser";
       let executionSurfaces: ExecutionSurface[] = ["browser"];
       let conceptIds: string[] = [];
@@ -799,6 +800,7 @@ app.get("/api/runs/:runId", (req, res) => {
             bundleMode = isBundleMode(meta.scenarioInfo.bundleMode)
               ? meta.scenarioInfo.bundleMode
               : null;
+            bundleModes = scenarioBundleModes(meta.scenarioInfo);
             executionSurface = isExecutionSurface(meta.scenarioInfo.executionSurface)
               ? meta.scenarioInfo.executionSurface
               : "browser";
@@ -834,6 +836,7 @@ app.get("/api/runs/:runId", (req, res) => {
             descriptionText = manifest.descriptionText;
             sections = manifest.sections;
             bundleMode = isBundleMode(manifest.bundleMode) ? manifest.bundleMode : null;
+            bundleModes = scenarioBundleModes(manifest);
             executionSurface = isExecutionSurface(manifest.executionSurface)
               ? manifest.executionSurface
               : "browser";
@@ -882,7 +885,7 @@ app.get("/api/runs/:runId", (req, res) => {
         }
       }
 
-      return { scenarioId, slug, testName, description, nameText, descriptionText, sections, testBasename, status, duration, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, failureReason, hasIssues };
+      return { scenarioId, slug, testName, description, nameText, descriptionText, sections, testBasename, status, duration, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, failureReason, hasIssues };
     });
 
   // Read concept targeting metadata, with a fallback for historical runs.

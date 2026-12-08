@@ -19,12 +19,22 @@ export const BUNDLE_MODE_OPTIONS = [
   { id: "single-folder", label: "Single folder" },
   { id: "multiple-folders", label: "Multiple folders" },
   { id: "mixed-starts", label: "Mixed starting selections" },
+  { id: "meadow-bundle", label: "Meadow bundle" },
 ] as const;
 
 export type BundleMode = (typeof BUNDLE_MODE_OPTIONS)[number]["id"];
 
 export function isBundleMode(value: unknown): value is BundleMode {
   return BUNDLE_MODE_OPTIONS.some((option) => option.id === value);
+}
+
+/**
+ * A scenario's declared starting shapes. Reports captured before scenarios could
+ * declare several carry only `bundleMode`, which remains their single shape.
+ */
+export function scenarioBundleModes(scenario: { bundleMode?: unknown; bundleModes?: unknown }): BundleMode[] {
+  if (Array.isArray(scenario.bundleModes)) return scenario.bundleModes.filter(isBundleMode);
+  return isBundleMode(scenario.bundleMode) ? [scenario.bundleMode] : [];
 }
 
 export function bundleModeLabel(mode: BundleMode): string {

@@ -29,6 +29,7 @@ import type { SourcePageFileInfo } from '../../../../../../contracts/types/share
 import { logger } from '../../../shared/utils/logger';
 import FolderBundleFields from './FolderBundleFields';
 import PagePickerButton from './PagePickerButton';
+import { MeadowBundleStartFields, meadowBundleStartRequest, type MeadowBundleStart } from './MeadowBundleStartFields';
 import {
   EntryStrategyPicker,
   BundleNameField,
@@ -110,13 +111,15 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
   const [sources, setSources] = useState<BundleSource[]>([]);
   const [startingSelections, setStartingSelections] = useState<StartingSelection[]>([]);
   const [selectedFolders, setSelectedFolders] = useState<string[]>([]);
+  const [meadowBundleStart, setMeadowBundleStart] = useState<MeadowBundleStart | null>(null);
   const [isFolderTitleManuallyEdited, setIsFolderTitleManuallyEdited] = useState(false);
   const [defaultOutlinksDepth, setDefaultOutlinksDepth] = useState(viewModel.defaultOutlinksDepth);
   const [defaultInlinksDepth, setDefaultInlinksDepth] = useState(viewModel.defaultInlinksDepth);
   const folderValidation = useFolderSelectionValidation(isOpen && mode === 'create' && entryStrategy === 'folders', form.sourceDirectory, selectedFolders);
   const submitDisabledReason = isSubmitting
     ? mode === 'create' ? 'Please wait while your bundle is created.' : 'Please wait while your bundle is saved.'
-    : slugConflictError || folderValidation.disabledReason;
+    : slugConflictError || folderValidation.disabledReason
+      || (mode === 'create' && entryStrategy === 'bundle' && !meadowBundleStart ? 'Import a Meadow bundle first.' : null);
 
   // Server-side typeahead: query source pages by title (debounced).
   useEffect(() => {
@@ -528,6 +531,15 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
     try {
       parsedTraversalDefaults();
 
+      if (mode === 'create' && entryStrategy === 'bundle') {
+        if (!meadowBundleStart) throw new Error('Import a Meadow bundle first.');
+        const response = await apiRequest('bundles/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...meadowBundleStartRequest(meadowBundleStart), slug: form.slug, bundleName: form.entryBundleNodeName, bundleNotes: form.bundleNotes, ...parsedTraversalDefaults() }) });
+        const value = await response.json();
+        if (!response.ok) throw new Error(value.error ?? 'Could not create bundle');
+        onSuccess(value.slug);
+        return;
+      }
       if (mode === 'create' && entryStrategy === 'sources') {
         const response = await apiRequest('bundles/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sources, startingSelections, slug: form.slug, bundleName: form.entryBundleNodeName, bundleNotes: form.bundleNotes, ...parsedTraversalDefaults() }) });
@@ -654,10 +666,12 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
               if (strategy === entryStrategy) return;
               setEntryStrategy(strategy);
               setSelectedFolders([]);
+              setMeadowBundleStart(null);
               setIsFolderTitleManuallyEdited(false);
               handleInitialTitleChange('');
-              setDefaultOutlinksDepth(strategy === 'folders' ? '1' : '3');
-              setDefaultInlinksDepth(strategy === 'folders' ? '0' : '1');
+              const folderDefaults = strategy === 'folders' || strategy === 'bundle';
+              setDefaultOutlinksDepth(folderDefaults ? '1' : '3');
+              setDefaultInlinksDepth(folderDefaults ? '0' : '1');
               if (strategy === 'folders') {
                 setSelectedInitialPage(null);
                 setValidationError(null);
@@ -683,7 +697,12 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
 
         {mode === 'edit' && editBundle?.sources?.length && <p className="rounded border bg-neutral-50 p-3 text-sm">Use Manage sources to register directories or edit starting selections. Traversal defaults and bundle details can be changed here.</p>}
         {mode === 'create' && entryStrategy === 'sources' && <MultiSourceBundleFields sources={sources} selections={startingSelections} onSourcesChange={setSources} onSelectionsChange={setStartingSelections} name={form.entryBundleNodeName} onNameChange={handleInitialTitleChange} />}
-        {entryStrategy !== 'sources' && <SourceDirectoryField
+        {mode === 'create' && entryStrategy === 'bundle' && <MeadowBundleStartFields value={meadowBundleStart} onChange={start => {
+          setMeadowBundleStart(start);
+          if (start && !form.entryBundleNodeName) handleInitialTitleChange(start.imported.result.bundleFolderName);
+          if (!start) handleInitialTitleChange('');
+        }} />}
+        {entryStrategy !== 'sources' && entryStrategy !== 'bundle' && <SourceDirectoryField
           value={form.sourceDirectory}
           choices={viewModel.sourceDirectoryChoices(form.sourceDirectory)}
           isManuallyEdited={isSourceDirectoryManuallyEdited}

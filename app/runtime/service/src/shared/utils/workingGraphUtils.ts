@@ -226,7 +226,8 @@ function workingGraphCommand(runArgs: WorkingGraphRunArgs): {
   ];
 
   if (runArgs.rebuildIndex) args.push('--rebuild-index');
-  if (runArgs.sources) args.push('--sources', JSON.stringify(runArgs.sources));
+  // The graph needs only identity and location; how a source was acquired stays in bundle config.
+  if (runArgs.sources) args.push('--sources', JSON.stringify(runArgs.sources.map(({ id, name, directory, aliases }) => ({ id, name, directory, aliases }))));
 
   if (runArgs.defaultOutlinksDepth !== undefined) {
     args.push('--default-outlinks-depth', String(runArgs.defaultOutlinksDepth));

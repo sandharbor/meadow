@@ -3,7 +3,9 @@
 import type { BundleSource } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import type { StartingSelection } from '../../../../../../../contracts/types/shared/sourcing/startingSelection.js';
 import { sourceProposalContext } from '../../../../shared/source-snapshot/sourceRegistrySnapshots.js';
-import { loadSourcingState, SourcingError, type SourceSnapshot } from '../../../../shared/source-snapshot/sourceSnapshots.js';
+import { loadSourceBundleConfig, loadSourcingState, SourcingError, type SourceSnapshot } from '../../../../shared/source-snapshot/sourceSnapshots.js';
+import { validateImportedSources } from '../../../../shared/source-acquisition/importedSources.js';
+import { bundleSources } from '../../../../../../../shared_code/utils/bundleSourceUtils.js';
 import { beginSourceProposal, loadPendingSourceProposal } from './proposalStore.js';
 import { updateSourceProposalCapture } from './proposalCapture.js';
 import { registryProposal } from './sourceRegistryReview.js';
@@ -11,6 +13,8 @@ import { saveSourceRegistry } from './saveSourceRegistry.js';
 
 /** Source repairs belong to the existing proposal, including its pending page and filter edits. */
 export async function saveProposalSourceRegistry(directory: string, sources: BundleSource[], selections?: StartingSelection[], revision?: number): Promise<boolean> {
+  try { validateImportedSources(sources, bundleSources(loadSourceBundleConfig(directory))); }
+  catch (error) { throw new SourcingError(error instanceof Error ? error.message : String(error), 400); }
   const pending = loadPendingSourceProposal(directory);
   if (pending) {
     if (pending.revision !== revision) throw new SourcingError('The source proposal changed. Reopen source settings before saving.');

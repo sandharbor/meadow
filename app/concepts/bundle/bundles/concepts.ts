@@ -85,7 +85,7 @@ export const startingSelection = defineMeadowConcept({
     conceptText`The bundle owns its ordered starting selections. Several selections can come from one source or span multiple configured sources. Registering a source makes its files available but does not choose where traversal starts.`,
     conceptText`One page can traverse several sources. Several selections form an ordered collection, and each member begins with its applicable depth budget. Missing required starts require explicit setup repair; Meadow never chooses replacement pages automatically.`,
     conceptText`A selection is written as source://name followed by a source-relative path, chosen from that source's pages or page-bearing folders.`,
-    conceptText`The report's Starts with pills describe these starting structures: ${conceptLink(coreConceptIds.singleFileStart, 'Single File')}, ${conceptLink(coreConceptIds.singleFolderStart, 'Single Folder')}, ${conceptLink(coreConceptIds.multipleFolderStart, 'Multiple Folders')}, and ${conceptLink(coreConceptIds.mixedStartingSelections, 'Mixed Starting Selections')}. They describe the scenario's declared structure, which may change during the scenario, rather than the number of sources or generated files.`,
+    conceptText`The report's Starts with pills describe these starting structures: ${conceptLink(coreConceptIds.singleFileStart, 'Single File')}, ${conceptLink(coreConceptIds.singleFolderStart, 'Single Folder')}, ${conceptLink(coreConceptIds.multipleFolderStart, 'Multiple Folders')}, ${conceptLink(coreConceptIds.mixedStartingSelections, 'Mixed Starting Selections')}, and ${conceptLink(coreConceptIds.meadowBundleStart, 'Meadow Bundle')}. A scenario may declare several of them, such as an imported Meadow bundle combined with local page and folder starts. They describe the scenario's declared structure, which may change during the scenario, rather than the number of sources or generated files.`,
   ],
   interplay: conceptText`${conceptLink(coreConceptIds.source, 'Sources')} bound the available filesystem inventory; the ${conceptLink(coreConceptIds.collectionNode, 'Collection Node')} groups multiple starting selections.`,
 });
@@ -132,6 +132,19 @@ export const mixedStartingSelections = defineMeadowConcept({
     conceptText`File members start page-link traversal; folder members retain recursive structural discovery. Each member begins with its applicable traversal budget, and collection membership itself consumes no link depth. The members may come from the same source or different configured sources.`,
   ],
   interplay: conceptText`${conceptLink(coreConceptIds.startingSelection, 'Starting Selection')} separates the choice of graph roots from source admission. ${conceptLink(coreConceptIds.sourceSetupEdit, 'Source Setup - Edit')} can change those selections through reviewed setup.`,
+});
+
+export const meadowBundleStart = defineMeadowConcept({
+  id: coreConceptIds.meadowBundleStart, name: 'Meadow Bundle', aliases: ['Imported Meadow Bundle', 'Meadow Bundle Start'], kind: 'state', searchFacet: true,
+  parentId: coreConceptIds.startingSelection, appAreaIds: [coreConceptIds.bundles, coreConceptIds.bundleSourcing],
+  definition: conceptText`A bundle start acquired from another publisher's ${conceptLink(coreConceptIds.sourcesExport, 'Sources Export')}: one imported source whose Meadow-managed folder is a folder start.`,
+  mechanics: [
+    conceptText`The single field Meadow bundle URL or path accepts a published-site URL, a direct ZIP URL, a local published-site folder, or a local ZIP. A site URL or folder is read through its Sources Export manifest at _mw_assets/cust/sources-export/sources-export-manifest.json, keeping any URL path prefix, and the manifest's ZIP filename resolves beside it. Creation shows Locating bundle, Downloading or Reading local archive with real transfer progress, Extracting, and Preparing sources, explains a failing stage, and permits retry. Acquisition prepares setup for confirmation and never generates or publishes output.`,
+    conceptText`The archive must contain exactly one enclosing bundle folder. Meadow validates every entry, refuses paths or links that could leave the managed destination, and extracts into staging before replacing the managed copy. That enclosing folder becomes one ${conceptLink(coreConceptIds.source, 'Source')}; the publisher's named source folders remain ordinary nested directories, so relative and source-folder links keep resolving. An archive with several original sources is still one imported source.`,
+    conceptText`The import is an ordinary ${conceptLink(coreConceptIds.singleFolderStart, 'Single Folder')} start: the root is established and every descendant, linked or not, is discovered but starts untracked. The publisher's depths, starts, node configuration, and tracking are not restored; the archive already reflects that curation. Combining it with local page or folder starts uses the virtual ${conceptLink(coreConceptIds.collectionNode, 'Collection Node')} of ${conceptLink(coreConceptIds.mixedStartingSelections, 'Mixed Starting Selections')}.`,
+    conceptText`Meadow records the supplied location and keeps a stable source identity and managed folder across refreshes, including when the location is changed in Manage sources. Only Refresh sources acquires the bundle again; background checks read the managed copy and never download. A refreshed copy is reviewed like any changed ${conceptLink(coreConceptIds.sourceSnapshot, 'Source Snapshot')}, and a failed acquisition leaves the previous copy and accepted material in use rather than proposing deletions.`,
+  ],
+  interplay: conceptText`It consumes the archive that ${conceptLink(coreConceptIds.sourcesExport, 'Sources Export')} produces. ${conceptLink(coreConceptIds.tracking, 'Bundle Node Tracking')} decides what the recipient publishes, and adapting the material into a personal vault is outside the managed copy.`,
 });
 
 export const collectionNode = defineMeadowConcept({
@@ -182,6 +195,7 @@ export const bundleCollectionConcepts = [
   singleFolderStart,
   multipleFolderStart,
   mixedStartingSelections,
+  meadowBundleStart,
   collectionNode,
   multiBundle,
   cli,

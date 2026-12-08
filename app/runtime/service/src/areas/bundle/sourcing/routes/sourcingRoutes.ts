@@ -12,6 +12,7 @@ import type { SourceSnapshotAcceptance } from '../../../../../../../contracts/ty
 import type { SourceSnapshotAcceptanceResult } from '../../../../../../../contracts/types/areas/bundle/sourcing/sourcing.js';
 import { directory, handle } from './routeUtils.js';
 import { createProposalRoutes } from './proposalRoutes.js';
+import { bundleHasImportedSources, refreshBundleImportedSources } from '../services/importedSourceRefresh.js';
 
 export function createSourcingRoutes(workflow: {
   accept: (directory: string, request: SourceSnapshotAcceptance) => Promise<SourceSnapshotAcceptanceResult>;
@@ -38,9 +39,12 @@ export function createSourcingRoutes(workflow: {
     return { ok: true };
   }));
   router.get('/bundles/:bundleSlug/sourcing/history', handle(req => sourceSnapshotHistory(directory(req))));
-  router.post('/bundles/:bundleSlug/sourcing/scan', handle(req => {
-    const body = req.body as { replaceCandidate?: unknown; rebuildIndex?: unknown } | undefined;
-    return scanWithTrackingAssessment(directory(req), body?.replaceCandidate === true, body?.rebuildIndex === true);
+  router.post('/bundles/:bundleSlug/sourcing/scan', handle(async req => {
+    const body = req.body as { replaceCandidate?: unknown; rebuildIndex?: unknown; refreshImportedSources?: unknown } | undefined;
+    // Only an explicit refresh acquires imported bundles again; background checks read the managed copy.
+    if (body?.refreshImportedSources === true) await refreshBundleImportedSources(directory(req));
+    const review = await scanWithTrackingAssessment(directory(req), body?.replaceCandidate === true, body?.rebuildIndex === true);
+    return bundleHasImportedSources(directory(req)) ? { ...review, importedSources: true } : review;
   }));
   router.post('/bundles/:bundleSlug/sourcing/accept', handle(req => {
     const body = (req.body ?? {}) as Partial<SourceSnapshotAcceptance>;

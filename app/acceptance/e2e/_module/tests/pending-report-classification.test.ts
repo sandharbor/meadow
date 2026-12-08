@@ -62,3 +62,13 @@ test("declaration fallback does not invent classification from comments, nested 
     other.use({ bundleMode: "single-folder" });
   `), {});
 });
+
+test("an explicit list declares several Starts with associations in order", () => {
+  assert.deepEqual(declaredScenarioOptions(`test.use({ bundleMode: ["meadow-bundle", "mixed-starts"] });`), {
+    bundleMode: "meadow-bundle", bundleModes: ["meadow-bundle", "mixed-starts"],
+  });
+  assert.deepEqual(declaredScenarioOptions(`test.use({ bundleMode: "single-folder" });`), {
+    bundleMode: "single-folder", bundleModes: ["single-folder"],
+  });
+  assert.deepEqual(declaredScenarioOptions(`test.use({ bundleMode: ["meadow-bundle", dynamicMode] });`), {});
+});

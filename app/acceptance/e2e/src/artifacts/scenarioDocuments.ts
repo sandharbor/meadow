@@ -57,8 +57,8 @@ export function declaredScenarioPressures(source: string | ts.SourceFile): strin
 export function resolveScenarioDocuments(source: string, registry: DocumentRegistry): ScenarioDocuments {
   const file = ts.createSourceFile('scenario.ts', source, ts.ScriptTarget.Latest, true);
   const importedIds = [...new Set([...importedNames(file).values()].flatMap(name => registry.exportNameToId.get(name) ?? []))];
-  const { bundleMode } = declaredScenarioOptions(source);
-  const startingIds = bundleMode ? [coreConceptIds.startingSelection, startingSelectionDocumentIds[bundleMode]] : [];
+  const { bundleModes = [] } = declaredScenarioOptions(source);
+  const startingIds = bundleModes.length ? [coreConceptIds.startingSelection, ...bundleModes.map(mode => startingSelectionDocumentIds[mode])] : [];
   const pressureNames = declaredScenarioPressures(file) ?? [];
   const designPressureIds = pressureNames.map(name => {
     const id = registry.exportNameToId.get(name);

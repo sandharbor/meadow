@@ -230,7 +230,10 @@ interface Manifest {
   testSource: string;
   testSourceFixtures: TestSourceFixture[];
   testSourceChanges?: SourceChangeDefinition[];
+  /** The first declared starting shape, kept for readers of earlier reports. */
   bundleMode: BundleMode | null;
+  /** Every declared starting shape; absent from reports captured before scenarios could declare several. */
+  bundleModes: BundleMode[];
   executionSurface: ExecutionSurface;
   executionSurfaces: ExecutionSurface[];
   conceptIds: string[];
@@ -327,6 +330,7 @@ interface ScenarioReportMeta {
     sections?: import("../../../../concepts/acceptance.js").ScenarioSection[];
     duration: number | null;
     bundleMode: BundleMode | null;
+    bundleModes: BundleMode[];
     executionSurface: ExecutionSurface;
     executionSurfaces: ExecutionSurface[];
     conceptIds: string[];
@@ -1178,7 +1182,7 @@ function computeScenarioReportMeta(
   testDir: string,
   manifest: Manifest
 ): ScenarioReportMeta {
-  const { testName, description, nameText, descriptionText, sections, startTime, endTime, logs, uncommittedEntries, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames } = manifest;
+  const { testName, description, nameText, descriptionText, sections, startTime, endTime, logs, uncommittedEntries, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames } = manifest;
 
   // Compute duration
   const duration = (startTime && endTime)
@@ -1191,7 +1195,7 @@ function computeScenarioReportMeta(
     ? readFileSync(failureReasonPath, "utf8").trim()
     : undefined;
 
-  const scenarioInfo = { scenarioId: manifest.scenarioId, testName, description, nameText, descriptionText, sections, duration, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, ...(failureReason && { failureReason }) };
+  const scenarioInfo = { scenarioId: manifest.scenarioId, testName, description, nameText, descriptionText, sections, duration, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, ...(failureReason && { failureReason }) };
 
   // Load expected error windows (written by the expectLogErrors fixture)
   const expectedWindowsPath = path.join(testDir, "expected-error-windows.json");
@@ -1438,15 +1442,17 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
   });
 
   const declaredOptions = status === "skipped" ? declaredScenarioOptions(testSource) : {};
-  const bundleMode = measured(assemblySteps, "read bundle mode", () => {
+  const bundleModes = measured(assemblySteps, "read bundle mode", (): BundleMode[] => {
     const bundleModePath = path.join(testDir, "bundle-mode.txt");
-    if (!existsSync(bundleModePath)) return declaredOptions.bundleMode ?? null;
-    const value = readFileSync(bundleModePath, "utf8").trim();
-    if (!isBundleMode(value)) {
-      throw new Error(`Invalid bundle mode in ${bundleModePath}: ${JSON.stringify(value)}`);
+    if (!existsSync(bundleModePath)) return declaredOptions.bundleModes ?? [];
+    const values = readFileSync(bundleModePath, "utf8").split("\n").map(value => value.trim()).filter(Boolean);
+    const invalid = values.find(value => !isBundleMode(value));
+    if (invalid !== undefined || !values.length) {
+      throw new Error(`Invalid bundle mode in ${bundleModePath}: ${JSON.stringify(invalid ?? "")}`);
     }
-    return value;
+    return values as BundleMode[];
   });
+  const bundleMode = bundleModes[0] ?? null;
 
   const executionSurface = measured(assemblySteps, "read execution surface", () => {
     const executionSurfacePath = path.join(testDir, "execution-surface.txt");
@@ -1503,7 +1509,7 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
   // Write manifest
   const identityPath = path.join(testDir, 'scenario-identity.json');
   const identity = existsSync(identityPath) ? JSON.parse(readFileSync(identityPath, 'utf8')) : {};
-  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
+  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
   // On disk the manifest leaves out what the report viewer rebuilds, and
   // skips indentation; see manifestEncoding.ts.
   const blobGitDir = contentBlobGitDir(testDir);

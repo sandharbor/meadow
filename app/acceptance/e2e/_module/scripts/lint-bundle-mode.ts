@@ -42,7 +42,7 @@ for (const specFile of listSpecFiles(testsDir)) {
   const audit = auditBundleMode(source);
   const relativePath = path.relative(testsDir, specFile);
   failures.push(...audit.issues.map(issue => `${relativePath}: ${issue}`));
-  if (audit.mode) counts.set(audit.mode, counts.get(audit.mode)! + 1);
+  for (const mode of audit.modes ?? []) counts.set(mode, counts.get(mode)! + 1);
 }
 
 if (failures.length > 0) {

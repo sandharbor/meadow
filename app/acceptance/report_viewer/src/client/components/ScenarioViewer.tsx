@@ -56,7 +56,7 @@ import {
   videoTimeToReal,
 } from '../helpers.ts'
 import { CheckpointOpenControl } from './CheckpointOpenControl.tsx'
-import { bundleModeLabel, type BundleMode } from '../../bundleModes.ts'
+import { bundleModeLabel, scenarioBundleModes, type BundleMode } from '../../bundleModes.ts'
 import { DocumentPillFrame } from './DocumentFilterPill.tsx'
 import { startingSelectionDocumentIds, startingSelectionConceptIds } from '../filterDocuments.ts'
 import { groupSubAreas, groupUiSubAreas } from '../subAreaGroups.ts'
@@ -86,6 +86,7 @@ interface Manifest {
   startTime?: string
   endTime?: string
   bundleMode?: BundleMode | null
+  bundleModes?: BundleMode[]
   logs: LogEntry[]
   conceptIds?: string[]
   appAreaDocIds?: string[]
@@ -1917,7 +1918,8 @@ export default function ScenarioViewer() {
   const currentSnap = currentFileHomeCommitIndex >= 0 ? homeCommits[currentFileHomeCommitIndex] : null
   const activeFileModes = activeLenses(fileChangeView, fileChangeLenses, FILE_CHANGE_LENSES)
 
-  const hasScenarioMetadata = Boolean(manifest.bundleMode || matchingAppAreas.length || matchingDocs.length)
+  const startingModes = scenarioBundleModes(manifest)
+  const hasScenarioMetadata = Boolean(startingModes.length || matchingAppAreas.length || matchingDocs.length)
   const displayedProse = !showCaptureCode && manifest.nameText ? sourceLocations.scenarioProse : undefined
 
   const logsPanel = (
@@ -2042,7 +2044,7 @@ export default function ScenarioViewer() {
         <ScenarioMetadata
           key={`${runId}/${testSlug}`}
           indicators={[
-            ...(manifest.bundleMode ? [{ key: 'mode', label: `Starts: ${bundleModeLabel(manifest.bundleMode)}`, accent: 'filter-starts-with' }] : []),
+            ...startingModes.map(mode => ({ key: `mode-${mode}`, label: `Starts: ${bundleModeLabel(mode)}`, accent: 'filter-starts-with' })),
             ...matchingAppAreas.map(area => ({ key: `area-${area.id}`, label: `Area: ${area.name}`, accent: 'filter-areas' })),
             ...matchingSubAreaGroups.flatMap(({ area, subAreas }) => subAreas.map(doc => ({ key: `${area.id}-${doc.id}`, label: `${area.name}: ${doc.name}`, accent: 'filter-areas' }))),
             ...matchingUiSubAreaGroups.flatMap(({ area, uiSubAreas }) => uiSubAreas.map(doc => ({ key: `ui-${doc.id}`, label: `${area.name} UI: ${doc.name}`, accent: 'filter-areas' }))),
@@ -2051,19 +2053,21 @@ export default function ScenarioViewer() {
         >
           {expanded => <>
           {/* Bundle-origin mode, app area, and concept chips */}
-          {manifest?.bundleMode && (
+          {startingModes.length > 0 && (
             <div role="group" aria-label="Starts with" className={`scenario-metadata-group filter-starts-with flex items-center gap-1.5 ${expanded ? 'min-w-0 flex-wrap' : 'shrink-0'}`}>
               <span className="text-[11px] text-neutral-400">{isMobile ? 'Starts:' : 'Starts with:'}</span>
-              <DocumentPillFrame document={concepts.find(doc => doc.id === startingSelectionDocumentIds[manifest.bundleMode!])}
+              {startingModes.map(mode => (
+              <DocumentPillFrame key={mode} document={concepts.find(doc => doc.id === startingSelectionDocumentIds[mode])}
                 selected={false} onOpen={openConcept} className="text-[11px] font-medium text-neutral-600">
               <Link
-                to={`/${runId}?mode=${encodeURIComponent(manifest.bundleMode)}`}
+                to={`/${runId}?mode=${encodeURIComponent(mode)}`}
                 data-selected="false"
-                className={`scenario-metadata-chip max-w-full break-words px-2 py-0.5 ${concepts.some(doc => doc.id === startingSelectionDocumentIds[manifest.bundleMode!]) ? 'rounded-l-full' : 'rounded-full'} text-[11px] font-medium text-neutral-600 transition-colors`}
+                className={`scenario-metadata-chip max-w-full break-words px-2 py-0.5 ${concepts.some(doc => doc.id === startingSelectionDocumentIds[mode]) ? 'rounded-l-full' : 'rounded-full'} text-[11px] font-medium text-neutral-600 transition-colors`}
               >
-                {bundleModeLabel(manifest.bundleMode)}
+                {bundleModeLabel(mode)}
               </Link>
               </DocumentPillFrame>
+              ))}
             </div>
           )}
           {matchingAppAreas.length > 0 && (

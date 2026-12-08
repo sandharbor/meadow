@@ -7,6 +7,8 @@ import { isExecutionSurface, type ExecutionSurface } from "../run/executionSurfa
 /** Literal, file-level options remain reviewable when a skipped test runs no fixtures. */
 export function declaredScenarioOptions(source: string): {
   bundleMode?: BundleMode;
+  /** Every declared starting shape, in declaration order; `bundleMode` is the first. */
+  bundleModes?: BundleMode[];
   executionSurface?: ExecutionSurface;
   executionSurfaces?: ExecutionSurface[];
 } {
@@ -27,6 +29,12 @@ export function declaredScenarioOptions(source: string): {
       const value = property.initializer;
       if (name.text === "bundleMode" && ts.isStringLiteral(value) && isBundleMode(value.text)) {
         options.bundleMode = value.text;
+        options.bundleModes = [value.text];
+      }
+      const list = ts.isAsExpression(value) ? value.expression : value;
+      if (name.text === "bundleMode" && ts.isArrayLiteralExpression(list)) {
+        const modes = list.elements.map(element => ts.isStringLiteral(element) ? element.text : null);
+        if (modes.length && modes.every(isBundleMode)) { options.bundleMode = modes[0]; options.bundleModes = modes; }
       }
       if (name.text === "executionSurface" && ts.isStringLiteral(value) && isExecutionSurface(value.text)) {
         options.executionSurface = value.text;

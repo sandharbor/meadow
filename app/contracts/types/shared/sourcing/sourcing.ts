@@ -91,6 +91,8 @@ export interface SourcingReview {
   history: SourceSnapshotSummary[];
   /** A source proposal is waiting, possibly holding only staged settings or tracking. */
   pendingProposal?: boolean;
+  /** Some sources are imported Meadow bundles, which only a manual refresh acquires again. */
+  importedSources?: boolean;
   reviewToken: string;
 }
 

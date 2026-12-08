@@ -7,6 +7,7 @@ export const startingSelectionDocumentIds = {
   'single-folder': coreConceptIds.singleFolderStart,
   'multiple-folders': coreConceptIds.multipleFolderStart,
   'mixed-starts': coreConceptIds.mixedStartingSelections,
+  'meadow-bundle': coreConceptIds.meadowBundleStart,
 } as const;
 
 export const startingSelectionConceptIds = [coreConceptIds.startingSelection, ...Object.values(startingSelectionDocumentIds)] as const;

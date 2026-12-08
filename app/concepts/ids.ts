@@ -80,6 +80,7 @@ export const coreConceptIds = {
   singleFolderStart: "single-folder-start",
   multipleFolderStart: "multiple-folder-start",
   mixedStartingSelections: "mixed-starting-selections",
+  meadowBundleStart: "meadow-bundle-start",
   collectionNode: "collection-node",
   sourceMove: "source-move",
   nameOnlyLink: "name-only-link",

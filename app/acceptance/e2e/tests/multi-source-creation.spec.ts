@@ -24,7 +24,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ae17062f-0f3
     await sourceCommand(() => list.goto());
     await sourceCommand(() => list.clickCreateNewBundle());
     const dialog = page.getByRole('dialog', { name: 'Create New Bundle', exact: true });
-    await sourceCommand(() => dialog.getByRole('radio', { name: /Sources and mixed starts/ }).click());
+    await sourceCommand(() => dialog.getByRole('radio', { name: /^Multiple sources/ }).click());
     await sourceCommand(() => dialog.getByRole('textbox', { name: 'Bundle home title', exact: true }).fill('Multi-source created'));
     for (const [index, name] of ['notes', 'research', 'reference'].entries()) {
       await sourceCommand(() => dialog.getByRole('button', { name: 'Add source', exact: true }).click());

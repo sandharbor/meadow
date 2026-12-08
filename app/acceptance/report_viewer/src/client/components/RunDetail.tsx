@@ -45,7 +45,7 @@ import { findReview } from '../../scenarioReviews.js'
 import { CopyReferenceButton } from './CopyReferenceButton.tsx'
 import { ScenarioFilterPill, type ScenarioFilterAction } from './ScenarioFilterPill.tsx'
 import { categorizeScenarios, SectionHeader, StatusBadge } from './scenarioCategories.tsx'
-import { isBundleMode, BUNDLE_MODE_OPTIONS, type BundleMode } from '../../bundleModes.ts'
+import { isBundleMode, scenarioBundleModes, BUNDLE_MODE_OPTIONS, type BundleMode } from '../../bundleModes.ts'
 import { sourceChangeSubtypes, isSourceChangeSubtypeId, type SourceChangeSubtypeId } from '../../../../../shared_code/utils/sourceChangeSubtypes.ts'
 import { SOURCE_CHANGE_CATEGORIES, type SourceChangeCategory } from '../../../../../shared_code/shared_dev/sourceChangesTypes.ts'
 import {
@@ -161,6 +161,7 @@ interface Scenario {
   status: string
   duration: number | null
   bundleMode: BundleMode | null
+  bundleModes?: BundleMode[]
   executionSurface: ExecutionSurface
   executionSurfaces?: ExecutionSurface[]
   conceptIds: string[]
@@ -621,7 +622,7 @@ export default function RunDetail() {
     const sets = scenarioValueSets.get(scenario) ?? {}
     scenarioValueSets.set(scenario, sets)
     return sets[section] ??= section === 'surface' ? new Set(executionSurfacesFor(scenario))
-      : section === 'mode' ? new Set(scenario.bundleMode ? [scenario.bundleMode] : [])
+      : section === 'mode' ? new Set(scenarioBundleModes(scenario))
       : section === 'area' ? new Set(scenario.appAreaDocIds)
       : section === 'uisubarea' ? new Set([...scenarioConceptIds(scenario)].filter(id => uiSubAreaIds.has(id)).flatMap(id => [id, ...uiSubAreaAncestors(id, allDocs)]))
       : section === 'subarea' ? new Set(scenario.subAreaDocIds ?? [])
@@ -1445,7 +1446,7 @@ export default function RunDetail() {
                               availableIds={availableBundleIds} selectedIds={selectedBundleIds}
                               onChoose={(id, action) => chooseMetadataFilter({ bundleIds: [id] }, action)} />
                             <ScenarioMetadataGroup documents={[...documentCatalog, ...allDocs, ...appAreas, ...bundleDocs]} onOpen={openConcept} label="Starts with" accent="filter-starts-with"
-                              options={BUNDLE_MODE_OPTIONS.filter(mode => mode.id === scenario.bundleMode).map(mode => ({ id: mode.id, name: mode.label, documentId: startingSelectionDocumentIds[mode.id] }))}
+                              options={scenarioBundleModes(scenario).map(id => BUNDLE_MODE_OPTIONS.find(mode => mode.id === id)!).map(mode => ({ id: mode.id, name: mode.label, documentId: startingSelectionDocumentIds[mode.id] }))}
                               availableIds={availableModeIds} selectedIds={selectedBundleModes}
                               onChoose={(id, action) => { if (isBundleMode(id)) chooseMetadataFilter({ bundleModes: [id] }, action) }} />
                             <ScenarioMetadataGroup documents={[...documentCatalog, ...allDocs, ...appAreas, ...bundleDocs]} onOpen={openConcept} label="Design pressures" accent="filter-tags"

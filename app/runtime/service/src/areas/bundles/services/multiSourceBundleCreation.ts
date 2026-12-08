@@ -9,6 +9,7 @@ import type { BundleSource, BundleConfig } from '../../../../../../contracts/typ
 import type { StartingSelection } from '../../../../../../contracts/types/shared/sourcing/startingSelection.js';
 import { applyStartingSelections } from '../../../../../../shared_code/utils/startingSelectionUtils.js';
 import { validateBundleSources } from '../../../../../../shared_code/utils/bundleSourceUtils.js';
+import { validateImportedSources } from '../../../shared/source-acquisition/importedSources.js';
 import { generateBundleGuid } from '../../../../../../shared_code/utils/bundleGuidUtils.js';
 import { AppConfigGitUtils, GIT_AUTHORS } from '../../../../../../shared_code/utils/appConfigGitUtils.js';
 import { getBundleDirectory, getBundlesDirectory, getConfigDirectory } from '../../../shared/bundle-config/bundleConfigPaths.js';
@@ -30,6 +31,7 @@ export interface CreateMultiSourceBundleInput {
 export async function createMultiSourceBundle(input: CreateMultiSourceBundleInput): Promise<string> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(input.slug)) throw new Error('Choose a bundle name containing lowercase letters, numbers, and single dashes.');
   validateBundleSources(input.sources);
+  validateImportedSources(input.sources);
   const sources = input.sources.map(source => ({ ...source, directory: fs.realpathSync(source.directory) }));
   const outlinks = resolveDefaultDepth(input.defaultOutlinksDepth, 3);
   const inlinks = resolveDefaultDepth(input.defaultInlinksDepth, 1);

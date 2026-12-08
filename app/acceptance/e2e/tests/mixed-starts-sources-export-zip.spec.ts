@@ -2,9 +2,9 @@
 
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, PreviewPublishModal } from '../src/run/pages/index.js';
-import { GeneratedBundleVersions, GeneratedSourcesExport, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
+import { GeneratedBundleVersions, GeneratedSourcesExport, MeadowBundleArchive, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
-  scenarioSections, mixedStartingSelections, sourcesExport, bundleSource,
+  scenarioSections, mixedStartingSelections, sourcesExport, bundleSource, meadowBundleStart,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
   bundleGeneration, bundleReview,
 } from '../../../concepts/index.js';
@@ -18,6 +18,7 @@ const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Open a bundle with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}: a page in one source and a folder in another, with tracked material spanning three named sources.` },
   generateSourcesZip: { type: 'test', text: conceptText`Generate and save the bundle with ${conceptLink(sourcesExport.id, 'Sources Export')} enabled, producing a ZIP alongside the rendered output.` },
   inspectSourcesZip: { type: 'test', text: conceptText`Inspect the generated ${conceptLink(sourcesExport.id, 'Sources Export')} ZIP itself. Verify its complete file inventory, distinct same-named pages and assets, portable links, and omission of untracked or unrelated files.` },
+  matchCanonicalBundle: { type: 'test', text: conceptText`Compare the generated ZIP with the checked-in archive that ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} scenarios import. They match byte for byte, so those scenarios consume exactly what Meadow publishes.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleReview]);
 
@@ -98,6 +99,14 @@ test(name.name, { annotation: [
     await sourceCommand(() => testInfo.attach('sources-export-inventory.txt', { body: files.join('\n'), contentType: 'text/plain' }));
     await sourceCommand(() => testInfo.attach('generated-sources.zip', { path: archive.archivePath, contentType: 'application/zip' }));
     await sourceCommand(() => checkpoint('the sources ZIP preserves named folders, distinct files, and portable links within the curated selection'));
+  });
+
+  await test.step(sections.steps.matchCanonicalBundle, async () => {
+    const generated = MeadowBundleArchive.fromFile(archive.archivePath);
+    const canonical = MeadowBundleArchive.canonical();
+    expect(generated.files()).toEqual(canonical.files());
+    expect(generated.matches(canonical), 'Regenerate shared_data/meadow_bundles/multi-source-mixed-sources.zip as its README describes').toBe(true);
+    await sourceCommand(() => checkpoint('the generated sources ZIP is byte-identical to the Meadow bundle fixture', { keyFrames: [meadowBundleStart] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState({

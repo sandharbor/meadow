@@ -53,7 +53,7 @@ export interface CreateOrEditBundleModalProps {
   editBundle?: EditBundleDefaults | null;
 }
 
-export type EntryStrategy = 'page' | 'folders' | 'sources';
+export type EntryStrategy = 'page' | 'folders' | 'bundle' | 'sources';
 
 interface EntryStrategyPickerProps {
   value: EntryStrategy;
@@ -63,11 +63,12 @@ interface EntryStrategyPickerProps {
 export const EntryStrategyPicker: React.FC<EntryStrategyPickerProps> = ({ value, onChange }) => (
   <fieldset>
     <legend className="block text-sm font-medium text-gray-700 mb-2">Start this bundle from</legend>
-    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Bundle entry strategy">
+    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Bundle entry strategy">
       {([
         ['page', 'A page', 'Use one source page as the bundle entry.'],
         ['folders', 'One or more folders', 'Build a curated bundle from recursive folder contents.'],
-        ['sources', 'Sources and mixed starts', 'Choose files and folders across named sources.'],
+        ['bundle', 'A Meadow bundle', 'Import a published Meadow bundle as a folder you curate.'],
+        ['sources', 'Multiple sources', 'Combine local folders and Meadow bundles with page and folder starts.'],
       ] as const).map(([strategy, title, help]) => (
         <button
           key={strategy}

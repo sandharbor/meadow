@@ -299,6 +299,11 @@ export class BundleEditorPage {
     return this.page.locator('[data-testid^="selected-page-"]').first();
   }
 
+  /** The selection card for one page when several are selected. */
+  getSelectedPageRootByNodeKey(bundleNodeKey: string) {
+    return this.page.getByTestId(`selected-page-${bundleNodeKey}`);
+  }
+
   async clickListViewRow(rowIndex: number) {
     const row = this.listViewRows.nth(rowIndex);
     await this.expect(row).toBeVisible();
@@ -346,6 +351,12 @@ export class BundleEditorPage {
   async expectListViewLocation(bundleNodeKey: string, source: string, directory: string) {
     const row = this.listViewRowByNodeKey(bundleNodeKey);
     await this.expect(row.getByRole('cell').nth(await this.listViewColumnIndex('Source'))).toHaveText(source);
+    await this.expect(row.getByRole('cell').nth(await this.listViewColumnIndex('Directory'))).toHaveText(directory);
+  }
+
+  /** For single-source bundles, whose list has no Source column. */
+  async expectListViewDirectory(bundleNodeKey: string, directory: string) {
+    const row = this.listViewRowByNodeKey(bundleNodeKey);
     await this.expect(row.getByRole('cell').nth(await this.listViewColumnIndex('Directory'))).toHaveText(directory);
   }
 
@@ -580,6 +591,24 @@ export class BundleEditorPage {
     const icon = this.page.getByTestId('sourcing-status').getByRole('button', { name: 'Refresh sources', exact: true }).locator('svg');
     if (spinning) await this.expect(icon).toHaveClass(/animate-spin/);
     else await this.expect(icon).not.toHaveClass(/animate-spin/);
+  }
+
+  /**
+   * Advances an installed page clock past the 30-second background source check
+   * and waits for it. Reports whether that check asked to acquire imported sources again.
+   */
+  async letBackgroundSourceCheckRun(): Promise<{ refreshedImportedSources: boolean }> {
+    const scan = this.page.waitForResponse(response => response.url().endsWith('/sourcing/scan') && response.request().method() === 'POST');
+    await this.page.clock.fastForward(30_000);
+    const response = await scan;
+    this.expect(response.ok()).toBe(true);
+    return { refreshedImportedSources: (response.request().postDataJSON() as { refreshImportedSources?: boolean }).refreshImportedSources === true };
+  }
+
+  /** No source changes wait for review, whether the last check was manual or in the background. */
+  async expectNoSourceChanges() {
+    await this.waitForSourceCheck();
+    await this.expect(this.page.getByTestId('sourcing-status').getByRole('button', { name: /(source changes? available|Changes pending) – Review/ })).toHaveCount(0);
   }
 
   async checkSourceChanges() {

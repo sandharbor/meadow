@@ -203,4 +203,92 @@ export class CreateAndEditBundleModal {
       .click();
     await this.expect(input).toHaveValue(expectedPath);
   }
+
+  private get createDialog() {
+    return this.page.getByRole("dialog", { name: "Create New Bundle", exact: true });
+  }
+
+  /** Chooses one of the creation options: A page, One or more folders, A Meadow bundle, or Multiple sources. */
+  async chooseEntryStrategy(title: "A page" | "One or more folders" | "A Meadow bundle" | "Multiple sources") {
+    const option = this.createDialog.getByRole("radio", { name: new RegExp(`^${title}`) });
+    await option.click();
+    await this.expect(option).toHaveAttribute("aria-checked", "true");
+  }
+
+  /** Enters a published-site URL, ZIP URL, site folder, or ZIP path and starts its import. */
+  async importMeadowBundle(input: string, label = "Meadow bundle URL or path") {
+    await this.createDialog.getByRole("textbox", { name: label, exact: true }).fill(input);
+    await this.createDialog.getByRole("button", { name: /^(Import bundle|Retry import)$/ }).click();
+  }
+
+  private importStage(stage: string) {
+    return this.createDialog.getByRole("listitem").filter({ has: this.page.getByText(stage, { exact: true }) });
+  }
+
+  /** States are done, active, failed, or pending. */
+  async expectImportStage(stage: "Locating bundle" | "Downloading" | "Reading local archive" | "Extracting" | "Preparing sources", state: "done" | "active" | "failed" | "pending") {
+    await this.expect(this.importStage(stage)).toHaveAttribute("data-state", state);
+  }
+
+  /** The transfer has visibly started but not finished, with its total size known. */
+  async expectTransferInProgress() {
+    const bar = this.createDialog.getByRole("progressbar", { name: "Archive transfer" });
+    await this.expect.poll(async () => {
+      const received = Number(await bar.getAttribute("aria-valuenow"));
+      const total = Number(await bar.getAttribute("aria-valuemax"));
+      return received > 0 && received < total;
+    }).toBe(true);
+    await this.expect(this.createDialog.getByTestId("meadow-bundle-transfer")).toHaveText(/ of /);
+  }
+
+  /** The import reached its managed folder; folders are the original named source folders. */
+  async expectImportedBundle(expected: { bundleFolderName: string; fileCount: number; folders?: string[]; sourceName?: string }, index = 0) {
+    const summary = this.createDialog.getByTestId("imported-meadow-bundle").nth(index);
+    await this.expect(summary).toContainText(`Imported ${expected.bundleFolderName}`);
+    await this.expect(summary).toContainText(`${expected.fileCount} files${expected.folders ? ` in ${expected.folders.join(", ")}` : ""}`);
+    if (expected.sourceName) await this.expect(summary).toContainText(`Folder start: ${expected.sourceName}://`);
+  }
+
+  /** Discards the imported bundle summary so another can be imported. */
+  async importDifferentMeadowBundle() {
+    await this.createDialog.getByRole("button", { name: "Import a different bundle", exact: true }).click();
+  }
+
+  async expectImportFailure(message: string | RegExp) {
+    await this.expect(this.createDialog.getByRole("alert")).toHaveText(message);
+  }
+
+  async fillImportedSourceName(name: string) {
+    await this.createDialog.getByRole("textbox", { name: "Imported source name", exact: true }).fill(name);
+  }
+
+  /** In Multiple sources, adds a local directory with a source name. */
+  async addLocalSource(index: number, name: string, directory: string) {
+    await this.createDialog.getByRole("button", { name: "Add source", exact: true }).click();
+    await this.createDialog.getByRole("textbox", { name: `Source name ${index}`, exact: true }).fill(name);
+    await this.createDialog.getByRole("textbox", { name: `Source directory ${index}`, exact: true }).fill(directory);
+  }
+
+  /** In Multiple sources, adds a Meadow bundle row and imports it. */
+  async addMeadowBundleSource(index: number, input: string) {
+    await this.createDialog.getByRole("button", { name: "Add Meadow bundle", exact: true }).click();
+    await this.importMeadowBundle(input, `Meadow bundle URL or path ${index}`);
+  }
+
+  async expectSourceName(index: number, name: string) {
+    await this.expect(this.createDialog.getByRole("textbox", { name: `Source name ${index}`, exact: true })).toHaveValue(name);
+  }
+
+  async fillBundleHomeTitle(title: string) {
+    await this.createDialog.getByRole("textbox", { name: "Bundle home title", exact: true }).fill(title);
+  }
+
+  /** Adds or edits an ordered starting selection by searching the chosen source. */
+  async setStartingSelection(index: number, selection: { source: string; kind: "file" | "folder"; query: string; suggestion: string; path: string }) {
+    const field = this.createDialog.getByRole("combobox", { name: `Source for starting selection ${index}`, exact: true });
+    if (!await field.isVisible()) await this.createDialog.getByRole("button", { name: "Add starting selection", exact: true }).click();
+    await field.selectOption({ label: selection.source });
+    await this.createDialog.getByRole("combobox", { name: `Kind for starting selection ${index}`, exact: true }).selectOption(selection.kind);
+    await this.chooseStartingSelectionPath(index, selection.query, selection.suggestion, selection.path);
+  }
 }

@@ -51,7 +51,7 @@ import { parseAppPlace, placeRegistry } from '../../../../contracts/places/index
 import { resolveFastGitOpsBinary } from "./utils/MeadowHomeGit.js";
 import { MeadowCli } from "./utils/MeadowCli.js";
 import { MinioS3 } from "./utils/MinioS3.js";
-import type { BundleMode } from "./bundleMode.js";
+import { declaredBundleModes, type BundleModeDeclaration } from "./bundleMode.js";
 import type { ExecutionSurface } from "./executionSurface.js";
 import { getTestArtifactDirectory } from "./artifactReporter.js";
 import { SCENARIO_RECORDING_FORMAT, scenarioRecordingDirectory } from '../artifacts/scenarioVideo.js';
@@ -741,7 +741,7 @@ export interface WorkerResources {
 
 export const test = base.extend<{
   /** How the scenario's bundle was originally seeded. Required in every spec. */
-  bundleMode: BundleMode;
+  bundleMode: BundleModeDeclaration;
   /** Which user-facing interface drives the scenario. */
   executionSurface: ExecutionSurface;
   executionSurfaces: ExecutionSurface[];
@@ -1303,7 +1303,7 @@ export const test = base.extend<{
 
       // Keep the bundle-origin classification beside the other scalar inputs
       // so assembly and the report viewer never have to infer it from names.
-      writeFileSync(path.join(artifactDir, "bundle-mode.txt"), bundleMode);
+      writeFileSync(path.join(artifactDir, "bundle-mode.txt"), declaredBundleModes(bundleMode).join("\n"));
 
       // Interface classification is explicit artifact metadata. In particular,
       // do not infer CLI scenarios from test names or the absence of video.

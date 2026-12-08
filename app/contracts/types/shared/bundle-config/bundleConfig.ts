@@ -22,6 +22,20 @@ export interface BundleSource {
   name: string;
   directory: string;
   aliases?: string[];
+  /**
+   * Present when Meadow acquired this source from a published Meadow bundle.
+   * Its directory is then a Meadow-managed copy that only explicit refresh replaces.
+   */
+  acquisition?: MeadowBundleAcquisition;
+}
+
+/** Where an imported Meadow bundle came from and which managed copy holds it. */
+export interface MeadowBundleAcquisition {
+  kind: 'meadow-bundle';
+  /** The published-site URL, ZIP URL, published-site directory, or ZIP path the user supplied. */
+  input: string;
+  /** Stable managed-copy identity; independent of the archive's content hash. */
+  importId: string;
 }
 
 export interface BundleConfig {
