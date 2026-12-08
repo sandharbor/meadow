@@ -16,17 +16,18 @@ limitations under the License.
 
 import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
+import { currentArtifactsDirectory } from "../../../../shared_code/shared_dev/toolingConfig.ts";
 import path from "node:path";
 import { loadDocumentRegistry, type DocumentRegistry } from '../../../../concepts/loadRegistry.js';
 import { captureDocumentSnapshot, SCENARIO_DOCUMENTS_FILE, type DocumentSnapshot } from '../artifacts/documentSnapshot.js';
 import { resolveScenarioDocuments } from '../artifacts/scenarioDocuments.js';
+import { captureReviewSnapshot } from '../artifacts/reviewSnapshot.js';
 import { extractScenarioDescription } from "../artifacts/scenarioDescription.js";
 import { collectReferencedSourceChanges } from "../artifacts/testSourceChanges.js";
 import { renderConceptText, type ConceptText } from '../../../../concepts/types.js';
 
 export function getTestArtifactDirectory(title: string, outputDir = path.join(
-  os.homedir(), "meadow-e2e-artifacts", "current", process.env.E2E_RUN_ID || "default"
+  currentArtifactsDirectory(), process.env.E2E_RUN_ID || "default"
 )): string {
   const slug = title.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
   return path.join(outputDir, slug);
@@ -43,7 +44,10 @@ export default class ArtifactReporter implements Reporter {
   async onBegin(): Promise<void> {
     this.registry = await loadDocumentRegistry();
     const root = path.dirname(getTestArtifactDirectory('scenario', this.options.outputDir));
-    this.snapshot = captureDocumentSnapshot(root, this.registry, path.resolve(import.meta.dirname, '../../tests'));
+    const testsDirectory = path.resolve(import.meta.dirname, '../../tests');
+    this.snapshot = captureDocumentSnapshot(root, this.registry, testsDirectory);
+    // Change Sets compare complete declared specifications, including scenarios this run filters out.
+    captureReviewSnapshot(root, this.registry.exportNameToId, testsDirectory);
   }
 
   private captureDocuments(test: TestCase, directory: string): void {
@@ -53,7 +57,8 @@ export default class ArtifactReporter implements Reporter {
     const relativeFile = path.relative(path.resolve(import.meta.dirname, '../../tests'), test.location.file);
     const declared = this.snapshot?.scenarios.find(scenario => id ? scenario.scenarioId === id : scenario.testFile === relativeFile);
     const documents = declared ? { conceptIds: declared.conceptIds, bundleDocIds: declared.bundleDocIds,
-      appAreaDocIds: declared.appAreaDocIds, subAreaDocIds: declared.subAreaDocIds, designPressureIds: declared.designPressureIds }
+      appAreaDocIds: declared.appAreaDocIds, subAreaDocIds: declared.subAreaDocIds, designPressureIds: declared.designPressureIds,
+      workflowStepChecks: declared.workflowStepChecks }
       : resolveScenarioDocuments(source, this.registry);
     writeFileSync(path.join(directory, SCENARIO_DOCUMENTS_FILE), JSON.stringify(documents));
   }

@@ -1,8 +1,8 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.js';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import ts from 'typescript';
 import type { SourceChangeStatus } from '../../../../shared_code/shared_dev/sourceChangesTypes.js';
 
@@ -30,7 +30,7 @@ function capturedScenarioTitle(source: string): string | undefined {
 export function latestSourceChangeRuns(specs: string[], options: {
   artifactsRoot?: string; viewerUrl?: string;
 } = {}): Map<string, NonNullable<SourceChangeStatus['latestE2e']>> {
-  const root = options.artifactsRoot ?? process.env.MEADOW_E2E_RUNS_DIRECTORY ?? path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = options.artifactsRoot ?? process.env.MEADOW_E2E_RUNS_DIRECTORY ?? currentArtifactsDirectory();
   const viewerUrl = options.viewerUrl ?? process.env.MEADOW_REPORT_VIEWER_URL ?? 'http://localhost:5175';
   const result = new Map<string, NonNullable<SourceChangeStatus['latestE2e']>>();
   if (!fs.existsSync(root)) return result;

@@ -30,7 +30,7 @@ import { AUDIO_VIDEO_EXTENSIONS, IMAGE_EXTENSIONS } from '../../../shared_code/u
  * Valid file extensions for link paths.
  * Includes traversable text nodes and image extensions.
  */
-const VALID_LINK_EXTENSIONS = ['.md', '.html', '.css', '.js', '.pdf', ...IMAGE_EXTENSIONS, ...AUDIO_VIDEO_EXTENSIONS] as const;
+const VALID_LINK_EXTENSIONS = ['.md', '.html', '.css', '.js', '.json', '.txt', '.pdf', ...IMAGE_EXTENSIONS, ...AUDIO_VIDEO_EXTENSIONS] as const;
 
 /**
  * Built-in filter IDs that are always valid.

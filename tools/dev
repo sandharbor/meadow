@@ -85,7 +85,8 @@ dev_tools_is_running() {
     && lsof -nP -iTCP:"$DEV_TOOLS_PORT" -sTCP:LISTEN >/dev/null \
     && lsof -nP -iTCP:"$DEV_TOOLS_SERVER_PORT" -sTCP:LISTEN >/dev/null \
     && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_URL" >/dev/null 2>&1 \
-    && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_STATUS_URL" >/dev/null 2>&1
+    && curl --fail --silent --show-error --max-time 2 "$DEV_TOOLS_STATUS_URL" >/dev/null 2>&1 \
+    && curl --fail --silent --max-time 2 "http://localhost:$DEV_TOOLS_SERVER_PORT/api/tooling-profile" | node "$REPO_ROOT/tools/_module/scripts/stop-owned-listeners.mjs" --verify-profile
 }
 
 reuse_if_running() {
@@ -150,23 +151,19 @@ ensure_dev_executable "$SUPERVISOR_DIR" "esbuild"
 # --- 5. Replace any existing session ---
 if tmux has-session -t "$SESSION" 2>/dev/null; then
   echo "Killing existing session '$SESSION'..."
-  tmux kill-session -t "$SESSION"
+  node "$REPO_ROOT/tools/_module/scripts/stop-owned-listeners.mjs" --session "$SESSION"
 fi
 
 # Ensure the replacement session cannot accidentally validate against stale
 # listeners left behind by a previous session.
-for port in "$DEV_TOOLS_PORT" "$DEV_TOOLS_SERVER_PORT"; do
-  while IFS= read -r pid; do
-    if [ -n "$pid" ]; then
-      kill -9 "$pid" 2>/dev/null || true
-    fi
-  done < <(lsof -ti:"$port" 2>/dev/null || true)
-done
+node "$REPO_ROOT/tools/_module/scripts/stop-owned-listeners.mjs" "$DEV_TOOLS_PORT" "$DEV_TOOLS_SERVER_PORT"
 
 # --- 6. Create tmux session with 3 windows ---
 # Runtime and browser windows remain available for inspection commands; the
 # supervisor and Dev Tools process own all actual child-process creation.
 tmux new-session -d -s "$SESSION" -n runtime -c "$SUPERVISOR_DIR"
+tmux set-environment -t "$SESSION" MEADOW_TOOLING_CONFIG "${MEADOW_TOOLING_CONFIG:-}"
+tmux set-environment -t "$SESSION" MEADOW_E2E_ARTIFACTS_ROOT "${MEADOW_E2E_ARTIFACTS_ROOT:-}"
 tmux set-environment -t "$SESSION" MEADOW_DEV_TOOLS_PORT "$DEV_TOOLS_PORT"
 tmux set-environment -t "$SESSION" MEADOW_DEV_TOOLS_SERVER_PORT "$DEV_TOOLS_SERVER_PORT"
 tmux set-option -w -t "$SESSION:runtime" remain-on-exit on

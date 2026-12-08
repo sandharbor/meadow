@@ -1,15 +1,15 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
 import { linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { conceptLink, conceptText, sourceSensitivity } from '../../../../concepts/index.js';
 
 for (const width of [1280, 390]) {
   test(`Docs reads saved scenarios with filters, evidence, and display controls at ${width}px`, async ({ page, request }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+    const root = currentArtifactsDirectory();
     mkdirSync(root, { recursive: true });
     const run = mkdtempSync(path.join(root, 'rv-docs-'));
     const runId = path.basename(run);

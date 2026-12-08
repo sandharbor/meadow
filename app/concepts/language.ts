@@ -16,6 +16,7 @@ limitations under the License.
 
 import type { CoreDocumentId } from "./documentIds.js";
 import { createConceptLanguage } from "./types.js";
+import { createWorkflowLanguage } from "./workflows.js";
 
 export const {
   conceptLink,
@@ -25,3 +26,4 @@ export const {
 
 export const documentText = conceptText;
 export const documentLink = conceptLink;
+export const { defineWorkflow, defineWorkflowStep } = createWorkflowLanguage<CoreDocumentId>();

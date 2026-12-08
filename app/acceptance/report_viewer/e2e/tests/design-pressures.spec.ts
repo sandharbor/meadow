@@ -1,12 +1,12 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 test('captured documents connect pressure, area, prose, backlinks and explicit scenario evidence', async ({ page, request }, testInfo) => {
-  const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = currentArtifactsDirectory();
   mkdirSync(root, { recursive: true });
   const run = mkdtempSync(path.join(root, 'rv-pressure-'));
   const runId = path.basename(run);

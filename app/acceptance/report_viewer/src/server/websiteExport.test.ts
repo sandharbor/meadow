@@ -11,7 +11,7 @@ import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
 const temporary: string[] = [];
 afterEach(() => { for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 
-function fixture() {
+function fixture(captured = true) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'website-export-test-'));
   temporary.push(root);
   const options: ExportOptions = { runIds: ['chosen'], output: path.join(root, 'website'), artifactsRoot: path.join(root, 'artifacts') };
@@ -25,7 +25,7 @@ function fixture() {
   app.get('/api/runs/:id', (_req, res) => res.json({ scenarios: [{ slug: 'example' }] }));
   app.get('/api/scenario-reviews', (_req, res) => res.json({ version: 1, reviews: [{ id: 'chosen-review' }, { id: 'other-review' }], events: [{ runId: 'chosen', reviewId: 'chosen-review' }, { runId: 'other', reviewId: 'other-review' }] }));
   app.get('/api/boundaries', (_req, res) => res.json({ entries: [] }));
-  app.get('/api/documents', (_req, res) => res.json({ documents: [] }));
+  app.get('/api/documents', (req, res) => res.json({ provenance: req.query.run && captured ? 'captured' : 'current', documents: [{ id: req.query.run ? 'captured-document' : 'current-only-document' }] }));
   app.get('/api/:run/:scenario/manifest', (_req, res) => res.json({ testName: 'Example' }));
   app.get('/api/:run/:scenario/test-source', (_req, res) => res.json({ source: 'A known source excerpt', fixtures: [] }));
   app.get('/api/:run/:scenario/git-branches', (_req, res) => res.json({ branches: [], revisions: [] }));
@@ -56,9 +56,43 @@ describe('spec run website export', () => {
     expect(media.contentType).toContain('video/webm');
     expect(readFileSync(path.join(f.options.output, media.file), 'utf8')).toBe('mock-video-bytes');
     expect(readFileSync(path.join(f.options.output, 'index.html'), 'utf8')).toContain('window.__MEADOW_SPEC_RUN_EXPORT__=');
-    const both = await exportWebsite(f.app, { ...f.options, runIds: ['chosen', 'other'], output: path.join(f.root, 'both') }, f.build);
+    const counts: [number, number][] = [];
+    const both = await exportWebsite(f.app, { ...f.options, runIds: ['chosen', 'other'], output: path.join(f.root, 'both'), onScenarioCaptured: (done, total) => counts.push([done, total]) }, f.build);
     expect(both.runIds).toEqual(['chosen', 'other']);
+    expect(counts).toEqual([[0, 2], [1, 2], [2, 2]]);
     expect(both.resources['/api/other/example/manifest']).toBeDefined();
+  });
+
+  it('packages a Change Set with its comparison and changed items, and requires the runs it compares', async () => {
+    const f = fixture();
+    const summary = (id: string, label: string) => ({ id, label, beforeRunId: 'chosen', afterRunId: 'other' });
+    const changed = { changeId: 'scenario:a', status: 'modified', before: { viewable: true }, after: { viewable: true } };
+    const unchanged = { changeId: 'scenario:b', status: 'unchanged', before: { viewable: true }, after: { viewable: true } };
+    const app = express();
+    app.get('/api/change-sets', (_req, res) => res.json({ changeSets: [summary('cs-included', 'Included'), summary('cs-left-out', 'Left out')] }));
+    app.get('/api/change-sets/:id', (req, res) => res.json({ changeSet: summary(req.params.id, 'Included'), comparison: { items: [changed, unchanged] } }));
+    app.get('/api/change-sets/:id/items/:changeId', (req, res) => res.json({ item: { changeId: req.params.changeId } }));
+    app.use(f.app);
+    const bundle = await exportWebsite(app, { ...f.options, runIds: ['chosen', 'other'], changeSetIds: ['cs-included'] }, f.build);
+    expect(bundle.changeSetIds).toEqual(['cs-included']);
+    expect(f.resource<{ changeSets: { id: string }[] }>(bundle, '/api/change-sets').changeSets.map(item => item.id)).toEqual(['cs-included']);
+    expect(bundle.resources[exportResourceKey('/api/change-sets/cs-included')]).toBeDefined();
+    expect(bundle.resources[exportResourceKey('/api/change-sets/cs-included/items/scenario%3Aa')]).toBeDefined();
+    expect(Object.keys(bundle.resources).some(key => key.includes('scenario%3Ab') || key.includes('cs-left-out'))).toBe(false);
+    await expect(exportWebsite(app, { ...f.options, output: path.join(f.root, 'partial'), changeSetIds: ['cs-included'] }, f.build)).rejects.toThrow('requires run other');
+  });
+
+  it('publishes captured documentation without leaking the current checkout catalog or boundary map', async () => {
+    const f = fixture();
+    const bundle = await exportWebsite(f.app, { ...f.options, capturedOnly: true }, f.build);
+    expect(f.resource(bundle, '/api/documents')).toEqual({ provenance: 'captured', documents: [{ id: 'captured-document' }] });
+    expect(f.resource(bundle, '/api/boundaries')).toEqual({ entries: [] });
+    expect(Object.keys(bundle.resources).some(key => key.includes('current-only-document'))).toBe(false);
+  });
+
+  it('refuses current-document fallback during publication', async () => {
+    const f = fixture(false);
+    await expect(exportWebsite(f.app, { ...f.options, capturedOnly: true }, f.build)).rejects.toThrow('Captured documentation is required');
   });
 
   it('rejects invalid or missing input and refuses to overwrite existing output', async () => {

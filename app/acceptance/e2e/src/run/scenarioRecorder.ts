@@ -2,7 +2,7 @@
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
 import type { RecordingFormat } from '../artifacts/scenarioVideo.js';
@@ -16,7 +16,7 @@ function ffmpegPath(): string {
   const requireFromPlaywright = createRequire(createRequire(import.meta.url).resolve('@playwright/test'));
   const { registry } = requireFromPlaywright('playwright-core/lib/server') as { registry: PlaywrightRegistry };
   const executable = registry.findExecutable('ffmpeg')?.executablePath();
-  if (!executable) throw new Error('Playwright ffmpeg is not installed; run `npx playwright install ffmpeg`.');
+  if (!executable || !existsSync(executable)) throw new Error('Playwright ffmpeg is not installed; run `npx playwright install ffmpeg`.');
   return executable;
 }
 

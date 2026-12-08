@@ -5,6 +5,8 @@ export interface SpecRunExport {
   /** Annotation tools are opt-in for a published demonstration, never the live viewer. */
   features?: { callouts?: boolean };
   runIds: string[];
+  /** Change Sets packaged with their computed comparisons. Absent in exports that predate Change Sets. */
+  changeSetIds?: string[];
   exportedAt: string;
   viewerRevision: string;
   viewerUncommitted: boolean;

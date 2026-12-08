@@ -1,3 +1,4 @@
+import { ToolingProfile } from './components/ToolingProfile';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -23,9 +24,9 @@ import './index.css'
 const App: React.FC = () => {
   return (
     <>
-      <header className="bg-white border-b border-neutral-200 px-4 py-3 flex items-center gap-4">
+      <header className="bg-white border-b border-neutral-200 px-4 py-3 flex flex-wrap items-center gap-4">
         <h1 className="text-lg font-bold text-brand-700">dev_tools_app</h1>
-        <div className="ml-auto"><ToolMenu /></div>
+        <div className="ml-auto flex items-center gap-3"><ToolingProfile /><ToolMenu /></div>
       </header>
       <main className="min-h-[calc(100vh-49px)] bg-gradient-to-br from-neutral-50 to-brand-50">
         <SavedStatesManager />

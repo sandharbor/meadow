@@ -9,7 +9,7 @@ You may obtain a copy of the License at
 */
 
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
-import os from "os";
+import { currentArtifactsDirectory } from '../../../../../shared_code/shared_dev/toolingConfig.ts';
 import path from "path";
 import { fileURLToPath } from "url";
 import { assembleTestArtifacts } from "../../../../e2e/src/artifacts/assemble.js";
@@ -28,7 +28,7 @@ import { buildCanonicalScenario } from "./canonical-scenario.js";
 export const FIXTURE_RUN_ID = "__fixture";
 export const FIXTURE_TEST_SLUG = "canonical";
 
-const ARTIFACTS_BASE = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
+const ARTIFACTS_BASE = currentArtifactsDirectory();
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MOCK_VIDEO_PATH = path.join(HERE, "assets", "mock-video.webm");

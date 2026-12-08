@@ -36,6 +36,7 @@ export {
 export { MeadowHomeFilters } from "./MeadowHomeFilters.js";
 export { AcceptedSourcingState } from "../state/AcceptedSourcingState.js";
 export { GenerationRecords } from "./GenerationRecords.js";
+export { GeneratedSourcesExport } from "./GeneratedSourcesExport.js";
 export { SourceGraphFiles } from "./SourceGraphFiles.js";
 export { MeadowHomeFiles } from "./MeadowHomeFiles.js";
 export { MeadowHomeProviderSettings } from "./MeadowHomeProviderSettings.js";

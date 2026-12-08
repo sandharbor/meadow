@@ -87,9 +87,9 @@ export const nodespecSourceGraphDirs = fs.readdirSync(getSourceGraphsPath(), { w
   .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
   .map(entry => path.join(getSourceGraphsPath(), entry.name));
 
-// Match the native source index: txt/other are contract types, but are not
-// supported source nodes. All image, drawing, PDF, and web asset types count.
-const sourceFileTypes = new Set<string>(FILE_TYPES.filter(type => type !== 'txt' && type !== 'other'));
+// Match the native source index: other is a contract type, but is not a
+// supported source node. All image, drawing, PDF, web, and data asset types count.
+const sourceFileTypes = new Set<string>(FILE_TYPES.filter(type => type !== 'other'));
 
 /**
  * Recursively finds source nodes whose paired node specs are validated.

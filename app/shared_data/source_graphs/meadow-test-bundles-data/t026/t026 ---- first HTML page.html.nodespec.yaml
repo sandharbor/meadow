@@ -6,6 +6,10 @@ nodespecs:
         outlinks:
           - linkPath: /t026 - HTML node.md
             isInGraph: true
+          - linkPath: /t026/t026 ---- sample data.json
+            isInGraph: true
+          - linkPath: /t026/t026 ---- sample notes.txt
+            isInGraph: true
           - linkPath: /t026/t026 ---- second HTML page.html
             isInGraph: true
           - linkPath: /t026/t026 ---- shared behavior.js

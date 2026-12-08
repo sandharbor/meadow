@@ -3461,6 +3461,50 @@
       "isFrontierImageExtension": false
     },
     {
+      "bundleNodeKey": "file:t026/t026 ---- sample data.json",
+      "bundleNodeKind": "file",
+      "label": "t026 ---- sample data",
+      "bundleNodeName": "t026 ---- sample data",
+      "sourceGraphSubdirectory": "t026",
+      "fileType": "json",
+      "tracked": false,
+      "blacklisted": false,
+      "sensitive": false,
+      "depth": 3,
+      "remaining_depth": 1,
+      "remaining_inlinks_depth": 97,
+      "path": [
+        "file:main page.md",
+        "file:t026 - HTML node.md",
+        "file:t026/t026 ---- first HTML page.html",
+        "file:t026/t026 ---- sample data.json"
+      ],
+      "isFrontierNode": false,
+      "isFrontierImageExtension": false
+    },
+    {
+      "bundleNodeKey": "file:t026/t026 ---- sample notes.txt",
+      "bundleNodeKind": "file",
+      "label": "t026 ---- sample notes",
+      "bundleNodeName": "t026 ---- sample notes",
+      "sourceGraphSubdirectory": "t026",
+      "fileType": "txt",
+      "tracked": false,
+      "blacklisted": false,
+      "sensitive": false,
+      "depth": 3,
+      "remaining_depth": 1,
+      "remaining_inlinks_depth": 97,
+      "path": [
+        "file:main page.md",
+        "file:t026 - HTML node.md",
+        "file:t026/t026 ---- first HTML page.html",
+        "file:t026/t026 ---- sample notes.txt"
+      ],
+      "isFrontierNode": false,
+      "isFrontierImageExtension": false
+    },
+    {
       "bundleNodeKey": "file:t026/t026 ---- second HTML page.html",
       "bundleNodeId": "2c1e963eb890",
       "bundleNodeKind": "file",
@@ -4371,6 +4415,18 @@
       "target": "file:t026/t026 ---- second HTML page.html",
       "bundleEdgeKind": "semanticLink",
       "isBidirectional": true
+    },
+    {
+      "source": "file:t026/t026 ---- first HTML page.html",
+      "target": "file:t026/t026 ---- sample data.json",
+      "bundleEdgeKind": "semanticLink",
+      "isBidirectional": false
+    },
+    {
+      "source": "file:t026/t026 ---- first HTML page.html",
+      "target": "file:t026/t026 ---- sample notes.txt",
+      "bundleEdgeKind": "semanticLink",
+      "isBidirectional": false
     },
     {
       "source": "file:t026/t026 ---- first HTML page.html",

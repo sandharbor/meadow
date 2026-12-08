@@ -28,9 +28,12 @@ import 'prismjs/components/prism-yaml'
 import 'prismjs/components/prism-json'
 import 'prismjs/themes/prism.css'
 import type { TestSourceLocations, CheckpointSourceBlock } from '../../testSourceLocations.ts'
+import type { ReviewLine } from '../../reviewProjection.ts'
 import { setupTimelineBoundary } from '../../setupTimeline.ts'
 import type { TestSourceChange } from '../../../../e2e/src/artifacts/testSourceChanges.ts'
 import { TestSourceChangeModal } from './TestSourceChangeModal.tsx'
+import type { WorkflowStepCheck, WorkflowStepEvidence } from '../../../../e2e/src/artifacts/workflowStepChecks.ts'
+import { stepCheckStatus, stepCheckStatusColors, stepCheckStatusLabels, type StepCheckStatus } from '../workflowStepStatus.ts'
 import { CopyReferenceButton } from './CopyReferenceButton.tsx'
 import { ScenarioText, scenarioPromptContext } from './ScenarioText.tsx'
 import { ScenarioMetadata } from './ScenarioMetadata.tsx'
@@ -88,9 +91,19 @@ interface Manifest {
   appAreaDocIds?: string[]
   subAreaDocIds?: string[]
   designPressureIds?: string[]
+  status?: string
+  workflowStepChecks?: WorkflowStepCheck[]
+  workflowStepEvidence?: WorkflowStepEvidence[]
   keyFrames?: KeyFrame[]
   /** Frame rate of the scenario's video; older runs recorded 25. */
   videoFramesPerSecond?: number
+}
+
+interface WorkflowStepLabel {
+  name: string
+  number: number
+  total: number
+  workflowName: string
 }
 
 interface LogEntry {
@@ -569,6 +582,8 @@ export default function ScenarioViewer() {
   const [fileChangeLenses, setFileChangeLenses] = useScenarioSetting<Set<FileChangeLens>>('files', () => new Set(['tick', 'git']), setView(['tick', 'git']))
   const [filePaneSelection, setFilePaneSelection] = useState<{ mode: FileChangeLens; filePath: string; nonce: number } | null>(null)
   const [currentTickIndex, setCurrentTickIndex] = useState(-1)
+  // A linked check location, e.g. from a workflow step's evidence list.
+  const [linkedLine] = useScenarioSetting('line', 0, { parse: value => /^\d+$/.test(value) ? Number(value) : undefined, format: String })
   const [linkedTick, setLinkedTick] = useScenarioSetting('tick', 0, { parse: value => /^\d+$/.test(value) ? Number(value) : undefined, format: String })
   const writtenTick = useRef<number | null>(null)
   const resettingLinkedTick = useRef(false)
@@ -587,15 +602,16 @@ export default function ScenarioViewer() {
   const [s3Objects, setS3Objects] = useState<Record<string, string>>({})
   const [prevS3Objects, setPrevS3Objects] = useState<Record<string, string>>({})
   const [s3DiffMode, setS3DiffMode] = useScenarioSetting('s3Diff', true, booleanView)
-  const [checkpointBlocks, setCheckpointBlocks] = useState<CheckpointSourceBlock[]>([])
   const [testSource, setTestSource] = useState('')
   const [sourceDisplay, setSourceDisplay] = useState<{ source: string; commandLines: number[] } | null>(null)
+  const [reviewView, setReviewView] = useState<{ lines: ReviewLine[]; simplifies: boolean } | null>(null)
   const [showCaptureCode, setShowCaptureCode] = useScenarioSetting('captureCode', false, booleanView)
   const { openConcept, details: scenarioConceptDetails } = useScenarioConceptDetails(runId, true)
   const [sourceLocations, setSourceLocations] = useState<TestSourceLocations>({ testLine: null, checkpoints: [] })
   const [testSourceFixtureReferences, setTestSourceFixtureReferences] = useState<TestSourceFixtureReference[]>([])
   const [testSourceFixtureModal, setTestSourceFixtureModal] = useState<TestSourceFixtureModalState | null>(null)
   const [testSourceChanges, setTestSourceChanges] = useState<TestSourceChange[]>([])
+  const [workflowStepLabels, setWorkflowStepLabels] = useState<Map<string, WorkflowStepLabel>>(new Map())
   const [sourceChangeModal, setSourceChangeModal] = useState<TestSourceChange | null>(null)
   const [telemetryEvents, setTelemetryEvents] = useState<TelemetryEvent[]>([])
   const [telemetryMalformedLineCount, setTelemetryMalformedLineCount] = useState(0)
@@ -757,7 +773,18 @@ export default function ScenarioViewer() {
       .catch(() => {})
     fetch(`/api/documents?run=${encodeURIComponent(runId ?? '')}`)
       .then(response => response.ok ? response.json() : null)
-      .then(catalog => setPressures(catalog?.documents.filter((document: { documentKind: string }) => document.documentKind === 'design-pressure') ?? []))
+      .then(catalog => {
+        setPressures(catalog?.documents.filter((document: { documentKind: string }) => document.documentKind === 'design-pressure') ?? [])
+        const documents = (catalog?.documents ?? []) as { id: string; name: string; documentKind: string; stepIds?: string[]; workflowId?: string }[]
+        const labels = new Map<string, WorkflowStepLabel>()
+        for (const workflow of documents.filter(document => document.documentKind === 'workflow')) {
+          workflow.stepIds?.forEach((stepId, index) => {
+            const step = documents.find(document => document.id === stepId)
+            if (step) labels.set(stepId, { name: step.name, number: index + 1, total: workflow.stepIds!.length, workflowName: workflow.name })
+          })
+        }
+        setWorkflowStepLabels(labels)
+      })
       .catch(() => {})
   }, [runId])
 
@@ -855,6 +882,7 @@ export default function ScenarioViewer() {
         source?: string
         display?: { source: string; commandLines: number[] }
         checkpointBlocks?: CheckpointSourceBlock[]
+        review?: { lines: ReviewLine[]; simplifies: boolean }
         locations?: TestSourceLocations
         fixtures?: TestSourceFixtureReference[]
         sourceChanges?: TestSourceChange[]
@@ -876,8 +904,8 @@ export default function ScenarioViewer() {
       setStateCommits(stateData)
       setS3Commits(s3Data)
       setTestSource(testSourceData.source || '')
-      setCheckpointBlocks(testSourceData.checkpointBlocks ?? [])
       setSourceDisplay(testSourceData.display ?? null)
+      setReviewView(testSourceData.review ?? null)
       setShowCaptureCode(false)
       setTestSourceChanges(testSourceData.sourceChanges ?? [])
       setSourceChangeModal(null)
@@ -1240,6 +1268,23 @@ export default function ScenarioViewer() {
     }
     return byLine
   }, [testSourceChanges])
+
+  // Declared step checks keyed by their first line; status comes only from this run's evidence.
+  const workflowStepChecksByLine = useMemo(() => {
+    const byLine = new Map<number, { check: WorkflowStepCheck; status: StepCheckStatus }[]>()
+    if (!manifest) return byLine
+    for (const check of manifest.workflowStepChecks ?? []) {
+      const checks = byLine.get(check.line) ?? []
+      checks.push({ check, status: stepCheckStatus(check, { status: manifest.status ?? '', workflowStepEvidence: manifest.workflowStepEvidence }) })
+      byLine.set(check.line, checks)
+    }
+    return byLine
+  }, [manifest])
+
+  useEffect(() => {
+    if (activeTab !== 'test-code' || !linkedLine || !testSource) return
+    centerWithinPanel(testCodeRef.current, `[data-source-line="${linkedLine}"]`)
+  }, [linkedLine, activeTab, testSource, showCaptureCode])
 
   // --- Auto-scroll highlighted log ---
 
@@ -1873,7 +1918,6 @@ export default function ScenarioViewer() {
   const activeFileModes = activeLenses(fileChangeView, fileChangeLenses, FILE_CHANGE_LENSES)
 
   const hasScenarioMetadata = Boolean(manifest.bundleMode || matchingAppAreas.length || matchingDocs.length)
-  const displayedSections = !showCaptureCode && manifest.sections?.length ? sourceLocations.sections : undefined
   const displayedProse = !showCaptureCode && manifest.nameText ? sourceLocations.scenarioProse : undefined
 
   const logsPanel = (
@@ -2768,7 +2812,7 @@ export default function ScenarioViewer() {
           {/* Test Code tab */}
           {activeTab === 'test-code' && (
             <>
-            {(Boolean(sourceDisplay?.commandLines.length) || (sourceLocations.setupLine ?? 1) > 1 || Boolean(manifest.nameText && sourceLocations.scenarioProse) || Boolean(manifest.sections?.length && sourceLocations.sections?.steps.length) || Boolean(sourceLocations.finalStateCheckSkip)) && (
+            {reviewView?.simplifies && (
               <label className="flex items-center justify-end gap-1 border-b border-neutral-100 px-3 py-1 text-[10px] text-neutral-500">
                 <input type="checkbox" checked={showCaptureCode} onChange={event => setShowCaptureCode(event.target.checked)} />
                 show the real code
@@ -2791,32 +2835,19 @@ export default function ScenarioViewer() {
               {testSource ? (
                 highlightTypeScriptLines(!showCaptureCode && sourceDisplay ? sourceDisplay.source : testSource)
                   .map((lineHtml, i) => {
-                    if (displayedSections?.steps[0] && i + 1 < displayedSections.steps[0].start) return null
-                    if (displayedSections?.steps[0] && sourceLocations.testClosing
-                      && i + 1 >= sourceLocations.testClosing.start && i + 1 <= sourceLocations.testClosing.end) return null
-                    if (!showCaptureCode && sourceLocations.finalStateCheckSkip
-                      && i + 1 >= sourceLocations.finalStateCheckSkip.start && i + 1 <= sourceLocations.finalStateCheckSkip.end) return null
-                    if (!showCaptureCode && i + 1 < (sourceLocations.setupLine ?? 1)) return null
+                    // The shared review projection decides what the simplified view shows.
+                    const reviewLine = !showCaptureCode ? reviewView?.lines[i] : undefined
+                    if (reviewLine?.kind === 'hidden') return null
                     const prose = displayedProse
-                    if (prose && [prose.name, prose.description].some(range => range && i + 1 >= range.start && i + 1 <= range.end)) return null
-                    if (prose && i + 1 >= prose.name.start - 1 && sourceLocations.testLine && i + 1 < sourceLocations.testLine && !lineHtml.trim()) return null
-                    if (displayedSections) {
-                      const number = i + 1
-                      const { declaration, steps } = displayedSections
-                      if (number >= declaration.start && number <= declaration.end) return null
-                      if (steps.some(step => step.returnedValues && number >= step.returnedValues.start && number <= step.returnedValues.end)) return null
-                      const step = steps.find(step => number >= step.start && number <= step.end || number >= step.closingStart && number <= step.closingEnd)
-                      if (step) {
-                        const section = manifest.sections?.find(section => section.id === step.id)
-                        if (section) return number === step.start ? <div key={i} role="region" aria-label={`Scenario section: ${section.id}`}
-                          data-source-line={number} className={`my-3 ml-6 mr-3 rounded-md border border-[#dcebf4] bg-sky-50 p-2 font-mono whitespace-pre-wrap ${section.type === 'setup' ? 'opacity-60' : ''}`}>
-                          <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700">{section.type === 'setup' ? 'Setup' : `Section ${manifest.sections!.filter(item => item.type !== 'setup').findIndex(item => item.id === section.id) + 1}`}</div>
-                          <ScenarioText text="" linkedText={section.text} runId={runId!} onOpenConcept={openConcept} />
-                        </div> : null
-                      }
-                    }
-                    const checkpointBlock = !showCaptureCode ? checkpointBlocks.find(block => i + 1 >= block.line && i + 1 <= block.endLine) : undefined
-                    if (checkpointBlock && i + 1 !== checkpointBlock.line) return null
+                    if (reviewLine?.kind === 'section') return <div key={i}>
+                      <div role="region" aria-label={`Scenario section: ${reviewLine.sectionId}`}
+                        data-source-line={reviewLine.preserveCode ? undefined : i + 1} className={`my-3 ml-6 mr-3 rounded-md border border-[#dcebf4] bg-sky-50 p-2 font-mono whitespace-pre-wrap ${reviewLine.sectionType === 'setup' ? 'opacity-60' : ''}`}>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-sky-700">{reviewLine.label}</div>
+                        <ScenarioText text="" linkedText={reviewLine.text} runId={runId!} onOpenConcept={openConcept} />
+                      </div>
+                      {reviewLine.preserveCode && <div data-source-line={i + 1} className="code-line pl-[46px] pr-3 font-mono" dangerouslySetInnerHTML={{ __html: lineHtml }} />}
+                    </div>
+                    const checkpointBlock = reviewLine?.kind === 'checkpoint' ? { line: i + 1, endLine: reviewLine.endLine, indent: reviewLine.indent, message: reviewLine.message, text: reviewLine.text, checkpointId: reviewLine.checkpointId } : undefined
                     const fixtureReferences = testSourceFixturesByLine.get(i) ?? []
                     const lineEvents = sourceTimelineMarkers.get(i + 1)
                     const targetTick = lineEvents?.checkpoints[0] ?? lineEvents?.ticks[0]
@@ -2828,6 +2859,7 @@ export default function ScenarioViewer() {
                         <div
                           data-source-line={i + 1}
                           data-source-highlighted={highlightedSourceLine === i + 1 ? true : undefined}
+                          data-source-linked={linkedLine === i + 1 ? true : undefined}
                           title={highlightedSourceLine === i + 1 && selectedSourceCommand ? `Tick ${currentTickIndex + 1} · ${selectedSourceCommand.status}\n${selectedSourceCommand.text}` : targetTick === undefined ? undefined : `Go to ${lineEvents?.checkpoints.length ? 'checkpoint at ' : ''}tick ${targetTick}`}
                           role={targetTick === undefined ? undefined : 'button'}
                           tabIndex={targetTick === undefined ? undefined : 0}
@@ -2838,7 +2870,7 @@ export default function ScenarioViewer() {
                               goToLine()
                             }
                           }}
-                          className={`code-line relative pl-[46px] pr-3 font-mono ${checkpointBlock ? 'mt-3 py-1' : ''} ${prose && i + 1 === sourceLocations.testLine ? 'mt-2' : ''} ${targetTick === undefined ? '' : 'cursor-pointer'} ${highlightedSourceLine === i + 1 ? sourceHighlightBackground : targetTick === undefined ? '' : lineEvents?.checkpoints.length ? 'hover:bg-orange-50/50 focus-visible:bg-orange-50/50' : 'hover:bg-purple-50/50 focus-visible:bg-purple-50/50'}`}
+                          className={`code-line relative pl-[46px] pr-3 font-mono ${checkpointBlock ? 'mt-3 py-1' : ''} ${prose && i + 1 === sourceLocations.testLine ? 'mt-2' : ''} ${targetTick === undefined ? '' : 'cursor-pointer'} ${linkedLine === i + 1 && highlightedSourceLine !== i + 1 ? 'outline outline-1 -outline-offset-1 outline-emerald-400 ' : ''}${highlightedSourceLine === i + 1 ? sourceHighlightBackground : targetTick === undefined ? '' : lineEvents?.checkpoints.length ? 'hover:bg-orange-50/50 focus-visible:bg-orange-50/50' : 'hover:bg-purple-50/50 focus-visible:bg-purple-50/50'}`}
                         >
                           {highlightedSourceLine === i + 1 && currentTickIndex >= 0 && (
                             <span
@@ -2895,6 +2927,19 @@ export default function ScenarioViewer() {
                               })}
                             </div>}
                           </div> : <span dangerouslySetInnerHTML={{ __html: lineHtml || '&nbsp;' }} />}
+                          {(workflowStepChecksByLine.get(i + 1) ?? []).map(({ check, status }) => {
+                            const label = workflowStepLabels.get(check.stepId)
+                            const name = label ? `${label.workflowName} — step ${label.number} of ${label.total}: ${label.name}` : check.stepId
+                            return <button key={`${check.stepId}:${check.line}`} type="button"
+                              data-testid="workflow-step-indicator" data-step-id={check.stepId} data-step-status={status}
+                              aria-label={`Workflow step ${label?.name ?? check.stepId}, ${stepCheckStatusLabels[status]}`}
+                              title={`Demonstrates ${name}\nThis run: ${stepCheckStatusLabels[status]}`}
+                              onClick={event => { event.stopPropagation(); openConcept({ id: check.stepId, name: label?.name ?? check.stepId }) }}
+                              className={`ml-2 inline-flex h-4 cursor-pointer items-center gap-1 rounded-full border px-1.5 align-middle font-sans text-[10px] font-semibold hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-600 ${stepCheckStatusColors[status]}`}>
+                              <span aria-hidden="true">{status === 'passed' ? '✓' : status === 'failed' ? '✗' : '○'}</span>
+                              Step {label?.number ?? '?'}
+                            </button>
+                          })}
                           {(testSourceChangesByLine.get(i) ?? []).map((change, index) => (
                             <button key={`${change.id}:${index}`} type="button"
                               aria-label={`About source change ${change.id}`}

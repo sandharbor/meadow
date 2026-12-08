@@ -336,6 +336,89 @@ related links, and contextual backlinks use this traversal. `loadDocumentRegistr
 is the tooling-only composition path for core concepts, optional contributions,
 pressures, and fixtures. IDs and names/aliases are validated across document kinds.
 
+## Workflows and step checks
+
+A workflow describes an end-to-end behavior that crosses actors, processes, or
+services: who starts it, who takes part, what each party does, and how it
+recovers. Workflows use `documentKind: 'workflow'` and require Purpose and
+boundaries, Trigger and inputs, Participants, and Outcomes; Alternate paths and
+recovery is optional. Each step is its own document with `documentKind:
+'workflow-step'` and requires Who acts and What happens; Inputs, Outputs and
+state changes, and Delays, cancellation, and recovery are optional. A step has a
+stable, addressable ID such as `checkout/create-purchase`.
+
+```ts
+const { defineWorkflow, defineWorkflowStep } = createWorkflowLanguage<KnownId>();
+export const createPurchaseStep = defineWorkflowStep({
+  id: 'checkout/create-purchase', name: 'Create the purchase', workflowId: 'checkout',
+  description: text`…`, actor: text`…`, behavior: [text`…`, text`…`],
+});
+export const checkout = defineWorkflow({
+  id: 'checkout', name: 'Checkout', description: text`…`, purpose: text`…`,
+  trigger: text`…`, participants: [text`…`], outcomes: [text`…`],
+  steps: [startStep, createPurchaseStep],
+});
+```
+
+A section value is a paragraph or a list of paragraphs. The workflow's `steps`
+order becomes `stepIds`; each step names its `workflowId`. Validation requires
+the two to agree. Every workflow has at least one step, and each step belongs to
+exactly one workflow that lists it once. Put alternate paths on the step that
+owns them, and link to that step from the workflow's Alternate paths section.
+
+Scenarios associate an exact check with the step it demonstrates by wrapping it:
+
+```ts
+await demonstrateStep(createPurchaseStep, () => checkoutPage.expectPurchaseCreated());
+```
+
+The step must be an imported workflow step, and the call must be written
+directly in the scenario file. Run capture records the call's lines statically
+in `scenario-documents.json`, including for skipped and filtered scenarios.
+At runtime, the fixture writes `workflow-step-evidence.json`. That file records
+whether each reached check passed or failed. The two records stay separate:
+
+- A declared check with no evidence was not reached.
+- A failed check stays failed even when another check for the step passed.
+- Only a recorded pass is evidence from that run.
+
+Associate the assertion that shows the step's behavior, not the action that
+triggers it. A step may have checks in several scenarios. A step with no checks
+is shown as having none. Full workflow coverage is never inferred: a workflow
+relates to a scenario only through that scenario's step checks.
+
+In the report's Test Code view, each declared check has a small step indicator
+colored by this run's result. The indicator opens the step's details, which give
+its position in the workflow and list every scenario and exact check associated
+with it, with each check's status. Those links open the scenario at the check's
+line. A workflow's details list its ordered steps with per-step result counts.
+
+## Contributed documents and ownership
+
+A module mounted at `meadow-extension/index.ts` may export `documentContribution`:
+
+```ts
+export const documentContribution = {
+  concepts, designPressures, workflows, workflowSteps,
+} as const satisfies DocumentContribution;
+```
+
+Every kind is optional, and each document must be listed under its own kind.
+`loadDocumentRegistry()` merges contributions with the base documents and
+validates them together, and records which IDs were contributed.
+
+References are one-way. Base documents and base scenarios may reference only
+base documents. Contributed documents and contributed scenarios may reference
+both. This covers every relation: linked prose in any section, app areas,
+sub-areas, parents, workflow steps, scenario imports, explicit associations,
+and step checks. The registry enforces this through the identity of the catalog
+that supplied each document, not through file paths. Scenario ownership comes
+from where the source really lives: a file beneath a `meadow-extension` mount,
+or one that resolves outside this repository, is contributed. This holds even
+when contributed files are copied or linked into the checkout. Contributed
+scenarios use the extension's own `conceptText` and `conceptLink`, which accept
+both base and contributed IDs.
+
 Documents may belong to several app areas and appear in each area's browser.
 Area association does not make a concept a workflow sub-area; that still requires
 `subAreas` and containment within a single area. The viewer shows kind and area links under the title and distinguishes
@@ -347,7 +430,7 @@ is their use as filters, with `searchFacet` retaining the curated filter list.
 The parent test reporter writes `documents.json` once at run start: the document
 catalog and the full declared scenario association index, even for a filtered
 run. Each scenario writes resolved concept, area, sub-area, fixture, and pressure
-IDs to `scenario-documents.json`. Assembly reads those IDs without re-resolving
+IDs, and its workflow step checks, to `scenario-documents.json`. Assembly reads those IDs without re-resolving
 old imports through current export names. Partial reruns retain the run's catalog.
 
 Run navigation passes its context through links and new document pages. Results

@@ -7,6 +7,9 @@ export const calloutsEnabled = () => window.__MEADOW_SPEC_RUN_EXPORT__?.features
 
 export const isStaticExport = () => Boolean(window.__MEADOW_SPEC_RUN_EXPORT__);
 
+/** Change Sets this website contains; empty for the live viewer and older exports. */
+export const packagedChangeSetIds = () => window.__MEADOW_SPEC_RUN_EXPORT__?.changeSetIds ?? [];
+
 /** Media elements don't use fetch, so resolve their URLs through the same catalog. */
 export function reportAssetUrl(apiUrl: string): string {
   const resource = window.__MEADOW_SPEC_RUN_EXPORT__?.resources[exportResourceKey(apiUrl)];

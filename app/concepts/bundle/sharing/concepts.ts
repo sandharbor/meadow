@@ -72,4 +72,14 @@ export const git = define({
   interplay: text`It records local effects of ${link(id.bundleGeneration, "Bundle Generation")} and ${link(id.bundleSharing, "Bundle Sharing")}.`,
 });
 
-export const sharingConcepts = [publishing, localExport, publicationRevision, s3, deletion, git] as const;
+export const providerSecrets = define({
+  id: id.providerSecrets, name: "Publishing Provider Secrets", aliases: ["Provider Secrets"], kind: "mechanism", searchFacet: false, appAreaIds: area,
+  definition: text`The private per-provider file in a Meadow Home where a publishing destination keeps credentials and other values that must not be shared.`,
+  mechanics: [
+    text`Each provider has app/publishing_providers/<provider>/pp_secrets.yaml beside its ordinary configuration. A bundle can have its own provider secrets under its configuration directory.`,
+    text`Meadow Home Git history excludes these files through Meadow's managed ignore rules, so secrets never enter commits, checkpoints, or shared fixtures. Each provider defines and validates the fields it stores.`,
+  ],
+  interplay: text`${link(id.publishing, "Publishing")} reads a destination's credentials from these files, while ${link(id.git, "Meadow Home Git History")} records the rest of the Home. They are separate from the ${link(id.runtimeService, "Runtime capability")} that authenticates official clients to the local Runtime.`,
+});
+
+export const sharingConcepts = [publishing, localExport, publicationRevision, s3, deletion, git, providerSecrets] as const;

@@ -1,0 +1,4 @@
+HTML node sample notes
+
+This plain-text file is linked from the first HTML page as a terminal data asset.
+Literal [[t001 - deeply nested]] syntax in plain text remains data and does not create a graph edge.

@@ -87,7 +87,7 @@ export const localServices = define({
   definition: text`Locally run stand-ins for hosted backends, shared by acceptance scenarios and development tooling through leased partitions.`,
   mechanics: [
     text`One owner starts shared containers when needed and hands out partitions with string identities, such as an E2E worker or a Dev Tools fork. A partition names the storage bucket and table prefix; containers stop only when no partition is leased.`,
-    text`Service parts are contributed by the open core (object storage and the static web server) and by mounted extensions. Each part knows how to start, clear, capture, and restore its partition.`,
+    text`Built-in service parts provide object storage and the static web server; mounted extensions contribute additional parts. Each part knows how to start, clear, capture, and restore its partition.`,
   ],
   interplay: text`A ${link(id.serviceTarget, "Service Target")} of Local points an opened ${link(id.savedState, "Saved State")} at its leased partitions.`,
   implementationRoles: ["hold-containers", "serve-partition"] as const,
@@ -118,6 +118,7 @@ export const scenarioViewLink = define({
   mechanics: [
     text`The query records the one-based tick, playback speed, log sources and levels, evidence tab, selected resources and file lenses, open menus, scroll positions, and floating concept details. Run overviews also retain their filter selections and customized mixes, result subtab, media size and speed, expanded filter rows, documentation browser and search, document display options, and open concept windows. Default settings can be omitted. Opening the URL applies the view after its captured evidence loads and leaves playback paused.`,
     text`The same view state works in the local Node-backed report and its standalone static export. Static navigation keeps the query within its hash route, so links work under a nested hosting path without a server fallback. Copy view link flushes pending scroll changes before copying.`,
+    text`A ${link(id.changeSet, "Change Set")} page records its open comparison, the unchanged-items toggle, and the scroll positions of each comparison pane, so a link reopens the same change at the same place.`,
   ],
   interplay: text`A ${link(id.reportCallout, "Report Callout")} adds shareable explanation to an element within this view; neither mechanism changes the recorded acceptance evidence.`,
   implementationRoles: ["query-state"] as const,
@@ -129,9 +130,48 @@ export const reportCallout = define({
   mechanics: [
     text`An explicitly opted-in website export offers a Callout control. Hovering highlights a target; selecting it opens a plain-text editor without activating the target. Each callout stores its local report page, element reference, content, and view query in the URL. The shared tour travels with links throughout the export, including links opened in another tab. A tour can visit the reports list, run overviews, scenarios, and different runs included in that same export. Selecting, cycling to, or reopening a callout restores its captured tab, tick, filters, selected resources, open menus, scroll positions, and concept window before locating the target. View snapshots exclude the annotation list itself. Readers can cycle, close, reopen, delete, or share the annotations without a write API.`,
     text`Callouts are available only when the exporter enables them. Ordinary live reports and exports omit authoring controls. Element references prefer semantic anchors and otherwise use a structural path within the viewer version. A missing target is reported rather than attached to another element.`,
+    text`Callouts also target a ${link(id.changeSet, "Change Set")}'s description, its listed changes, and individual rows on either side of a comparison. The comparison is not a native modal dialog, so the callout tools remain usable over it; a target inside it records which side and comparison row it belongs to. Escape cancels picking or an open callout editor before it closes the comparison.`,
   ],
   interplay: text`${link(id.scenarioViewLink, "Scenario View Links")} carry both the view and its callouts. A report callout explains captured evidence; it is distinct from the product's ${link(id.callout, "Callout")} abstraction.`,
   implementationRoles: ["author-and-present"] as const,
 });
 
-export const developmentConcepts = [savedState, emptyHome, homeFixture, checkpoint, homeCommit, exemplarySpec, localServices, serviceTarget, toolDirectory, scenarioViewLink, reportCallout] as const;
+export const toolingConfiguration = define({
+  id: id.toolingConfiguration, name: "Tooling Configuration", kind: "mechanism",
+  definition: text`A shared configuration for development tools, acceptance capture, and report publication.`,
+  mechanics: [
+    text`A .meadow-tooling.json file in the checkout supplies versioned JSON configuration; MEADOW_TOOLING_CONFIG explicitly selects another file. An adjacent .local.json file can override its fields. Relative paths resolve against the selected file, so every process agrees on their location. One resolver supplies the artifact root, persistent report-operation directory, capture profile, and optional publication destination to the runner, reporter, assembler, viewer, and Dev Tools. Artifact paths are configurable; the default is ~/meadow-e2e-artifacts/meadow.`,
+    text`Additional labeled artifact sources can be configured for browsing, including configurationFile references that retain each source’s own local overrides. Each source has a distinct root and publication destination. Run URLs retain the source identity even when two sources contain the same local run ID. A capture records its actual mounted extensions independently of the configured profile.`,
+    text`Publication requires an explicit AWS profile, bucket, nonempty path prefix, and HTTPS public base URL. These are developer tooling settings and never read credentials from a Meadow Home.`,
+  ],
+  interplay: text`The configuration supplies the artifact sources and destinations used by ${link(id.reportPublication, "Report Publication")}.`,
+});
+
+export const reportPublication = define({
+  id: id.reportPublication, name: "Report Publication", kind: "artifact",
+  definition: text`An immutable, shareable static website containing completed acceptance runs and any ${link(id.changeSet, "Change Sets")} that compare them.`,
+  mechanics: [
+    text`Run E2E starts every scenario in the current capture profile. Share opens a run picker, reviews the AWS profile, bucket, path, and final URL, then explicitly publishes. Failed tests can be shared after their evidence finishes assembling. Missing or incompatible origin records and incomplete captures block publication.`,
+    text`Each publication receives an export timestamp and unique suffix. An exclusive S3 reservation prevents replacing a previous publication. Report files upload before the entry page, and the public entry page is verified before a durable publication receipt is recorded.`,
+    text`Share accepts any selection of runs and Change Sets. Selecting a Change Set includes its Before and After runs, which the picker shows as required by it; each run is included once. Runs from different configured artifact sources can be published together to the chosen destination when each is eligible on its own. The plan fingerprints every selected Change Set, and publication stops if one changes after review. The website packages each Change Set's description and generated comparison, and its navigation offers a Change Sets tab.`,
+    text`Published documentation comes from the selected runs' captured catalogs. Current checkout implementation details and boundaries are omitted. The site contains only the selected runs, offers no public publication index, and works without authentication.`,
+    text`The CLI and report viewer use the same publication module. E2E and publishing run in background processes, with progress logs and explicit cancellation. Publication receipts survive local artifact cleanup. Shared operation ownership prevents overlapping runs, publication, and environment changes.`,
+  ],
+  interplay: text`${link(id.toolingConfiguration, "Tooling Configuration")} chooses where reports are captured and published. ${link(id.scenarioViewLink, "Scenario View Links")} and ${link(id.reportCallout, "Report Callouts")} navigate and explain the published evidence.`,
+});
+
+export const changeSet = define({
+  id: id.changeSet, name: "Change Set", kind: "artifact",
+  definition: text`A saved, labeled review of what changed between two completed acceptance runs, with an optional author-written description.`,
+  mechanics: [
+    text`A Change Set records an explicit Before run and After run, each qualified by its artifact source, a label, and an optional Markdown description. The label and description can be edited; the pair of runs cannot. The Change Sets tab lists them beside Test Runs and Shared.`,
+    text`The comparison is not stored. It is generated on demand from the two runs' captured evidence by the current reporting code and cached by its inputs and schema versions. Scenarios are matched by scenario ID and documents by document ID, and each is reported as added, removed, or modified; documents read as Created, Deleted, or Modified. Unchanged items can be shown on request.`,
+    text`Each run captures a versioned review snapshot of the whole declared suite when it starts: every scenario's title, description, sections, checkpoints, and test source as they were declared, whether or not the scenario ran. A comparison between runs with review snapshots is complete. Older runs fall back to their declared inventory or only to the scenarios they executed, and the page states which limitation applies. A scenario that was not run is shown as declared but not run; nothing is filled in from the current checkout.`,
+    text`Scenario text is compared through the same review projection that the simplified Test Code view shows, so a comparison reads like the scenario page. Opening a change shows a full-size comparison with Before and After side by side on wide screens and stacked on narrow ones. Removed rows are red and marked with a minus; added rows are green and marked with a plus. It opens at the first change and moves to the previous or next change.`,
+    text`Change Set Markdown is rendered without raw HTML; only web and mail links are followed.`,
+  ],
+  interplay: text`${link(id.reportPublication, "Report Publication")} packages Change Sets with the runs they compare, ${link(id.scenarioViewLink, "Scenario View Links")} restore an open comparison, and ${link(id.reportCallout, "Report Callouts")} can explain individual rows. A Change Set describes differences between acceptance runs; it is distinct from the product's ${link(id.sourceChange, "Source Changes")}.`,
+  implementationRoles: ["review-changes"] as const,
+});
+
+export const developmentConcepts = [savedState, emptyHome, homeFixture, checkpoint, homeCommit, exemplarySpec, localServices, serviceTarget, toolDirectory, scenarioViewLink, reportCallout, toolingConfiguration, reportPublication, changeSet] as const;

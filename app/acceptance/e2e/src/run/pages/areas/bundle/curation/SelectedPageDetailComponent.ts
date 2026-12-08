@@ -138,6 +138,11 @@ export class SelectedPageDetailComponent {
     await this.expect(this.root.getByTestId('selected-node-folder').getByRole('definition')).toHaveText(location);
   }
 
+  async expectLinkCounts(inlinks: number, outlinks: number) {
+    await this.expect(this.root.getByText(`Inlinks: ${inlinks}`, { exact: true })).toBeVisible();
+    await this.expect(this.root.getByText(`Outlinks: ${outlinks}`, { exact: true })).toBeVisible();
+  }
+
   /** Show how traversal reached this page, then close the explanation. */
   async openAndCloseTraversalPath() {
     await this.root.getByTitle("Show detailed traversal information").click();

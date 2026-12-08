@@ -1,3 +1,4 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import type { SourceCommand } from "./sourceCommand.js";
 /*
 Copyright 2026 Sand Harbor Software, LLC
@@ -30,6 +31,7 @@ import { performance } from "perf_hooks";
 import { sourceChangeCategoriesOf, type SourceChangeCategory, type SourceChangeDefinition } from "../../../../shared_code/shared_dev/sourceChangesTypes.js";
 import { loadDocumentRegistry } from '../../../../concepts/loadRegistry.js';
 import { readScenarioDocuments } from './documentSnapshot.js';
+import { isWorkflowStepEvidence, WORKFLOW_STEP_EVIDENCE_FILE, type WorkflowStepCheck, type WorkflowStepEvidence } from './workflowStepChecks.js';
 import * as bundleDocExports from "../bundle-docs/index.ts";
 import { isBundleMode, type BundleMode } from "../run/bundleMode.ts";
 import {
@@ -236,6 +238,8 @@ interface Manifest {
   appAreaDocIds: string[];
   subAreaDocIds: string[];
   designPressureIds?: string[];
+  workflowStepChecks?: WorkflowStepCheck[];
+  workflowStepEvidence?: WorkflowStepEvidence[];
   sourceChangeCategories: SourceChangeCategory[];
   keyFrames: KeyFrame[];
   checkpoints?: import('./scenarioCheckpoints.js').RecordedCheckpoint[];
@@ -330,6 +334,8 @@ interface ScenarioReportMeta {
     appAreaDocIds: string[];
     subAreaDocIds: string[];
   designPressureIds?: string[];
+    workflowStepChecks?: WorkflowStepCheck[];
+    workflowStepEvidence?: WorkflowStepEvidence[];
     sourceChangeCategories: SourceChangeCategory[];
     keyFrames: { docId: string; filename: string; timestamp?: string }[];
     failureReason?: string;
@@ -389,7 +395,7 @@ function readTimeline(
   return map;
 }
 
-const ARTIFACTS_BASE = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
+const ARTIFACTS_BASE = currentArtifactsDirectory();
 
 function extractGitCommits(
   stateRepo: string,
@@ -1172,7 +1178,7 @@ function computeScenarioReportMeta(
   testDir: string,
   manifest: Manifest
 ): ScenarioReportMeta {
-  const { testName, description, nameText, descriptionText, sections, startTime, endTime, logs, uncommittedEntries, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, sourceChangeCategories, keyFrames } = manifest;
+  const { testName, description, nameText, descriptionText, sections, startTime, endTime, logs, uncommittedEntries, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames } = manifest;
 
   // Compute duration
   const duration = (startTime && endTime)
@@ -1185,7 +1191,7 @@ function computeScenarioReportMeta(
     ? readFileSync(failureReasonPath, "utf8").trim()
     : undefined;
 
-  const scenarioInfo = { scenarioId: manifest.scenarioId, testName, description, nameText, descriptionText, sections, duration, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, sourceChangeCategories, keyFrames, ...(failureReason && { failureReason }) };
+  const scenarioInfo = { scenarioId: manifest.scenarioId, testName, description, nameText, descriptionText, sections, duration, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, ...(failureReason && { failureReason }) };
 
   // Load expected error windows (written by the expectLogErrors fixture)
   const expectedWindowsPath = path.join(testDir, "expected-error-windows.json");
@@ -1460,7 +1466,7 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
 
   // Concepts and bundle docs come from test source imports; app areas and
   // sub-areas only from the scenario's own scenarioAreas declaration.
-  const { conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds } = measured(assemblySteps, "extract doc ids", () => {
+  const { conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks } = measured(assemblySteps, "extract doc ids", () => {
     const captured = readScenarioDocuments(testDir);
     if (captured) return captured;
     const { appAreaIds, subAreaIds } = declaredScenarioAreaIds(testSource, exportNameToConceptId);
@@ -1470,8 +1476,13 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
       appAreaDocIds: appAreaIds,
       subAreaDocIds: subAreaIds,
       designPressureIds: undefined,
+      workflowStepChecks: undefined,
     };
   });
+  // Results of declared step checks; absent when the scenario never ran them.
+  const evidencePath = path.join(testDir, WORKFLOW_STEP_EVIDENCE_FILE);
+  const workflowStepEvidence = existsSync(evidencePath) ? JSON.parse(readFileSync(evidencePath, 'utf8')) as unknown : undefined;
+  if (workflowStepEvidence !== undefined && !isWorkflowStepEvidence(workflowStepEvidence)) throw new Error(`Invalid ${WORKFLOW_STEP_EVIDENCE_FILE} in ${testDir}`);
 
   // Read key frames if they exist
   const keyFramesPath = path.join(testDir, "keyframes.json");
@@ -1492,7 +1503,7 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
   // Write manifest
   const identityPath = path.join(testDir, 'scenario-identity.json');
   const identity = existsSync(identityPath) ? JSON.parse(readFileSync(identityPath, 'utf8')) : {};
-  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
+  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
   // On disk the manifest leaves out what the report viewer rebuilds, and
   // skips indentation; see manifestEncoding.ts.
   const blobGitDir = contentBlobGitDir(testDir);

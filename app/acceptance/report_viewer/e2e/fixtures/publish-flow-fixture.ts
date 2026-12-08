@@ -1,3 +1,4 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -17,7 +18,6 @@ limitations under the License.
 import { createHash } from "crypto";
 import { execFileSync } from "child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
-import os from "os";
 import path from "path";
 
 // Builds (or reuses) a cached artifact directory produced by running
@@ -42,7 +42,7 @@ const PUBLISH_FLOW_SPEC = path.join(
   "app/acceptance/e2e/tests/meadow-extension/publish-flow.spec.ts"
 );
 const TEST_RUNNER_DIR = path.join(REPO_ROOT, "app/acceptance/e2e");
-const ARTIFACTS_ROOT = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
+const ARTIFACTS_ROOT = currentArtifactsDirectory();
 
 // The test slug matches the one computed by the test-runner's artifactDir
 // fixture (title lowercased, non-alphanumerics → "-"). If the publish-flow

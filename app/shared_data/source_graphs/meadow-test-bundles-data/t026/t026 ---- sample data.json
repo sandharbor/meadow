@@ -1,0 +1,17 @@
+{
+  "title": "HTML node sample data",
+  "version": 1,
+  "note": "Literal [[t001 - deeply nested]] syntax in JSON remains data, not a link.",
+  "items": [
+    {
+      "id": "meadow-flower",
+      "label": "Purple flower",
+      "tags": ["html-node", "asset"]
+    },
+    {
+      "id": "shared-style",
+      "label": "Shared stylesheet",
+      "tags": ["css", "asset"]
+    }
+  ]
+}

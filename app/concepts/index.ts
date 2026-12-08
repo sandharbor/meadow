@@ -22,6 +22,8 @@ export * from "./acceptance.js";
 export * from "./documents.js";
 export * from "./documentIds.js";
 export * from "./designPressures.js";
+export * from "./workflows.js";
+export * from "./contributions.js";
 
 export * from "./bundle/appAreas.js";
 export * from "./bundle/nodeIdentity.js";
@@ -54,6 +56,7 @@ import { runtimeOwnershipConcepts } from "./runtime/concepts.js";
 import { developmentConcepts } from "./development/concepts.js";
 import { proposedReviewToolingConcepts } from "./development/proposedReviewTooling.js";
 import type { AnyMeadowConcept } from "./types.js";
+import type { Workflow, WorkflowStep } from "./workflows.js";
 
 export const acceptanceConcepts = [
   ...bundleIdentityConcepts,
@@ -75,5 +78,9 @@ export const allCoreConcepts = [
   ...acceptanceConcepts,
   ...runtimeOwnershipConcepts,
 ] as const satisfies readonly AnyMeadowConcept[];
+
+/** Base workflows and their steps. Each step is defined once and ordered by its workflow. */
+export const coreWorkflows = [] as const satisfies readonly Workflow[];
+export const coreWorkflowSteps = [] as const satisfies readonly WorkflowStep[];
 
 assertConceptRegistry(allCoreConcepts);

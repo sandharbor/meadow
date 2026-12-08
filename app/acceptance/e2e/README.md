@@ -32,7 +32,7 @@ moving the scenario; give copied scenarios new UUIDs. The report viewer uses thi
 identity to preserve review status across runs and title changes.
 
 The viewer stores review status and its append-only event history in
-`~/meadow-e2e-artifacts/scenario-reviews.json`, outside individual run directories.
+`<configured-artifact-root>/scenario-reviews.json`, outside individual run directories.
 Deleting a recording therefore preserves its review history, including the
 captured scenario name, run, source path, and code revision. Older recordings use
 the current spec's annotation when available, with a name-based fallback.

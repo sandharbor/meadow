@@ -8,7 +8,7 @@ const suppliedUrl = process.env.REPORT_WEBSITE_URL ?? process.env.EXPORTED_WEBSI
 const baseURL = suppliedUrl ?? (target === 'local' ? 'http://127.0.0.1:5376/' : 'http://127.0.0.1:5386/website/');
 export default defineConfig({
   testDir: './website-tests',
-  testIgnore: target === 'local' ? /export-selection/ : undefined,
+  testIgnore: target === 'local' ? /export-selection|change-sets/ : undefined,
   timeout: 30_000,
   expect: { timeout: 5_000 },
   workers: 1,

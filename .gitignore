@@ -15,3 +15,6 @@ _agent/agent/.agent_info
 /app/concepts/meadow-extension
 /app/acceptance/e2e/fixtures/pre-migration/meadow-extension
 /tools/meadow-extension
+
+# Local development-tool configuration
+.meadow-tooling*.json

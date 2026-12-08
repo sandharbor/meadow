@@ -1,12 +1,12 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 test('source-change help uses captured definitions, supports older runs, and returns keyboard focus', async ({ page, request }) => {
-  const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = currentArtifactsDirectory();
   mkdirSync(root, { recursive: true });
   const run = mkdtempSync(path.join(root, 'rv-source-change-help-'));
   const source = [

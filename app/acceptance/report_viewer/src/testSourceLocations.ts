@@ -60,7 +60,7 @@ export interface TestSourceLocations {
   checkpoints: { message: string; line: number }[];
   sections?: {
     declaration: { start: number; end: number };
-    steps: { id: string; start: number; end: number; closingStart: number; closingEnd: number; returnedValues?: { start: number; end: number } }[];
+    steps: { id: string; start: number; end: number; closingStart: number; closingEnd: number; preserveWrapper?: boolean; returnedValues?: { start: number; end: number } }[];
   };
   scenarioProse?: { name: { start: number; end: number }; description?: { start: number; end: number } };
 }
@@ -99,35 +99,43 @@ export function testSourceLocations(source: string, captured: RecordedCheckpoint
         && title.expression.name.text === 'steps' && callback && ts.isArrowFunction(callback) && ts.isBlock(callback.body)) {
         const expression = ts.isAwaitExpression(node.parent) ? node.parent : node;
         let statement: ts.Statement | undefined;
+        let preserveWrapper = false;
         let returnedValues: { start: number; end: number } | undefined;
         if (ts.isExpressionStatement(expression.parent)) statement = expression.parent;
-        else if (ts.isVariableDeclaration(expression.parent) && expression.parent.initializer === expression
-          && ts.isObjectBindingPattern(expression.parent.name)) {
+        else if (ts.isVariableDeclaration(expression.parent) && expression.parent.initializer === expression) {
           const declaration = expression.parent;
           const list = declaration.parent;
           const returned = callback.body.statements.at(-1);
-          const bindings = expression.parent.name.elements;
-          // A step may return shared values for the next section. Hide only
-          // this exact transfer pattern, preserving all other assignment code.
-          if (ts.isVariableDeclarationList(list) && list.declarations.length === 1 && ts.isVariableStatement(list.parent)
-            && bindings.every(binding => !binding.dotDotDotToken && !binding.propertyName && !binding.initializer && ts.isIdentifier(binding.name))
-            && returned && ts.isReturnStatement(returned) && returned.expression && ts.isObjectLiteralExpression(returned.expression)
-            && returned.expression.properties.length === bindings.length
-            && returned.expression.properties.every(property => ts.isShorthandPropertyAssignment(property)
-              && bindings.some(binding => binding.name.getText(ast) === property.name.text))) {
+          // Section identity does not depend on how its result is assigned.
+          // Only the exact shorthand transfer can safely disappear as scaffolding.
+          if (ts.isVariableDeclarationList(list) && list.declarations.length === 1 && ts.isVariableStatement(list.parent)) {
             statement = list.parent;
-            returnedValues = range(returned.getStart(ast), returned.end);
+            preserveWrapper = true;
+            if (ts.isObjectBindingPattern(declaration.name)) {
+              const bindings = declaration.name.elements;
+              if (bindings.every(binding => !binding.dotDotDotToken && !binding.propertyName && !binding.initializer && ts.isIdentifier(binding.name))
+                && returned && ts.isReturnStatement(returned) && returned.expression && ts.isObjectLiteralExpression(returned.expression)
+                && returned.expression.properties.length === bindings.length
+                && returned.expression.properties.every(property => ts.isShorthandPropertyAssignment(property)
+                  && bindings.some(binding => binding.name.getText(ast) === property.name.text))) {
+                preserveWrapper = false;
+                returnedValues = range(returned.getStart(ast), returned.end);
+              }
+            }
           }
         }
         if (statement) {
           const header = range(statement.getStart(ast), callback.body.getStart(ast) + 1);
           const footer = range(callback.body.end - 1, statement.end);
-          // Keep compact steps intact so hiding a wrapper never hides executable code.
-          if (callback.body.statements.every(child => range(child.getStart(ast), child.end).start > header.end
+          // Compact steps still have section prose, but their complete code must stay visible.
+          if (!callback.body.statements.every(child => range(child.getStart(ast), child.end).start > header.end
             && range(child.getStart(ast), child.end).end < footer.start)) {
-            locations.sections.steps.push({ id: title.name.text, ...header, closingStart: footer.start, closingEnd: footer.end,
-              ...(returnedValues ? { returnedValues } : {}) });
+            preserveWrapper = true;
+            returnedValues = undefined;
           }
+          locations.sections.steps.push({ id: title.name.text, ...header, closingStart: footer.start, closingEnd: footer.end,
+            ...(preserveWrapper ? { preserveWrapper: true } : {}),
+            ...(returnedValues ? { returnedValues } : {}) });
         }
       }
     }

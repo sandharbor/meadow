@@ -17,11 +17,12 @@ limitations under the License.
 import {
   type AnyMeadowConcept,
 } from "./types.js";
-import { conceptDocument, relatedDocumentIds, validateDocuments } from './documents.js';
+import { conceptDocument, relatedDocumentIds, validateDocuments, type MeadowDocument } from './documents.js';
 import { designPressures } from './designPressures.js';
 
-export function validateConceptRegistry(concepts: readonly AnyMeadowConcept[]): string[] {
-  const errors = validateDocuments([...concepts.map(conceptDocument), ...designPressures]);
+/** `documents` supplies the catalog's other documents, which concept text may link to. */
+export function validateConceptRegistry(concepts: readonly AnyMeadowConcept[], documents: readonly MeadowDocument[] = designPressures): string[] {
+  const errors = validateDocuments([...concepts.map(conceptDocument), ...documents]);
   const byId = new Map<string, AnyMeadowConcept>();
 
   for (const concept of concepts) {
@@ -79,8 +80,8 @@ export function validateConceptRegistry(concepts: readonly AnyMeadowConcept[]): 
   return errors;
 }
 
-export function assertConceptRegistry(concepts: readonly AnyMeadowConcept[]): void {
-  const errors = validateConceptRegistry(concepts);
+export function assertConceptRegistry(concepts: readonly AnyMeadowConcept[], documents?: readonly MeadowDocument[]): void {
+  const errors = validateConceptRegistry(concepts, documents);
   if (errors.length > 0) throw new Error(`Invalid MeadowConcept registry:\n- ${errors.join("\n- ")}`);
 }
 

@@ -68,6 +68,12 @@ function readProcessCwd(pid: number): string | null {
   }
 }
 
+export function processBelongsToCheckout(pid: number, checkout: string): boolean {
+  const cwd = readProcessCwd(pid);
+  const root = realpathSync(checkout);
+  return cwd === root || Boolean(cwd?.startsWith(root + '/'));
+}
+
 function processGroupExists(processGroupId: number): boolean {
   try {
     process.kill(-processGroupId, 0);

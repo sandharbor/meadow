@@ -12,6 +12,14 @@ export class AcceptedSourcingState {
     return JSON.parse(fs.readFileSync(path.join(this.directory, 'sourcing/state.json'), 'utf8'));
   }
   get acceptedId(): string { return this.current.acceptedId; }
+  /** Inventory from one immutable capture, independently of today's live folders. */
+  snapshotPaths(snapshotId: string): { files: string[]; directories: string[] } {
+    const snapshot = JSON.parse(fs.readFileSync(path.join(this.directory, 'sourcing/snapshots', snapshotId, 'snapshot.json'), 'utf8')) as {
+      files: Record<string, unknown>;
+      directories: string[];
+    };
+    return { files: Object.keys(snapshot.files).sort(), directories: [...snapshot.directories].sort() };
+  }
   get tracking(): Record<string, { sensitivity: { effectivelySensitive: boolean; reviewedAt?: string } }> {
     return JSON.parse(fs.readFileSync(path.join(this.directory, 'sourcing/tracking.json'), 'utf8'));
   }

@@ -62,9 +62,15 @@ function CalloutEditor() {
     window.dispatchEvent(new Event('report-restore-view'));
   }, [current, index, picking, draft, location.pathname, navigate]);
 
+  // A full-size report overlay offers the same action from inside itself.
+  useEffect(() => {
+    const pick = () => { setDraft(null); setPicking(true); setHover(null); };
+    window.addEventListener('report-callout-pick', pick);
+    return () => window.removeEventListener('report-callout-pick', pick);
+  }, []);
   useEffect(() => {
     if (!picking) return;
-    const target = (event: Event) => event.target instanceof Element && !event.target.closest('[data-callout-tool]') ? event.target.closest('button, input, select, [role="button"], [data-source-line], [data-file-path]') ?? event.target : null;
+    const target = (event: Event) => event.target instanceof Element && !event.target.closest('[data-callout-tool]') ? event.target.closest('button, input, select, [role="button"], [data-source-line], [data-file-path], [data-callout-target]') ?? event.target : null;
     const preventInteraction = (event: Event) => { if (target(event)) { event.preventDefault(); event.stopImmediatePropagation(); } };
     const move = (event: PointerEvent) => setHover(target(event));
     const click = (event: MouseEvent) => {
@@ -73,7 +79,8 @@ function CalloutEditor() {
       window.dispatchEvent(new Event('report-flush-view'));
       setDraft({ element: elementReference(element), content: '', view: captureCalloutView(window.location.href), page: location.pathname }); setPicking(false); setHover(null);
     };
-    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { setPicking(false); setHover(null); } };
+    // Escape cancels picking before it can dismiss an underlying dialog.
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); setPicking(false); setHover(null); } };
     document.addEventListener('pointerdown', preventInteraction, true); document.addEventListener('pointermove', move, true); document.addEventListener('click', click, true); document.addEventListener('keydown', key, true);
     return () => { document.removeEventListener('pointerdown', preventInteraction, true); document.removeEventListener('pointermove', move, true); document.removeEventListener('click', click, true); document.removeEventListener('keydown', key, true); };
   }, [picking, location.pathname]);
@@ -99,8 +106,8 @@ function CalloutEditor() {
     {callouts.length > 0 && <button aria-label={`Show callouts (${callouts.length})`} className="rounded border px-2 py-1 text-xs" onClick={() => setActive(index < 0 ? 0 : -1)}>Callouts ({callouts.length})</button>}
     {createPortal(<>
       {box && <div aria-hidden="true" data-callout-highlight style={{ position: 'fixed', ...box, outline: '3px solid #b47716', background: '#efb83d20', pointerEvents: 'none', zIndex: 60 }} />}
-      {picking && <div data-callout-tool role="status" className="fixed bottom-5 left-1/2 z-[70] -translate-x-1/2 rounded bg-neutral-900 px-4 py-3 text-sm text-white shadow-lg">Choose an element for your callout. Escape cancels.</div>}
-      {draft && <section data-callout-tool role="dialog" aria-label="New callout" className="fixed right-4 top-20 z-[70] w-[min(380px,calc(100vw-2rem))] rounded-lg border bg-white p-4 text-sm shadow-xl">
+      {picking && <div data-callout-tool data-callout-busy role="status" className="fixed bottom-5 left-1/2 z-[70] -translate-x-1/2 rounded bg-neutral-900 px-4 py-3 text-sm text-white shadow-lg">Choose an element for your callout. Escape cancels.</div>}
+      {draft && <section data-callout-tool data-callout-busy role="dialog" aria-label="New callout" onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setDraft(null); } }} className="fixed right-4 top-20 z-[70] w-[min(380px,calc(100vw-2rem))] rounded-lg border bg-white p-4 text-sm shadow-xl">
         <h2 className="mb-3 font-bold">Add context to this element</h2>
         <label className="block">Callout content<textarea autoFocus aria-label="Callout content" maxLength={4000} rows={5} className="mt-2 w-full rounded border p-2" value={draft.content} onChange={event => setDraft({ ...draft, content: event.target.value })} /></label>
         <div className="mt-3 flex gap-2"><button className="rounded bg-brand-600 px-3 py-2 text-white disabled:opacity-40" disabled={!draft.content.trim()} onClick={() => {

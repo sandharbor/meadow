@@ -1,14 +1,14 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 // Real catalogs exercise captured metadata through the server; current metadata must never override them.
 async function capturedRun(request: APIRequestContext, legacy = false, nested = false) {
   const catalog = await (await request.get('/api/documents')).json();
-  const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = currentArtifactsDirectory();
   mkdirSync(root, { recursive: true });
   const run = mkdtempSync(path.join(root, 'rv-ui-'));
   const fixture = catalog.documents.find((doc: { documentKind: string }) => doc.documentKind === 'fixture') as { id: string; name: string };

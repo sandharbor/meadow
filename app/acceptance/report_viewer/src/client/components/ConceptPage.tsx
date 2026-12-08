@@ -8,6 +8,7 @@ import { useParams } from 'react-router-dom';
 import DocumentText, { documentUrl } from './DocumentText';
 import DocumentScenarios from './DocumentScenarios';
 import DocumentAreas from './DocumentAreas';
+import { StepEvidence, StepEvidenceSummary, useWorkflowStepEvidence } from './WorkflowStepEvidence';
 import type { DocumentSection, DocumentBacklink, DocumentKind, DocumentText as Text } from '../../../../../concepts/index.js';
 import type { BoundaryEntry } from '../../server/boundaryMap';
 import { highlightTypeScriptLines } from './highlightTypeScript';
@@ -18,6 +19,8 @@ import type { AcceptanceConceptView, conceptImplementationNavigation, Participat
 type ConceptDetail = AcceptanceConceptView & {
   code?: BoundaryEntry; documentKind: DocumentKind; descriptionText: Text; sections: DocumentSection[]; areas: { id: string; name: string }[];
   backlinks: DocumentBacklink[]; provenance: string; capturedAt?: string; related: { id: string; name: string }[]; implementations: ConceptImplementation[];
+  workflowSteps?: { id: string; name: string }[];
+  workflowPosition?: { workflow: { id: string; name: string }; number: number; total: number; previous?: { id: string; name: string }; next?: { id: string; name: string } };
 };
 
 export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle = true, runId, onDocumentKind }: {
@@ -27,6 +30,7 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
   const [implementation, setImplementation] = useState<(ConceptImplementation & { content: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sourceRef = useRef<HTMLPreElement>(null);
+  const stepEvidence = useWorkflowStepEvidence(concept && (concept.documentKind === 'workflow' || concept.documentKind === 'workflow-step') ? runId : undefined);
   useEffect(() => {
     const controller = new window.AbortController();
     setConcept(null); setError(null);
@@ -51,6 +55,14 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
   }, [implementation]);
   const conceptLink = (id: string, label: string, implementation = '') => <Link className="text-brand-600 underline" to={documentUrl(id, runId, implementation)}
     onClick={onNavigate ? event => { event.preventDefault(); onNavigate(id, implementation); } : undefined}>{label}</Link>;
+  const workflowStepList = (steps: { id: string; name: string }[]) => <section key="workflow-steps" aria-label="Steps" className="my-4 max-w-4xl">
+    <h2 className="mb-2 font-semibold">Steps</h2>
+    {runId && <p className="mb-2 text-xs text-neutral-500">Counts are this run’s results for the checks declared against each step. They show what was checked, not that the whole workflow was covered.</p>}
+    <ol className="list-decimal space-y-1 pl-5">{steps.map(step => <li key={step.id}>
+      <span className="mr-2">{conceptLink(step.id, step.name)}</span>
+      {runId && stepEvidence.data && <StepEvidenceSummary rows={stepEvidence.data.rows.filter(row => row.stepId === step.id)} />}
+    </li>)}</ol>
+  </section>;
   return <div className="text-sm text-neutral-800">
     {error && <p role="alert">{error}</p>}
     {!concept && !error && <p role="status">Loading concept…</p>}
@@ -64,13 +76,18 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
       {concept.provenance === 'current-fallback' && <p className="mt-2 text-xs text-amber-700">Current documentation · this older run has no captured document catalog.</p>}
       {concept.provenance === 'current-code' && <p className="mt-2 text-xs text-amber-700">{isStaticExport() ? 'Checkout code captured when this website was exported.' : 'Current checkout code · refreshed independently of this run’s captured documentation.'}</p>}
       {concept.provenance === 'captured' && <p className="mt-2 text-xs text-neutral-500">Documentation captured with this run.</p>}
+      {concept.workflowPosition && <nav aria-label="Workflow position" className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-neutral-600">
+        <span>Step {concept.workflowPosition.number} of {concept.workflowPosition.total} in {conceptLink(concept.workflowPosition.workflow.id, concept.workflowPosition.workflow.name)}</span>
+        {concept.workflowPosition.previous && <span>← {conceptLink(concept.workflowPosition.previous.id, concept.workflowPosition.previous.name)}</span>}
+        {concept.workflowPosition.next && <span>{conceptLink(concept.workflowPosition.next.id, concept.workflowPosition.next.name)} →</span>}
+      </nav>}
       <p className="mt-3 max-w-4xl whitespace-pre-line"><DocumentText text={concept.descriptionText} runId={runId} onNavigate={onNavigate} /></p>
-      {concept.sections.map(section => <section key={section.id} aria-label={section.heading} className="my-4 max-w-4xl">
+      {concept.sections.flatMap(section => [<section key={section.id} aria-label={section.heading} className="my-4 max-w-4xl">
         <h2 className="mb-2 font-semibold">{section.heading}</h2>
         {section.blocks.map((block, index) => block.kind === 'paragraph'
           ? <p key={index} className="whitespace-pre-line"><DocumentText text={block.text} runId={runId} onNavigate={onNavigate} /></p>
           : <ul key={index} className="list-disc space-y-2 pl-5">{block.items.map((item, itemIndex) => <li key={itemIndex}><DocumentText text={item} runId={runId} onNavigate={onNavigate} /></li>)}</ul>)}
-      </section>)}
+      </section>, ...(concept.workflowSteps && section.id === 'participants' ? [workflowStepList(concept.workflowSteps)] : [])])}
       {concept.code && <>
         <section aria-label="Declaration" className="my-4"><h2 className="mb-2 font-semibold">Declaration</h2>
           <pre className="max-h-80 overflow-auto rounded border bg-neutral-50 p-3 text-xs">{highlightTypeScriptLines(concept.code.declaration, concept.code.file).map((html, index) => <span key={index} className="block" dangerouslySetInnerHTML={{ __html: html || ' ' }} />)}</pre>
@@ -80,7 +97,8 @@ export function ConceptDetails({ conceptId, selected = '', onNavigate, showTitle
           {concept.code.consumers.length ? <ul className="space-y-1 text-xs">{concept.code.consumers.map(use => <li key={`${use.file}:${use.line}`}>{use.area} · {use.file}:{use.line}</li>)}</ul> : <p className="text-xs">No current consumers found; the public API remains available to its named caller.</p>}
         </section>
       </>}
-      {runId && !concept.code && <DocumentScenarios runId={runId} documentId={concept.id} />}
+      {runId && concept.documentKind === 'workflow-step' && <StepEvidence runId={runId} stepId={concept.id} evidence={stepEvidence} />}
+      {runId && !concept.code && concept.documentKind !== 'workflow-step' && <DocumentScenarios runId={runId} documentId={concept.id} />}
       {concept.backlinks.length > 0 && <section aria-label="Referenced by" className="my-4 border-t pt-3">
         <h2 className="font-semibold">Referenced by</h2>
         <ul className="space-y-3">{concept.backlinks.map((link, index) => <li key={index}>

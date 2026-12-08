@@ -18,7 +18,7 @@ export function scenarioMetadataIssues(source: ts.SourceFile): { line: number; m
   const imports = new Map<string, string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
-      || !statement.moduleSpecifier.text.endsWith('/concepts/index.js') || statement.importClause?.isTypeOnly) continue;
+      || !/\/concepts\/(?:meadow-extension\/)?index\.js$/.test(statement.moduleSpecifier.text) || statement.importClause?.isTypeOnly) continue;
     const bindings = statement.importClause?.namedBindings;
     if (bindings && ts.isNamedImports(bindings)) for (const entry of bindings.elements) {
       if (!entry.isTypeOnly) imports.set(entry.name.text, entry.propertyName?.text ?? entry.name.text);

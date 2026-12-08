@@ -70,3 +70,37 @@ videos and snapshotting state.
 To see the resulting "review packet" you can use the `/packet` skill.  That runs
 the app/acceptance/report_viewer where you can see the results of the run, view the videos,
 and look at the "packet" associated with each scenario.
+
+# Sharing acceptance reports
+
+The report viewer's runs page offers **Run E2E** for the entire suite. Its
+**Shared** tab lists past publications and offers **Share…** for publishing
+selected completed runs as a static website. Configure
+report tooling with `MEADOW_TOOLING_CONFIG=/absolute/path/to/tooling.json` before
+starting the tools, or save it as `.meadow-tooling.json` in the checkout. Relative
+paths resolve against that file. For example:
+
+```json
+{
+  "version": 1,
+  "artifactsRoot": "~/meadow-e2e-artifacts/meadow",
+  "publication": {
+    "awsProfile": "my-developer-profile",
+    "bucket": "my-report-bucket",
+    "prefix": "e2e-artifacts/meadow",
+    "publicBaseUrl": "https://reports.example.com/e2e-artifacts/meadow/"
+  }
+}
+```
+
+Authenticate that named profile with the AWS CLI. The bucket and HTTPS hosting
+route must already exist. The destination review shows the profile, bucket,
+path, and final URL before uploading. A neighboring `tooling.local.json` can
+override configuration fields. Configure the same file for every launcher.
+
+For scripts, run `npm run publish:reports -- --run RUN_ID` from
+`app/acceptance/e2e` to review a publication plan; add `--publish` to execute it.
+The CLI uses the same implementation as the viewer. Local exports remain
+available through `npm run export:website -- --run RUN_ID --out DIRECTORY`.
+See the typed **Tooling Configuration** and **Report Publication** definitions
+in `app/concepts/development/concepts.ts` for the behavioral contracts.

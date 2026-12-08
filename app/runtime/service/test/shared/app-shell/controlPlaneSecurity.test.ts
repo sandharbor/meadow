@@ -52,6 +52,8 @@ describe('local control-plane security', () => {
   beforeAll(async () => {
     // Supertest connects over IPv4. On macOS a wildcard IPv6 listener can share
     // its port with an unrelated IPv4 listener, sending the test to that server.
+    // Reuse this explicit listener for every Supertest request instead of
+    // letting request(app) create a new wildcard listener for each assertion.
     server = buildApp().listen(0, '127.0.0.1');
     await once(server, 'listening');
   });
@@ -84,15 +86,14 @@ describe('local control-plane security', () => {
   });
 
   it('accepts only the exact configured browser origin', async () => {
-    const app = buildApp();
-    await request(app)
+    await request(server)
       .get('/api/private')
       .set('Origin', UI_ORIGIN)
       .set(MEADOW_CAPABILITY_HEADER, CAPABILITY)
       .expect('Access-Control-Allow-Origin', UI_ORIGIN)
       .expect(200);
 
-    await request(app)
+    await request(server)
       .get('/api/private')
       .set('Origin', 'http://localhost:43123')
       .set(MEADOW_CAPABILITY_HEADER, CAPABILITY)
@@ -100,15 +101,14 @@ describe('local control-plane security', () => {
   });
 
   it('permits preflight only for the exact configured origin', async () => {
-    const app = buildApp();
-    await request(app)
+    await request(server)
       .options('/api/private')
       .set('Origin', UI_ORIGIN)
       .set('Access-Control-Request-Headers', MEADOW_CAPABILITY_HEADER)
       .expect(204)
       .expect('Access-Control-Allow-Origin', UI_ORIGIN);
 
-    await request(app)
+    await request(server)
       .options('/api/private')
       .set('Origin', 'https://attacker.example')
       .expect(403);
@@ -119,9 +119,8 @@ describe('local control-plane security', () => {
   });
 
   it('exchanges a bundle-scoped preview token for a clean HttpOnly read cookie', async () => {
-    const app = buildApp();
     const token = createPreviewReadToken(CAPABILITY, 'example bundle');
-    const initial = await request(app)
+    const initial = await request(server)
       .get(`/api/bundles/example%20bundle/generation/published/index.html?${MEADOW_PREVIEW_TOKEN_QUERY}=${token}`)
       .expect(302);
     expect(initial.headers.location).toBe('/api/bundles/example%20bundle/generation/published/index.html');
@@ -131,11 +130,11 @@ describe('local control-plane security', () => {
     expect(cookie).toContain('SameSite=Strict');
     expect(cookie).toContain('Path=/api/bundles/example%20bundle/generation/published/');
 
-    await request(app)
+    await request(server)
       .get(initial.headers.location)
       .set('Cookie', cookie)
       .expect(200, '<title>example bundle preview</title>');
-    await request(app)
+    await request(server)
       .get('/api/bundles/another/generation/published/index.html')
       .set('Cookie', cookie)
       .expect(401);

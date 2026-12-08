@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { loadToolingConfig, toolingConfigurationKey } from '../../../../shared_code/shared_dev/toolingConfig.js';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -35,7 +37,7 @@ import { homeFixtureDisplayName, listHomeFixtures } from "../../../../shared_cod
 import type { ConfigFixture, PublishingProviderConfProfile } from "../shared/types.js";
 import { createBrowserLaunchUrl } from "../../../../runtime/supervisor/src/runtimeClient.js";
 import { DevRuntimeManager } from "./devRuntimeManager.js";
-import { stopOwnedDevAppProcesses } from "./devAppProcessManager.js";
+import { stopOwnedDevAppProcesses, processBelongsToCheckout } from "./devAppProcessManager.js";
 import { SavedStateRefusal, SavedStateSession, type SavedStateOrigin, type ServiceTarget } from "./savedStateSession.js";
 import { checkpointOptions, reportViewerUrl } from "./checkpointCatalog.js";
 import { designatedScenarioStart } from "./designatedScenario.js";
@@ -47,10 +49,29 @@ const __dirname = dirname(__filename);
 
 const app = express();
 const PORT = process.env.PORT || 3002;
+const processControlToken = randomUUID();
+app.get('/api/process-control', (req, res) => {
+  if (req.headers.origin && req.headers.origin !== `${req.protocol}://${req.headers.host}`) return res.status(403).json({ error: 'Cross-origin process control is unavailable' });
+  res.json({ projectRoot: getProjectRoot(), token: processControlToken });
+});
+app.post('/api/process-control/stop', async (req, res) => {
+  if (req.headers['x-meadow-token'] !== processControlToken) return res.status(403).json({ error: 'Invalid process control token' });
+  try {
+    await stopOwnedDevAppProcesses(electronAppDir);
+    const descriptorPath = getRuntimePaths(session.current().homeDirectory).sessionDescriptor;
+    if (existsSync(descriptorPath)) {
+      const descriptor = readRuntimeSessionDescriptor(descriptorPath);
+      if (processBelongsToCheckout(descriptor.supervisorPid, projectRoot)) await currentRuntime().stopRuntime();
+    }
+    await session.shutdown(); res.json({ stopped: true });
+  } catch (error) { res.status(500).json({ error: String(error) }); }
+});
 
 // The report viewer opens checkpoints here from another origin.
 app.use(cors());
 app.use(express.json());
+const toolingConfig = loadToolingConfig();
+app.get('/api/tooling-profile', (_req, res) => { res.json({ projectRoot: getProjectRoot(), id: toolingConfig.id, configurationKey: toolingConfigurationKey(toolingConfig), label: toolingConfig.label, artifactsRoot: toolingConfig.artifactsRoot, controlUrl: toolingConfig.controlUrl }); });
 // The header menu lists every development tool and which ones are running.
 app.get('/api/tools', (_req, res) => {
   listTools({

@@ -38,8 +38,8 @@ fi
 ../../clients/cli/_module/scripts/prepare
 ../../tooling/local_services/_module/scripts/prepare
 
-# Build run ID: timestamp + agent name suffix if running inside an agent
-RUN_ID="$(date +"%Y-%m-%d_%H-%M-%S")"
+# Keep simultaneous checkouts distinct in their shared artifact store.
+RUN_ID="$(date +"%Y-%m-%d_%H-%M-%S")_$(node -p 'require("node:crypto").randomUUID().slice(0, 8)')"
 AGENT_NAME_FILE="../../_agent/agent/.agent_info/name"
 if [ -f "$AGENT_NAME_FILE" ]; then
     RUN_ID="${RUN_ID}_$(cat "$AGENT_NAME_FILE" | tr -d '[:space:]')"

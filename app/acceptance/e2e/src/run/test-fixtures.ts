@@ -88,6 +88,7 @@ import type { CapturedPartSnapshot } from "../../../../tooling/local_services/sr
 import { e2eWorkerPartition } from "./localServicePartitions.js";
 import { runMetadataPath, type RunSetupMetadata } from "../../globalSetup.js";
 import { resolvePrebuiltBackendPaths } from "./scripts/build_backend.js";
+import { demonstrateStepAsCommand, WORKFLOW_STEP_EVIDENCE_FILE, WorkflowStepRecorder } from "../artifacts/workflowStepChecks.js";
 // assembleTestArtifacts is called in assembleRun() post-run, not during fixture teardown
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../..");
@@ -668,6 +669,12 @@ export interface TestServer {
     key: string,
     timeoutMs?: number,
   ) => Promise<Record<string, unknown>>;
+  /** Wait until a private provider document no longer holds `key`. Test process only. */
+  waitForProviderSecretRemoval: (
+    providerId: string,
+    key: string,
+    timeoutMs?: number,
+  ) => Promise<void>;
 }
 
 export interface CheckpointHandlerContext {
@@ -751,6 +758,11 @@ export const test = base.extend<{
   artifactDir: string;
   /** Opt-in source-position capture for commands in a scenario. */
   sourceCommand: <T>(action: () => T | Promise<T>) => Promise<T>;
+  /**
+   * Run a check and associate it with the workflow step it demonstrates. The
+   * association is declared statically; the check's result is recorded as evidence.
+   */
+  demonstrateStep: <T>(step: { readonly id: string; readonly documentKind?: string }, check: () => T | Promise<T>) => Promise<T>;
   /** A Dev Tools fork supplies its actual home and service partition for portable capture. */
   checkpoint: (message: string | ConceptText, options?: CheckpointOptions) => Promise<void>;
   _keyFrameRecorder: { capture: (concepts: readonly { id: string }[], checkpointId?: number) => Promise<void> };
@@ -1213,6 +1225,16 @@ export const test = base.extend<{
             await new Promise(r => setTimeout(r, 25));
           }
           throw new Error(`Timed out waiting for private ${providerId} key "${key}" after ${timeoutMs}ms`);
+        },
+        waitForProviderSecretRemoval: async (providerId, key, timeoutMs = 10_000) => {
+          const secretPath = path.join(configDir, "app", "publishing_providers", providerId, "pp_secrets.yaml");
+          const start = Date.now();
+          while (Date.now() - start < timeoutMs) {
+            const secrets = existsSync(secretPath) ? YAML.parse(readFileSync(secretPath, "utf8")) as Record<string, unknown> | null : null;
+            if (!secrets?.[key]) return;
+            await new Promise(r => setTimeout(r, 25));
+          }
+          throw new Error(`Timed out waiting for private ${providerId} key "${key}" to be removed after ${timeoutMs}ms`);
         },
       };
 
@@ -1838,6 +1860,15 @@ export const test = base.extend<{
       return () => { entry.endTime = new Date().toISOString(); };
     };
     await use(fn);
+  },
+
+  demonstrateStep: async ({ artifactDir, sourceCommand }, use, testInfo) => {
+    const evidenceFile = path.join(artifactDir, WORKFLOW_STEP_EVIDENCE_FILE);
+    const recorder = new WorkflowStepRecorder(testInfo.file, readFileSync(testInfo.file, 'utf8'),
+      evidence => writeFileSync(evidenceFile, JSON.stringify(evidence)));
+    // A rerun under the same run id must not keep evidence from an earlier attempt.
+    writeFileSync(evidenceFile, '[]');
+    await use(demonstrateStepAsCommand(recorder, sourceCommand));
   },
 
   sourceCommand: async ({ _tickCaptureRegistry }, use, testInfo) => {

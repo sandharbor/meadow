@@ -1,12 +1,12 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createGitBranchFixture } from '../fixtures/git-branch-fixture.js';
 
 test('the existing Git file view switches branches and replays revisions at their captured ticks', async ({ page }) => {
-  const run = mkdtempSync(path.join(os.homedir(), 'meadow-e2e-artifacts/current/rv-branches-'));
+  const run = mkdtempSync(path.join(currentArtifactsDirectory(), 'rv-branches-'));
   try {
     const f = createGitBranchFixture(path.join(run, 'branch-replay'));
     await page.goto(`/${path.basename(run)}/branch-replay`);

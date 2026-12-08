@@ -1,15 +1,15 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
 import { linkSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { ensurePublishFlowArtifact } from '../fixtures/publish-flow-fixture.js';
 
 test('scenario details play videos beside captured descriptions and keep scenario links and filters', async ({ page, request }) => {
   const fixture = ensurePublishFlowArtifact();
-  const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = currentArtifactsDirectory();
   mkdirSync(root, { recursive: true });
   const run = mkdtempSync(path.join(root, 'rv-descriptions-'));
   const runId = path.basename(run);

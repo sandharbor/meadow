@@ -1,3 +1,4 @@
+import { ToolingProfile } from './components/ToolingProfile.tsx';
 import { ReportViewNavigation } from './useScenarioViewState.ts';
 import { ReportLink as Link } from './ReportLink.tsx';
 import { useViewScroll } from './useViewScroll.ts';
@@ -25,6 +26,9 @@ const ReportRouter = isStaticExport() ? HashRouter : BrowserRouter
 import { BrowserRouter, HashRouter, Routes, Route, useNavigate, useParams, useMatch } from 'react-router-dom'
 import ConceptPage from './components/ConceptPage.tsx'
 import RunsList from './components/RunsList.tsx'
+import SharedReports from './components/SharedReports.tsx'
+import ChangeSets from './components/ChangeSets.tsx'
+import ChangeSetDetail from './components/ChangeSetDetail.tsx'
 import RunDetail from './components/RunDetail.tsx'
 import ReportCallouts, { CopyViewLink, ReportTourNavigation } from './components/ReportCallouts.tsx'
 import ScenarioViewer from './components/ScenarioViewer.tsx'
@@ -164,7 +168,7 @@ const AppActionsMenu: React.FC = () => isStaticExport() ? null : <LiveAppActions
 
 const LiveAppActionsMenu: React.FC = () => {
   const match = useMatch('/:runId/:testSlug')
-  const { runId, testSlug } = match && !['agents', 'concepts'].includes(match.params.runId ?? '') ? match.params : {}
+  const { runId, testSlug } = match && !['agents', 'concepts', 'change-sets'].includes(match.params.runId ?? '') ? match.params : {}
   const onScenario = Boolean(runId && testSlug)
   const reviews = useScenarioReviews()
   const [reviewScenario, setReviewScenario] = useState<{ testName: string; scenarioId?: string } | null>(null)
@@ -250,17 +254,25 @@ const LiveAppActionsMenu: React.FC = () => {
   )
 }
 
+const NavTab: React.FC<{ to: string; label: string; alsoFor?: string; alsoForMore?: string }> = ({ to, label, alsoFor, alsoForMore }) => {
+  const primary = useMatch(to)
+  const secondary = useMatch(alsoFor ?? to)
+  const tertiary = useMatch(alsoForMore ?? to)
+  const current = Boolean(primary || secondary || tertiary)
+  return (
+    <Link to={to} aria-current={current ? 'page' : undefined} className={`rounded px-2 py-1 font-semibold ${current ? 'bg-white text-neutral-900 shadow-sm' : 'text-neutral-600 hover:bg-white hover:text-neutral-900'}`}>
+      {label}
+    </Link>
+  )
+}
+
 const ReportsNavigation: React.FC = () => {
   return (
     <>
       <h1 className="text-sm font-bold text-brand-500">E2E Report Viewer</h1>
       <div className="flex items-center gap-1 rounded bg-neutral-100 p-0.5 text-xs">
-        <Link to="/" className="rounded px-2 py-1 font-semibold text-neutral-600 hover:bg-white hover:text-neutral-900">
-          E2E runs
-        </Link>
-        {!isStaticExport() && <Link to="/agents" className="rounded px-2 py-1 font-semibold text-neutral-600 hover:bg-white hover:text-neutral-900">
-          Agent evaluations
-        </Link>}
+        <NavTab to="/" label="E2E runs" alsoFor="/shared" alsoForMore="/change-sets/*" />
+        {!isStaticExport() && <NavTab to="/agents" label="Agent evaluations" />}
       </div>
     </>
   )
@@ -268,22 +280,25 @@ const ReportsNavigation: React.FC = () => {
 
 const AppHeader: React.FC = () => {
   const scenario = useMatch('/:runId/:testSlug')
-  const onScenario = Boolean(scenario && !['agents', 'concepts'].includes(scenario.params.runId ?? ''))
+  const onScenario = Boolean(scenario && !['agents', 'concepts', 'change-sets'].includes(scenario.params.runId ?? ''))
   return (
     <header className={`bg-white border-b border-neutral-200 px-4 py-2 items-center flex-shrink-0 ${onScenario ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 lg:flex lg:gap-4' : 'flex flex-wrap gap-2'}`}>
       <Routes>
         <Route path="/" element={<ReportsNavigation />} />
         <Route path="/agents" element={<ReportsNavigation />} />
+        <Route path="/shared" element={<ReportsNavigation />} />
+        <Route path="/change-sets" element={<ReportsNavigation />} />
+        <Route path="/change-sets/:changeSetId" element={<ReportsNavigation />} />
         <Route path="/concepts/:conceptId" element={<Link to="/">Reports / Concepts</Link>} />
         <Route path="/agents/:runId" element={<AgentBreadcrumbs />} />
         <Route path="/agents/:runId/:trialId" element={<AgentBreadcrumbs />} />
         <Route path="/:runId" element={<Breadcrumbs />} />
         <Route path="/:runId/:testSlug" element={<Breadcrumbs />} />
       </Routes>
-      <div className={`ml-auto flex shrink-0 items-center gap-4 ${onScenario ? 'col-start-2 row-start-1' : ''}`}>
+      <div className={`ml-auto flex shrink-0 items-center gap-2 lg:gap-4 ${onScenario ? 'col-start-2 row-start-1' : ''}`}>
         <CopyViewLink /><ReportCallouts />
         <AppActionsMenu />
-        {!isStaticExport() && <ToolMenu />}
+        {!isStaticExport() && <><ToolingProfile /><ToolMenu /></>}
       </div>
     </header>
   )
@@ -299,6 +314,9 @@ const ReportPages = () => {
           <Routes>
             <Route path="/" element={<RunsList />} />
             <Route path="/agents" element={<AgentRunsList />} />
+            {!isStaticExport() && <Route path="/shared" element={<SharedReports />} />}
+            <Route path="/change-sets" element={<ChangeSets />} />
+            <Route path="/change-sets/:changeSetId" element={<ChangeSetDetail key="change-set" />} />
             <Route path="/concepts/:conceptId" element={<ConceptPage />} />
             <Route path="/agents/:runId" element={<AgentRunDetail />} />
             <Route path="/agents/:runId/:trialId" element={<AgentTrialViewer />} />

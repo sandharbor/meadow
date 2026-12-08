@@ -40,7 +40,10 @@ Only the first section may be setup. Execute each section through its named
 `test.step`; return and destructure values needed later, retaining a shared
 outer binding for state observed by callbacks. Keep implementation notes beside
 the code they explain. Reuse canonical concepts rather than creating one per
-control or scenario. Declare design-pressure associations explicitly.
+control or scenario. Declare design-pressure associations explicitly. When a
+scenario demonstrates a documented workflow step, wrap the assertion that shows
+the step's behavior in `demonstrateStep(step, () => check)`; never wrap the
+triggering action, and never claim steps the scenario does not execute.
 
 Assert each meaningful phase's outcome and capture useful restorable checkpoints,
 including the arranged starting state. Checkpoint prose describes the state

@@ -1,7 +1,7 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { ensurePublishFlowArtifact } from '../fixtures/publish-flow-fixture.js';
@@ -12,7 +12,7 @@ const DEV_TOOLS = 'http://dev-tools.test';
 
 test('a checkpoint opens in Dev Tools with Local, and Hosted Development explains why it cannot', async ({ page }) => {
   const base = ensurePublishFlowArtifact();
-  const runDirectory = fs.mkdtempSync(path.join(os.homedir(), 'meadow-e2e-artifacts/current/rv-checkpoint-open-'));
+  const runDirectory = fs.mkdtempSync(path.join(currentArtifactsDirectory(), 'rv-checkpoint-open-'));
   const runId = path.basename(runDirectory);
   const directory = path.join(runDirectory, 'checkpoint-open');
   fs.mkdirSync(directory);

@@ -1,4 +1,3 @@
-import { ReportLink as Link } from '../ReportLink.tsx';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -15,77 +14,72 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { ReportLink as Link } from '../ReportLink.tsx'
 import { isStaticExport } from '../staticExport.ts'
+import { E2ETabs } from './E2ETabs.tsx'
+import { RunCountHeadings, RunCountLegend, RunCounts, RunStatusBadge, runDuration, type Run } from './runSummary.tsx'
+import {
+  JobLogDialog, JobRow, buttonClass, isActiveJob, primaryButtonClass, runKey, timeAgo, useDismissedJobs, useReportTooling,
+  type PublicationPlan, type ReportJob,
+} from './ReportOperations.tsx'
 
-import { categorizeScenarios, StatusBadge } from './scenarioCategories.tsx'
+export type { Run }
 
-interface RunScenario {
-  slug: string
-  status: string
-  hasIssues: boolean
+/** Saved Change Sets, counted for the section tabs. */
+function useChangeSetCount(enabled: boolean) {
+  const [count, setCount] = useState<number | undefined>()
+  useEffect(() => {
+    if (!enabled) return
+    let active = true
+    fetch('/api/change-sets').then(response => response.ok ? response.json() : null)
+      .then(body => { if (active && body) setCount(body.changeSets.length) }).catch(() => {})
+    return () => { active = false }
+  }, [enabled])
+  return count
 }
 
-interface Run {
-  runId: string
-  scenarioCount: number
-  status: string
-  scenarios: RunScenario[]
-  createdAt: string | null
-  notes?: string
-  totalDurationSeconds: number | null
-}
-
-export default function RunsList() {
+export function useRuns() {
   const [runs, setRuns] = useState<Run[]>([])
   const [loading, setLoading] = useState(true)
-  const [archiveMode, setArchiveMode] = useState(false)
-  const [archiving, setArchiving] = useState<string | null>(null)
-
-  const fetchRuns = async (mounted = true) => {
+  const refresh = useCallback(async () => {
     try {
       const res = await fetch('/api/runs')
-      if (res.ok && mounted) {
-        setRuns(await res.json())
-      }
+      if (res.ok) setRuns(await res.json())
     } catch {
       // ignore
     } finally {
-      if (mounted) setLoading(false)
-    }
-  }
-
-  useEffect(() => {
-    let mounted = true
-    fetchRuns(mounted)
-    const interval = setInterval(() => fetchRuns(mounted), 5000)
-    return () => {
-      mounted = false
-      clearInterval(interval)
+      setLoading(false)
     }
   }, [])
+  useEffect(() => {
+    void refresh()
+    const interval = setInterval(() => { void refresh() }, 5000)
+    return () => clearInterval(interval)
+  }, [refresh])
+  return { runs, loading, refresh }
+}
 
-  const handleArchive = async (runId: string) => {
+/** Shared columns so counts and times line up from row to row on wide screens. */
+const ROW_GRID = 'md:grid md:grid-cols-[4.5rem_minmax(0,1fr)_6.5rem_10rem_3.5rem] md:items-center md:gap-x-4'
+
+export default function RunsList() {
+  const { runs, loading, refresh } = useRuns()
+  const live = !isStaticExport()
+  const tooling = useReportTooling(live)
+  const changeSetCount = useChangeSetCount(live)
+  const { isDismissed, dismiss } = useDismissedJobs()
+  const [archiveMode, setArchiveMode] = useState(false)
+  const [archiving, setArchiving] = useState<string | null>(null)
+  const [logJob, setLogJob] = useState<ReportJob | null>(null)
+
+  const archive = async (endpoint: string, runId: string) => {
     setArchiving(runId)
     try {
-      const res = await fetch(`/api/runs/${runId}/archive`, { method: 'POST' })
+      const res = await fetch(`/api/runs/${runId}/${endpoint}`, { method: 'POST' })
       if (res.ok) {
-        await fetchRuns()
-      }
-    } catch {
-      // ignore
-    } finally {
-      setArchiving(null)
-    }
-  }
-
-  const handleArchiveAndBelow = async (runId: string) => {
-    setArchiving(runId)
-    try {
-      const res = await fetch(`/api/runs/${runId}/archive-and-below`, { method: 'POST' })
-      if (res.ok) {
-        setArchiveMode(false)
-        await fetchRuns()
+        if (endpoint === 'archive-and-below') setArchiveMode(false)
+        await refresh()
       }
     } catch {
       // ignore
@@ -102,80 +96,84 @@ export default function RunsList() {
     )
   }
 
-  if (runs.length === 0) {
-    return (
-      <div className="flex items-center justify-center h-full text-neutral-500 text-sm">
-        No test runs found in ~/meadow-e2e-artifacts/current/
-      </div>
-    )
-  }
+  const { state } = tooling
+  const latestE2E = state?.jobs.find(job => job.kind === 'e2e')
+  const attentionJob = latestE2E && (isActiveJob(latestE2E) || (latestE2E.state !== 'complete' && !isDismissed(latestE2E.id))) ? latestE2E : null
+  const sharedIn = new Map<string, PublicationPlan>()
+  for (const publication of (state?.publications ?? []).filter(item => !item.remoteDeletedAt)) for (const runId of publication.runIds) { const key = runKey(publication.sourceId, runId); if (!sharedIn.has(key)) sharedIn.set(key, publication) }
+  const multiSource = runs.some(item => item.sourceId !== runs[0]?.sourceId)
 
   return (
-    <div className="max-w-3xl mx-auto p-6">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-bold text-neutral-800">Test Runs</h2>
-        {!isStaticExport() && <button
-          onClick={() => setArchiveMode(!archiveMode)}
-          className={`text-xs px-3 py-1 rounded border transition-colors ${
-            archiveMode
-              ? 'bg-amber-100 border-amber-300 text-amber-800 hover:bg-amber-200'
-              : 'bg-neutral-100 border-neutral-200 text-neutral-600 hover:bg-neutral-200'
-          }`}
-        >
-          {archiveMode ? 'Cancel' : 'Archive…'}
-        </button>}
+    <div className="mx-auto max-w-6xl p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 border-b border-neutral-200">
+        <E2ETabs sharedCount={state?.publications.length} changeSetCount={changeSetCount} />
+        <div className="order-first mb-3 flex basis-full flex-wrap items-center justify-end gap-2 sm:order-none sm:basis-auto">
+          {live && state?.operation && !attentionJob && <span role="status" className="text-sm text-neutral-600">{state.operation.label} in progress</span>}
+          {live && <button
+            onClick={() => setArchiveMode(!archiveMode)}
+            className={archiveMode ? 'rounded border border-amber-300 bg-amber-100 px-3 py-1.5 text-sm text-amber-800 hover:bg-amber-200' : buttonClass}
+          >
+            {archiveMode ? 'Done archiving' : 'Archive…'}
+          </button>}
+          {live && <button className={primaryButtonClass} disabled={!state || tooling.busy} onClick={() => { void tooling.mutate('start', { kind: 'e2e' }) }}>Run E2E</button>}
+        </div>
       </div>
-      <div className="space-y-2">
+      {tooling.error && <p role="alert" className="mb-3 text-sm text-red-700">{tooling.error}</p>}
+      {attentionJob && <div className="mb-3">
+        <JobRow
+          job={attentionJob}
+          label={isActiveJob(attentionJob) ? 'E2E run in progress' : attentionJob.state === 'failed' ? 'E2E run failed' : 'E2E run cancelled'}
+          pending={tooling.pending}
+          onCancel={() => { void tooling.mutate('cancel/' + attentionJob.id, {}) }}
+          onLog={() => setLogJob(attentionJob)}
+          onDismiss={() => dismiss(attentionJob.id)}
+        >
+          {attentionJob.runId && <Link className="text-xs text-brand-700 underline" to={`/${attentionJob.runId}`}>Open run →</Link>}
+        </JobRow>
+      </div>}
+      {runs.length === 0 && <p className="text-sm text-neutral-500">No test runs found in the configured artifact folders.</p>}
+      {runs.length > 0 && <div className={`hidden px-4 pb-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 ${ROW_GRID}`}>
+        <span />
+        <span>Run</span>
+        <span>Started</span>
+        <RunCountHeadings />
+        <span className="text-right">Time</span>
+      </div>}
+      <div className="space-y-1.5">
         {runs.map((run) => {
-          const sections = categorizeScenarios(
-            run.scenarios,
-            (s) => s.status === 'failed',
-            (s) => s.hasIssues,
-            undefined,
-            (s) => s.status === 'skipped',
-          )
+          const shared = sharedIn.get(runKey(run.sourceId, run.runId))
           return (
             <div key={run.runId} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
-              <Link
-                to={`/${run.runId}`}
-                className="min-w-0 flex-1 basis-full sm:basis-auto block bg-white border border-neutral-200 rounded-lg px-4 py-3 hover:border-brand-300 hover:bg-brand-50 transition-colors"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <StatusBadge status={run.status} hasIssues={run.scenarios.some((s) => s.hasIssues)} />
-                    <span className="min-w-0 font-mono text-sm font-medium text-neutral-800 [overflow-wrap:anywhere]">
+              <div className={`relative min-w-0 flex-1 basis-full sm:basis-auto rounded-lg border border-neutral-200 bg-white px-4 py-2.5 transition-colors hover:border-brand-300 hover:bg-brand-50 flex flex-wrap items-start gap-x-3 gap-y-1 ${ROW_GRID}`}>
+                <span className="md:justify-self-start"><RunStatusBadge run={run} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Link to={`/${run.runId}`} className="min-w-0 font-mono text-sm font-medium text-neutral-800 [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-['']">
                       {run.runId}
-                    </span>
+                    </Link>
+                    {multiSource && <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600">{run.sourceLabel}</span>}
+                    {shared && <a href={shared.url} target="_blank" rel="noreferrer" title={`Shared ${new Date(shared.createdAt).toLocaleString()}`} className="relative z-10 rounded bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700 ring-1 ring-inset ring-brand-200 hover:bg-brand-100">Shared ↗</a>}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500">
-                    {run.createdAt && <span>{timeAgo(run.createdAt)}</span>}
-                    <span className="flex items-center gap-2">
-                      {sections.map(({ key, color, items }) => (
-                        <span key={key} className={`font-medium ${color}`}>
-                          {items.length}
-                        </span>
-                      ))}
-                    </span>
-                    {run.totalDurationSeconds != null && (
-                      <span className="text-neutral-400">{run.totalDurationSeconds}s</span>
-                    )}
-                  </div>
+                  {run.notes && (
+                    <p className="mt-0.5 whitespace-pre-line text-xs text-neutral-500 [overflow-wrap:anywhere]">{run.notes}</p>
+                  )}
                 </div>
-                {run.notes && (
-                  <p className="mt-1 whitespace-pre-line text-xs text-neutral-500 [overflow-wrap:anywhere]">{run.notes}</p>
-                )}
-              </Link>
+                <span aria-hidden="true" className="basis-full md:hidden" />
+                <span className="text-xs text-neutral-500" title={run.createdAt ? new Date(run.createdAt).toLocaleString() : undefined}>{run.createdAt ? timeAgo(run.createdAt) : '—'}</span>
+                <RunCounts run={run} columns="md:grid md:grid-cols-4 md:gap-0 md:text-right" />
+                <span className="text-xs tabular-nums text-neutral-400 md:text-right">{runDuration(run)}</span>
+              </div>
               {archiveMode && (
                 <div className="shrink-0 flex items-center gap-2">
                   <button
-                    onClick={() => handleArchive(run.runId)}
+                    onClick={() => { void archive('archive', run.runId) }}
                     disabled={archiving !== null}
                     className="text-xs px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-200 transition-colors disabled:opacity-50"
                   >
                     {archiving === run.runId ? 'Archiving…' : 'Archive this'}
                   </button>
                   <button
-                    onClick={() => handleArchiveAndBelow(run.runId)}
+                    onClick={() => { void archive('archive-and-below', run.runId) }}
                     disabled={archiving !== null}
                     className="text-xs px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-200 transition-colors disabled:opacity-50"
                   >
@@ -187,22 +185,8 @@ export default function RunsList() {
           )
         })}
       </div>
-      <div className="flex items-center justify-end gap-3 mt-2 text-[10px] text-neutral-400">
-        <span className="text-red-700">Failing</span>
-        <span className="text-yellow-700">Issues</span>
-        <span className="text-green-700">Passing</span>
-      </div>
+      <RunCountLegend className="mt-2 md:hidden" />
+      <JobLogDialog job={logJob} onClose={() => setLogJob(null)} />
     </div>
   )
-}
-
-function timeAgo(isoString: string): string {
-  const seconds = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000)
-  if (seconds < 60) return 'just now'
-  const minutes = Math.floor(seconds / 60)
-  if (minutes < 60) return `${minutes} minute${minutes !== 1 ? 's' : ''} ago`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} hour${hours !== 1 ? 's' : ''} ago`
-  const days = Math.floor(hours / 24)
-  return `${days} day${days !== 1 ? 's' : ''} ago`
 }

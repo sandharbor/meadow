@@ -1,15 +1,15 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioSections, sourceSensitivity } from '../../../../concepts/index.js';
 
 for (const width of [1280, 390]) {
   test(`linked sections appear inline and optionally in Details at ${width}px`, async ({ page, request }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 });
-    const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+    const root = currentArtifactsDirectory();
     mkdirSync(root, { recursive: true });
     const run = mkdtempSync(path.join(root, 'rv-sections-'));
     const runId = path.basename(run);
@@ -40,8 +40,9 @@ for (const width of [1280, 390]) {
       '    await sourceCommand(() => checkpoint("ready"));',
       '    return { editor };',
       '  });',
-      '  await test.step(sections.steps.review, async () => {',
+      '  const { candidate } = await test.step(sections.steps.review, async () => {',
       '    await sourceCommand(() => checkpoint("reviewed"));',
+      '    return { candidate: await editor.review() };',
       '  });',
       '  await test.step(sections.steps.accept, async () => {',
       '    await sourceCommand(() => checkpoint("accepted"));',
@@ -85,10 +86,13 @@ for (const width of [1280, 390]) {
       await expect(page.getByRole('region', { name: 'Scenario section: accept', exact: true })).toContainText('Section 2');
       await expect(page.locator('[data-source-line="4"]')).toHaveCount(0);
       await expect(page.locator('[data-source-line="14"]')).toHaveCount(0);
-      await expect(page.locator('[data-source-line="21"]')).toHaveCount(0);
       await expect(page.locator('[data-source-line="22"]')).toHaveCount(0);
+      await expect(page.locator('[data-source-line="23"]')).toHaveCount(0);
       await expect(page.locator('[data-source-line="12"]')).toContainText('ready');
       await expect(page.locator('[data-source-line="16"]')).toContainText('reviewed');
+      await expect(page.locator('[data-source-line="15"]')).toContainText('const { candidate } = await test.step');
+      await expect(page.locator('[data-source-line="17"]')).toContainText('return { candidate: await editor.review() }');
+      await expect(page.locator('[data-source-line="18"]')).toHaveText('  });');
       await expect(page.locator('[data-source-line="13"]')).toHaveCount(0);
       await expect(page.locator('[data-source-line="11"]')).toContainText('const editor = new Editor()');
       expect((await setup.boundingBox())!.y).toBeLessThan((await page.locator('[data-source-line="11"]').boundingBox())!.y);
@@ -102,8 +106,8 @@ for (const width of [1280, 390]) {
       await expect(page.locator('[data-source-line="4"]')).toContainText('const sections = scenarioSections');
       await expect(page.locator('[data-source-line="10"]')).toContainText('test.step(sections.steps.setup');
       await expect(page.locator('[data-source-line="13"]')).toContainText('return { editor }');
-      await expect(page.locator('[data-source-line="21"]')).toContainText('skipMeadowHomeStateCheck()');
-      await expect(page.locator('[data-source-line="22"]')).toHaveText('});');
+      await expect(page.locator('[data-source-line="22"]')).toContainText('skipMeadowHomeStateCheck()');
+      await expect(page.locator('[data-source-line="23"]')).toHaveText('});');
       await page.getByRole('checkbox', { name: 'show the real code', exact: true }).uncheck();
       await expect(review).toBeVisible();
       // Legacy captures retain their source rather than losing declarations without prose.

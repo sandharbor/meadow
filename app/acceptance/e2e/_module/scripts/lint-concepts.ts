@@ -18,9 +18,28 @@ import { renderLintRule } from './lint-rule.js';
 import { conceptsRule } from './rules/project-rule-definitions.js';
 
 try {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const path = await import('node:path');
   const { loadDocumentRegistry } = await import('../../../../concepts/loadRegistry.js');
+  const { isContributedSource, scenarioOwnershipIssues } = await import('../../src/artifacts/documentOwnership.js');
+  const { resolveScenarioDocuments } = await import('../../src/artifacts/scenarioDocuments.js');
   const registry = await loadDocumentRegistry();
-  console.log(`Document registry passed: ${registry.documents.length} documents, ${registry.appAreas.length} app areas.`);
+  const tests = path.resolve(import.meta.dirname, '../../tests');
+  const specs = readdirSync(tests, { recursive: true }).filter((file): file is string => typeof file === 'string' && file.endsWith('.spec.ts'));
+  const issues: string[] = [];
+  for (const relative of specs.sort()) {
+    const file = path.join(tests, relative);
+    const source = readFileSync(file, 'utf8');
+    try {
+      // Scenario associations resolve through the registry even when a scenario is skipped.
+      if (isContributedSource(file)) resolveScenarioDocuments(source, registry);
+      else issues.push(...scenarioOwnershipIssues(source, registry).map(issue => `tests/${relative} ${issue}`));
+    } catch (error) {
+      issues.push(`tests/${relative}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (issues.length) throw new Error(`Invalid scenario document references:\n- ${issues.join('\n- ')}`);
+  console.log(`Document registry passed: ${registry.documents.length} documents, ${registry.appAreas.length} app areas, ${specs.length} scenarios.`);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   console.error(renderLintRule(conceptsRule));

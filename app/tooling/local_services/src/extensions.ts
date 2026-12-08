@@ -10,7 +10,7 @@ import { startWebServer, stopWebServer } from "./webServer.js";
 
 /**
  * Extensions mount their Local Services beside their acceptance fixtures. The
- * open core runs without them; when mounted, their parts join every holder.
+ * base runs use built-in parts; mounted contributions join every holder.
  */
 const EXTENSION_MODULE = path.resolve(
   import.meta.dirname,

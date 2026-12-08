@@ -48,7 +48,8 @@ export const projectRules: ExecutableLintRule[] = [
         const registry = await loadDocumentRegistry();
         // Source-owned object literals use the same builders as real definitions.
         const concept = runInNewContext(example.code, { conceptText, conceptLink }, { timeout: 1000 }) as AnyMeadowConcept;
-        return [...validateConceptRegistry([...registry.concepts, concept]),
+        const linkableDocuments = registry.documents.filter(document => document.documentKind !== 'concept' && document.documentKind !== 'fixture');
+        return [...validateConceptRegistry([...registry.concepts, concept], linkableDocuments),
           ...validateDocuments([...registry.documents, conceptDocument(concept)])];
       } catch (error) { return failure(error); }
     },

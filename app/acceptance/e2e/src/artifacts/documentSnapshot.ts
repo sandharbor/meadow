@@ -19,7 +19,7 @@ export interface DocumentSnapshot {
   scenarios: DeclaredScenarioDocuments[];
 }
 
-function specFiles(directory: string): string[] {
+export function specFiles(directory: string): string[] {
   return readdirSync(directory).flatMap(name => {
     const file = path.join(directory, name);
     return statSync(file).isDirectory() ? specFiles(file) : file.endsWith('.spec.ts') ? [file] : [];
@@ -65,6 +65,10 @@ export function readScenarioDocuments(directory: string): ScenarioDocuments | un
   const value = JSON.parse(readFileSync(file, 'utf8')) as ScenarioDocuments;
   for (const key of ['conceptIds', 'bundleDocIds', 'appAreaDocIds', 'subAreaDocIds', 'designPressureIds'] as const) {
     if (!Array.isArray(value[key]) || value[key]!.some(id => typeof id !== 'string')) throw new Error(`Invalid captured ${key}.`);
+  }
+  if (value.workflowStepChecks !== undefined && (!Array.isArray(value.workflowStepChecks) || value.workflowStepChecks.some(check =>
+    !check || typeof check.stepId !== 'string' || typeof check.workflowId !== 'string' || !Number.isInteger(check.line) || !Number.isInteger(check.endLine)))) {
+    throw new Error('Invalid captured workflowStepChecks.');
   }
   return value;
 }

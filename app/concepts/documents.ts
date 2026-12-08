@@ -1,6 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { conceptLinks, renderConceptText, type AnyMeadowConcept, type ConceptText, type MeadowConceptKind } from './types.js';
+import { validateWorkflowStructure, workflowSections, workflowStepSections } from './workflows.js';
 
 /** The captured concept-link encoding remains readable in historical reports. */
 export type DocumentText<Id extends string = string> = ConceptText<Id>;
@@ -12,7 +13,7 @@ export interface DocumentSection<Id extends string = string> {
   readonly heading: string;
   readonly blocks: readonly DocumentBlock<Id>[];
 }
-export type DocumentKind = 'concept' | 'design-pressure' | 'fixture' | 'scenario' | 'code-boundary';
+export type DocumentKind = 'concept' | 'design-pressure' | 'fixture' | 'scenario' | 'code-boundary' | 'workflow' | 'workflow-step';
 
 /** Common reading surface. Each authoring schema keeps its own required fields. */
 export interface MeadowDocument<Id extends string = string, KnownId extends string = string> {
@@ -29,6 +30,10 @@ export interface MeadowDocument<Id extends string = string, KnownId extends stri
   readonly kind?: MeadowConceptKind;
   readonly searchFacet?: boolean;
   readonly implementationRoles?: readonly string[];
+  /** Workflows only: the ordered identities of their steps. */
+  readonly stepIds?: readonly KnownId[];
+  /** Workflow steps only: the workflow that owns and orders the step. */
+  readonly workflowId?: KnownId;
 }
 
 export type DesignPressure<Id extends string = string, KnownId extends string = string> =
@@ -78,17 +83,37 @@ export function documentBacklinks(id: string, documents: readonly MeadowDocument
     .map(passage => ({ ...passage, documentId: document.id, documentName: document.name })));
 }
 
+export interface DocumentReference {
+  readonly id: string;
+  /** Where the reference is made: a passage's section, or a structural field. */
+  readonly via: string;
+}
+
+/** Every outgoing reference: linked text in all passages and each structural relationship. */
+export function documentReferences(document: MeadowDocument): DocumentReference[] {
+  return [
+    ...documentPassages(document).flatMap(passage => conceptLinks(passage.text).map(link => ({ id: link.conceptId, via: passage.sectionId }))),
+    ...(document.appAreaIds ?? []).map(id => ({ id, via: 'appAreaIds' })),
+    ...(document.subAreas ?? []).map(subArea => ({ id: subArea.areaId, via: 'subAreas' })),
+    ...(document.parentId ? [{ id: document.parentId, via: 'parentId' }] : []),
+    ...(document.workflowId ? [{ id: document.workflowId, via: 'workflowId' }] : []),
+    ...(document.stepIds ?? []).map(id => ({ id, via: 'stepIds' })),
+  ];
+}
+
 export function relatedDocumentIds(document: MeadowDocument, documents: readonly MeadowDocument[]): string[] {
   return [...new Set([
-    ...documentPassages(document).flatMap(passage => conceptLinks(passage.text).map(link => link.conceptId)),
-    ...(document.appAreaIds ?? []), ...(document.parentId ? [document.parentId] : []),
+    ...documentReferences(document).map(reference => reference.id),
     ...documentBacklinks(document.id, documents).map(link => link.documentId),
-    ...documents.filter(candidate => candidate.parentId === document.id || candidate.appAreaIds?.includes(document.id)).map(candidate => candidate.id),
+    ...documents.filter(candidate => candidate.parentId === document.id || candidate.appAreaIds?.includes(document.id)
+      || candidate.workflowId === document.id || candidate.stepIds?.includes(document.id)).map(candidate => candidate.id),
   ])].filter(id => id !== document.id);
 }
 
+const required = (sections: readonly { id: string; required: boolean }[]) => sections.filter(section => section.required).map(section => section.id);
 const requiredSections: Record<DocumentKind, readonly string[]> = {
   concept: ['mechanics', 'interplay'], 'design-pressure': ['motivation', 'response', 'tradeoffs'], fixture: [], scenario: [], 'code-boundary': [],
+  workflow: required(workflowSections), 'workflow-step': required(workflowStepSections),
 };
 
 export function validateDocuments(documents: readonly MeadowDocument[]): string[] {
@@ -158,10 +183,24 @@ export function validateDocuments(documents: readonly MeadowDocument[]): string[
     for (const area of document.appAreaIds ?? []) if (ids.get(area)?.kind !== 'app-area') errors.push(`Document "${document.id}" has invalid app area "${area}".`);
     if (document.parentId && !ids.has(document.parentId)) errors.push(`Document "${document.id}" has unknown parent "${document.parentId}".`);
   }
+  errors.push(...validateWorkflowStructure(documents));
   return errors;
 }
 
-export function assertDocumentRegistry(documents: readonly MeadowDocument[]): void {
-  const errors = validateDocuments(documents);
+/**
+ * One-way ownership: a document owned by the base catalog may reference only
+ * base documents, while contributed documents may reference either catalog.
+ * Ownership comes from the catalog that supplied each document, so it holds
+ * even when both catalogs are loaded from one composed checkout.
+ */
+export function validateDocumentOwnership(documents: readonly MeadowDocument[], contributedIds: readonly string[]): string[] {
+  const contributed = new Set(contributedIds);
+  return documents.filter(document => document?.id && !contributed.has(document.id)).flatMap(document => documentReferences(document)
+    .filter(reference => contributed.has(reference.id))
+    .map(reference => `Document "${document.id}" references contributed document "${reference.id}" in ${reference.via}; base documents may reference only base documents.`));
+}
+
+export function assertDocumentRegistry(documents: readonly MeadowDocument[], contributedIds: readonly string[] = []): void {
+  const errors = [...validateDocuments(documents), ...validateDocumentOwnership(documents, contributedIds)];
   if (errors.length) throw new Error(`Invalid document registry:\n- ${errors.join('\n- ')}`);
 }

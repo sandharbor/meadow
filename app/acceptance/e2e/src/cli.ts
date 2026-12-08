@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { acquireToolingOperation } from '../../../shared_code/shared_dev/toolingOperation.ts';
+import { currentArtifactsDirectory, loadToolingConfig, mountedToolingExtensions } from '../../../shared_code/shared_dev/toolingConfig.ts';
 /*
 Copyright 2026 Sand Harbor Software, LLC
 
@@ -14,8 +17,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { spawn } from "child_process";
-import { existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, rmSync } from "fs";
+import { spawn, execFileSync } from "child_process";
+import { existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, mkdirSync, rmSync } from "fs";
 import os from "os";
 import path from "path";
 import { performance } from "perf_hooks";
@@ -39,7 +42,7 @@ function countSpecFiles(dir: string): number {
   }
   return count;
 }
-const ARTIFACTS_BASE = path.join(os.homedir(), "meadow-e2e-artifacts", "current");
+const ARTIFACTS_BASE = currentArtifactsDirectory();
 
 function extractImportedConceptIds(
   testSource: string,
@@ -533,7 +536,7 @@ function parseArgs(argv: string[]): { runId: string; runNotes?: string; grep?: s
   if (!runId) {
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
-    runId = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+    runId = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}_${randomUUID().slice(0, 8)}`;
   }
 
   return { runId, runNotes, grep, scenarios, appAreas, specs, highlighted, statusRunId };
@@ -642,6 +645,25 @@ if (appAreas) {
 
 // Step 1: Run Playwright (with LPT scheduling from latest historical run)
 const totalStart = performance.now();
+const captureConfig = loadToolingConfig();
+const operation = acquireToolingOperation('E2E run', captureConfig.lockDirectory);
+process.once('exit', () => operation.release());
+const capturedExtensions = mountedToolingExtensions();
+if (!captureConfig.allowExtensions && capturedExtensions.length) throw new Error('The selected configuration requires an application without mounted extensions.');
+if (!/^[A-Za-z0-9_-]+$/.test(runId)) throw new Error('Invalid run ID.');
+const captureDirectory = path.join(ARTIFACTS_BASE, runId);
+const originFile = path.join(captureDirectory, 'run-origin.json');
+if (existsSync(captureDirectory)) {
+  if (!existsSync(originFile)) throw new Error('Cannot append results to a run whose origin is unknown.');
+  const previous = JSON.parse(readFileSync(originFile, 'utf8'));
+  if (previous.sourceId !== captureConfig.id || JSON.stringify(previous.extensions) !== JSON.stringify(capturedExtensions)) throw new Error('Cannot mix application configurations in one run.');
+}
+const origin = { version: 1, sourceId: captureConfig.id, label: captureConfig.label, extensions: capturedExtensions,
+  codeRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: E2E_DIR, encoding: 'utf8' }).trim(),
+  state: 'running', startedAt: new Date().toISOString() };
+mkdirSync(captureDirectory, { recursive: true });
+writeFileSync(originFile, JSON.stringify(origin));
+
 console.log(`\nE2E run: ${runId}\n`);
 const testsDir = path.join(E2E_DIR, "tests");
 const safeRunId = runId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120) || "default";
@@ -741,6 +763,7 @@ const assembleStart = performance.now();
 const { assembleRun } = await import("./artifacts/assemble.ts");
 await assembleRun(runId);
 const assembleMs = performance.now() - assembleStart;
+writeFileSync(originFile, JSON.stringify({ ...origin, state: 'complete', completedAt: new Date().toISOString() }));
 
 const artifactsDir = path.join(ARTIFACTS_BASE, runId);
 

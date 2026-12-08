@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import type { SourceCommand } from '../artifacts/sourceCommand.js';
+import { DEMONSTRATE_STEP } from '../artifacts/workflowStepChecks.js';
 
 /** Command capture; source locations refer to this run's saved source. */
 export class SourceCommandTracker {
@@ -13,10 +14,11 @@ export class SourceCommandTracker {
   constructor(private readonly file: string) {
     const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
     const visit = (node: ts.Node) => {
-      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'sourceCommand') {
+      // A workflow step check is also a command: its callback is the second argument.
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && ['sourceCommand', DEMONSTRATE_STEP].includes(node.expression.text)) {
         const start = source.getLineAndCharacterOfPosition(node.getStart(source));
         const end = source.getLineAndCharacterOfPosition(node.getEnd() - 1);
-        const callback = node.arguments[0];
+        const callback = node.arguments[node.expression.text === 'sourceCommand' ? 0 : 1];
         this.commands.set(start.line + 1, {
           file, line: start.line + 1, column: start.character + 1, endLine: end.line + 1,
           text: callback && ts.isArrowFunction(callback) ? callback.body.getText(source) : node.getText(source),

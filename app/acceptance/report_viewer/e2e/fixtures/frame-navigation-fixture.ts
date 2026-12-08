@@ -1,14 +1,14 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { ensurePublishFlowArtifact } from './publish-flow-fixture.js';
 
 /** A real recording with two review ticks far enough apart to distinguish frame stepping. */
 export function createFrameNavigationFixture(withTicks: boolean) {
   const base = ensurePublishFlowArtifact();
-  const runDirectory = fs.mkdtempSync(path.join(os.homedir(), 'meadow-e2e-artifacts/current/rv-frames-'));
+  const runDirectory = fs.mkdtempSync(path.join(currentArtifactsDirectory(), 'rv-frames-'));
   const directory = path.join(runDirectory, 'frame-navigation');
   fs.mkdirSync(directory);
   fs.copyFileSync(path.join(base.artifactDir, 'video.webm'), path.join(directory, 'video.webm'));

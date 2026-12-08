@@ -1,0 +1,25 @@
+nodespecs:
+  - bundle: meadow-test-bundle-big
+    sourcing:
+      isInWorkingGraph: true
+      links:
+        outlinks: []
+        inlinks:
+          - linkPath: /t026/t026 ---- first HTML page.html
+            isInGraph: true
+    curation:
+      isTracked: false
+    generation:
+      htmlRenderedLinks:
+        mainSectionLinks: []
+        footerSectionBacklinks: []
+  - bundle: meadow-test-bundle-small
+    sourcing:
+      isInWorkingGraph: false
+      frontierDepthOrNullForOrphan: null
+    curation:
+      isTracked: false
+    generation:
+      htmlRenderedLinks:
+        mainSectionLinks: []
+        footerSectionBacklinks: []

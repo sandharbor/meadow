@@ -6,6 +6,7 @@ import type { DocumentRegistry } from '../../../../concepts/loadRegistry.js';
 import { coreConceptIds } from '../../../../concepts/ids.js';
 import { startingSelectionDocumentIds } from '../../../../concepts/startingSelectionShapes.js';
 import { declaredScenarioOptions } from './declaredScenarioOptions.js';
+import { demonstrateStepCalls, type WorkflowStepCheck } from './workflowStepChecks.js';
 
 export interface ScenarioDocuments {
   conceptIds: string[];
@@ -14,9 +15,11 @@ export interface ScenarioDocuments {
   subAreaDocIds: string[];
   /** Undefined means a historical run did not capture this relation. */
   designPressureIds?: string[];
+  /** Checks explicitly associated with workflow steps. Undefined in historical runs. */
+  workflowStepChecks?: WorkflowStepCheck[];
 }
 
-function importedNames(file: ts.SourceFile) {
+export function importedNames(file: ts.SourceFile) {
   const imports = new Map<string, string>();
   for (const statement of file.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)
@@ -64,9 +67,15 @@ export function resolveScenarioDocuments(source: string, registry: DocumentRegis
   });
   if (new Set(designPressureIds).size !== designPressureIds.length) throw new Error('Duplicate scenario design pressure.');
   const areas = declaredScenarioAreaIds(source, registry.exportNameToId);
+  const workflowStepChecks = demonstrateStepCalls(file, importedNames(file)).map(call => {
+    const stepId = registry.exportNameToId.get(call.importedName);
+    const step = stepId ? registry.documents.find(document => document.id === stepId) : undefined;
+    if (!step || step.documentKind !== 'workflow-step' || !step.workflowId) throw new Error(`${call.importedName} is not a workflow step.`);
+    return { stepId: step.id, workflowId: step.workflowId, line: call.line, endLine: call.endLine };
+  });
   return {
     conceptIds: [...new Set([...importedIds, ...startingIds])].filter(id => registry.acceptanceConcepts.some(concept => concept.id === id)),
     bundleDocIds: importedIds.filter(id => registry.fixtureIds.includes(id)),
-    appAreaDocIds: areas.appAreaIds, subAreaDocIds: areas.subAreaIds, designPressureIds,
+    appAreaDocIds: areas.appAreaIds, subAreaDocIds: areas.subAreaIds, designPressureIds, workflowStepChecks,
   };
 }

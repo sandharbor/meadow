@@ -43,7 +43,7 @@ export interface S3ProviderEndpoints {
 }
 
 /**
- * Point the open-core S3 provider at a Local Services partition. Activating
+ * Point the S3 provider at a Local Services partition. Activating
  * selects it; otherwise only an already-configured provider is rewired.
  */
 export function seedS3Provider(homeDirectory: string, endpoints: S3ProviderEndpoints, options: { activate: boolean }): void {

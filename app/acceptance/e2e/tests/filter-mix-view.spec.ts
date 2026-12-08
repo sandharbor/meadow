@@ -51,7 +51,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '388a726c-11f
     const filterPanel = new FilterPanelComponent(page, expect);
 
     await sourceCommand(() => filterPanel.enableAndSoloFilter("Untracked"));
-    await sourceCommand(() => editor.expectGraphViewPageCount(10));
+    await sourceCommand(() => editor.expectGraphViewPageCount(12));
     await sourceCommand(() => filterPanel.expectMixFiltersHidden());
     await sourceCommand(() => checkpoint("untracked filter soloed without mix filters"));
     return { editor, filterPanel };

@@ -124,6 +124,7 @@ test('section wrappers are located without moving checkpoints or hiding compact 
       steps: [
         { id: 'setup', start: 6, end: 6, closingStart: 8, closingEnd: 8 },
         { id: 'review', start: 9, end: 11, closingStart: 13, closingEnd: 14 },
+        { id: 'review', start: 15, end: 15, closingStart: 15, closingEnd: 15, preserveWrapper: true },
       ],
     },
   });
@@ -170,7 +171,10 @@ test('sections can pass shared values onward without exposing transfer scaffoldi
   ].join('\n');
   expect(testSourceLocations(source).sections).toEqual({
     declaration: { start: 1, end: 1 },
-    steps: [{ id: 'setup', start: 3, end: 3, closingStart: 8, closingEnd: 8, returnedValues: { start: 7, end: 7 } }],
+    steps: [
+      { id: 'setup', start: 3, end: 3, closingStart: 8, closingEnd: 8, returnedValues: { start: 7, end: 7 } },
+      { id: 'review', start: 9, end: 9, closingStart: 11, closingEnd: 11, preserveWrapper: true },
+    ],
   });
   expect(testSourceLocations(source).checkpoints).toEqual([{ message: 'ready', line: 6 }]);
 });

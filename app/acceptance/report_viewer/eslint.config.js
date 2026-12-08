@@ -32,7 +32,7 @@ export default [
     }
   },
   {
-    files: ['src/server/**/*.ts', 'src/staticExport.ts'],
+    files: ['src/server/**/*.ts', 'src/*.ts'],
     languageOptions: {
       parser: typescriptParser,
       parserOptions: {
@@ -102,6 +102,10 @@ export default [
         URLSearchParams: 'readonly',
         requestAnimationFrame: 'readonly',
         cancelAnimationFrame: 'readonly',
+        HTMLButtonElement: 'readonly',
+        AbortController: 'readonly',
+        ParentNode: 'readonly',
+        getComputedStyle: 'readonly',
       }
     },
     plugins: {

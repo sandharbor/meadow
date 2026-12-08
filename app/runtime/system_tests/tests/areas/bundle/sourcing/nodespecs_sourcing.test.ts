@@ -149,6 +149,8 @@ describe('Nodespecs Sourcing System Tests', () => {
       expect(isValidLinkPath('/folder/page.html')).toBe(true);
       expect(isValidLinkPath('/assets/shared.css')).toBe(true);
       expect(isValidLinkPath('/assets/behavior.js')).toBe(true);
+      expect(isValidLinkPath('/assets/data.json')).toBe(true);
+      expect(isValidLinkPath('/assets/notes.txt')).toBe(true);
       expect(isValidLinkPath('/documents/guide.pdf')).toBe(true);
     });
 
@@ -167,7 +169,7 @@ describe('Nodespecs Sourcing System Tests', () => {
       expect(isValidLinkPath('')).toBe(false);
       expect(isValidLinkPath('page')).toBe(false);
       expect(isValidLinkPath('/page')).toBe(false);
-      expect(isValidLinkPath('/page.txt')).toBe(false);
+      expect(isValidLinkPath('/page.bin')).toBe(false);
       expect(isValidLinkPath('.md')).toBe(false);
       expect(isValidLinkPath('/.md')).toBe(false);
       expect(isValidLinkPath('/folder//page.md')).toBe(false);
@@ -183,6 +185,8 @@ describe('Nodespecs Sourcing System Tests', () => {
       expect(linkPathToPageId('/folder/page.html')).toBe('folder/page.html');
       expect(linkPathToPageId('/assets/shared.css')).toBe('assets/shared.css');
       expect(linkPathToPageId('/assets/behavior.js')).toBe('assets/behavior.js');
+      expect(linkPathToPageId('/assets/data.json')).toBe('assets/data.json');
+      expect(linkPathToPageId('/assets/notes.txt')).toBe('assets/notes.txt');
       expect(linkPathToPageId('/documents/guide.pdf')).toBe('documents/guide.pdf');
     });
 

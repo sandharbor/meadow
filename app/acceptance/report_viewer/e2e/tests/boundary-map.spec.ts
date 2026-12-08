@@ -1,12 +1,12 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 
 test('documentation search and boundary lanes open current code and stable concept explanations without changing filters', async ({ page }, testInfo) => {
-  const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = currentArtifactsDirectory();
   mkdirSync(root, { recursive: true });
   const run = mkdtempSync(path.join(root, 'rv-boundaries-'));
   const directory = path.join(run, 'example');

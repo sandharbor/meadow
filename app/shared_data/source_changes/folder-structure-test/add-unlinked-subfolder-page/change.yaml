@@ -1,0 +1,11 @@
+id: add-unlinked-subfolder-page
+label: Add an unlinked page in a new subfolder
+action: "Create Alpha/Research/Unlinked field note.md without changing any links or existing source files."
+check: "Source review discovers the new folder descendant. Deferring preserves the accepted graph; accepting retains the new page in a separate source snapshot."
+e2e: folder-source-structure-review.spec.ts
+categories: [add]
+sourceGraph: folder-structure-test
+operations:
+  - write:
+      path: Alpha/Research/Unlinked field note.md
+      contentFile: Unlinked field note.md

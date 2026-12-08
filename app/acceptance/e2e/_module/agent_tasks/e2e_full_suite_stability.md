@@ -21,10 +21,11 @@ The `/e2e` skill is not always precise about whether the run truly passed —
 it may report success even when there were warnings or partial failures.
 **You must always verify deterministically** by running the status command.
 
-Find the most recent run ID and check it:
+Use the run ID printed by the runner and check it from the repository root:
 
 ```bash
-cd acceptance/e2e && LATEST_RUN=$(ls -t ~/meadow-e2e-artifacts/current/ | head -1) && npx tsx src/cli.ts --status "$LATEST_RUN"
+cd app/acceptance/e2e
+npx tsx src/cli.ts --status "<run-id>"
 ```
 
 The `--status` command reads the assembled artifacts and checks three things:
@@ -42,7 +43,7 @@ If the status check passes (exit 0), skip to step 5.
 For each failing test reported by the status command:
 
 1. Read the test file in `acceptance/e2e/tests/`.
-2. Check the test's artifact directory under `~/meadow-e2e-artifacts/current/<run-id>/`
+2. Check the test's artifact directory under `<configured-artifact-root>/current/<run-id>/`
    for `backend.log`, `frontend.log`, `manifest.json`, and screenshots that
    reveal what happened.
 3. Read the relevant page objects in `acceptance/e2e/src/run/pages/` and

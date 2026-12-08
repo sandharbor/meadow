@@ -1,14 +1,14 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { ensurePublishFlowArtifact } from '../fixtures/publish-flow-fixture.js';
 
 test('arrow navigation highlights checkpoint calls in both directions and after reopening Test Code', async ({ page }) => {
   const base = ensurePublishFlowArtifact();
-  const runDirectory = fs.mkdtempSync(path.join(os.homedir(), 'meadow-e2e-artifacts/current/rv-checkpoint-lines-'));
+  const runDirectory = fs.mkdtempSync(path.join(currentArtifactsDirectory(), 'rv-checkpoint-lines-'));
   const directory = path.join(runDirectory, 'checkpoint-code');
   fs.mkdirSync(directory);
   fs.copyFileSync(path.join(base.artifactDir, 'video.webm'), path.join(directory, 'video.webm'));

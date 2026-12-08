@@ -17,7 +17,7 @@ limitations under the License.
 import * as fs from 'fs';
 import type { UpdaterDiagnostic } from './updaterDiagnostics';
 
-/** Bundled beside package.json by the release build. Open-core builds have none. */
+/** Optional updater settings bundled beside package.json by a release build. */
 export const UPDATE_SETTINGS_FILE = 'update-settings.json';
 /** Optional per-user override in Electron's userData directory. */
 export const UPDATE_OVERRIDE_FILE = 'update-override.json';

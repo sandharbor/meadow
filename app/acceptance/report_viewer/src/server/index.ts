@@ -1,3 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import { reportToolingState, startReportJob, startUnpublishJob, cancelReportJob, reportJobLog } from './reportJobs.ts';
+import { planPublication, readPublication, removePublicationRecord, updatePublicationDescription } from './reportPublication.ts';
+import { changeSetBodyParser, registerChangeSetRoutes } from './changeSets.ts';
+import { loadToolingConfig, toolingConfigurationKey, configuredArtifactSources, resolveArtifactRun } from '../../../../shared_code/shared_dev/toolingConfig.ts';
+import { publicationEligibility, readRunOrigin } from './runOrigin.ts';
 import { gitChangedFiles, gitFileContentAtRevision, gitFilesAtRevision } from './gitFiles.ts';
 import { keyframeFilePath } from './keyframeFiles.ts';
 import { readGitBranches } from './gitBranches.js';
@@ -27,14 +33,13 @@ import os from "os";
 import path from "path";
 import { pathToFileURL } from 'node:url';
 import { readConceptImplementations } from '../../../e2e/src/artifacts/conceptImplementations.js';
-import { testSourceDisplay } from '../testSourceDisplay.ts';
-import { testSourceLocations, checkpointSourceBlocks } from '../testSourceLocations.ts';
+import { scenarioReviewProjection } from '../reviewProjection.ts';
 import { scenarioDocumentation } from '../scenarioDocumentation.ts';
 import { describeTestSourceChanges } from '../../../e2e/src/artifacts/testSourceChanges.ts';
 import { sourceChangeCategoriesOf, type SourceChangeCategory } from '../../../../shared_code/shared_dev/sourceChangesTypes.ts';
 import { expandManifest } from '../../../e2e/src/artifacts/manifestEncoding.ts';
 import { FINAL_WORKTREE_REF } from '../../../e2e/src/run/stateRepoCompaction.ts';
-import { acceptanceDocumentView, documentBacklinks, relatedDocumentIds } from '../../../../concepts/index.ts';
+import { acceptanceDocumentView, documentBacklinks, relatedDocumentIds, workflowStepDocuments, workflowStepPosition } from '../../../../concepts/index.ts';
 import { loadDocumentRegistry } from '../../../../concepts/loadRegistry.js';
 import { readDocumentSnapshot } from '../../../e2e/src/artifacts/documentSnapshot.js';
 import {
@@ -61,9 +66,9 @@ import { E2E_REPORTS_ID } from '../../../../shared_code/shared_dev/toolLinks.ts'
 
 const documentRegistry = await loadDocumentRegistry();
 
-const ARTIFACTS_ROOT = process.env.REPORT_VIEWER_ARTIFACTS_ROOT || path.join(os.homedir(), "meadow-e2e-artifacts");
+const toolingConfig = loadToolingConfig();
+const ARTIFACTS_ROOT = toolingConfig.artifactsRoot;
 const CURRENT_ARTIFACTS_ROOT = path.join(ARTIFACTS_ROOT, "current");
-const ARCHIVED_ARTIFACTS_ROOT = path.join(ARTIFACTS_ROOT, "archived");
 const AGENT_EVAL_ARTIFACTS_ROOT = process.env.AGENT_EVAL_ARTIFACTS_ROOT
   || path.join(os.homedir(), "meadow-agent-eval-artifacts");
 const CURRENT_AGENT_EVAL_ARTIFACTS_ROOT = path.join(
@@ -72,7 +77,53 @@ const CURRENT_AGENT_EVAL_ARTIFACTS_ROOT = path.join(
 );
 
 export const app = express();
+app.use(...changeSetBodyParser(express.json));
 app.use(express.json({ limit: '16kb' }));
+
+app.get('/api/tooling-profile', (_req, res) => res.json({ projectRoot: path.resolve(import.meta.dirname, '../../../../..'), id: toolingConfig.id, configurationKey: toolingConfigurationKey(toolingConfig), label: toolingConfig.label, artifactsRoot: toolingConfig.artifactsRoot, controlUrl: toolingConfig.controlUrl }));
+const mutationToken = randomUUID();
+app.get('/api/report-tooling', (_req, res) => res.json({ ...reportToolingState(), mutationToken }));
+app.use('/api/report-tooling', (req, res, next) => {
+  if (req.method === 'GET') return next();
+  if (req.headers['x-meadow-token'] !== mutationToken) return res.status(403).json({ error: 'Reload this page before starting an operation.' });
+  next();
+});
+app.post('/api/report-tooling/plan', (req, res) => {
+  try {
+    const changeSetIds = req.body?.changeSetIds ?? [];
+    if (!Array.isArray(req.body?.runIds) || !req.body.runIds.every((id: unknown) => typeof id === 'string') || !Array.isArray(changeSetIds) || !changeSetIds.every((id: unknown) => typeof id === 'string') || typeof req.body.sourceId !== 'string') throw new Error('Select runs or Change Sets and an artifact source.');
+    res.json(planPublication(req.body.runIds, req.body.sourceId, undefined, undefined, changeSetIds));
+  } catch (error) { res.status(400).json({ error: String(error) }); }
+});
+app.post('/api/report-tooling/start', (req, res) => {
+  try {
+    if (!['e2e', 'publish'].includes(req.body?.kind)) throw new Error('Invalid operation kind.');
+    res.json(startReportJob(req.body.kind, req.body.selection));
+  } catch (error) { res.status(409).json({ error: String(error) }); }
+});
+app.post('/api/report-tooling/publications/:sourceId/:id/description', (req, res) => {
+  try { res.json(updatePublicationDescription(req.params.sourceId, req.params.id, req.body?.description ?? null)); }
+  catch (error) { res.status(400).json({ error: String(error) }); }
+});
+app.post('/api/report-tooling/publications/:sourceId/:id/delete', (req, res) => {
+  try {
+    const remote = req.body?.remote === true; const local = req.body?.local === true;
+    if (!remote && !local) throw new Error('Choose remote, local, or both.');
+    if (remote) return res.json(startUnpublishJob(req.params.sourceId, req.params.id, local));
+    readPublication(req.params.sourceId, req.params.id); removePublicationRecord(req.params.sourceId, req.params.id);
+    res.json({ removed: true });
+  } catch (error) { res.status(409).json({ error: String(error) }); }
+});
+registerChangeSetRoutes(app, () => toolingConfig);
+app.post('/api/report-tooling/cancel/:id', (req, res) => {
+  try { cancelReportJob(req.params.id); res.json({ cancelled: true }); }
+  catch (error) { res.status(409).json({ error: String(error) }); }
+});
+app.get('/api/report-tooling/log/:id', (req, res) => {
+  try { res.type('text/plain').send(reportJobLog(req.params.id)); }
+  catch (error) { res.status(400).json({ error: String(error) }); }
+});
+
 const scenarioReviews = new ScenarioReviewStore(path.join(ARTIFACTS_ROOT, 'scenario-reviews.json'));
 app.get('/api/scenario-reviews', (_req, res) => {
   try { res.json(scenarioReviews.read()); }
@@ -131,22 +182,21 @@ function readTimeline(
 
 function safeRunDir(runId: string): string | null {
   if (/[/\\.]/.test(runId)) return null;
-  const dir = path.join(CURRENT_ARTIFACTS_ROOT, runId);
-  if (!dir.startsWith(CURRENT_ARTIFACTS_ROOT)) return null;
-  if (!existsSync(dir)) return null;
-  return dir;
+  return resolveArtifactRun(runId, toolingConfig)?.directory ?? null;
 }
 
 function safeScenarioDir(runId: string, testSlug: string): string | null {
-  if (/[/\\.]/.test(runId) || /[/\\.]/.test(testSlug)) return null;
-  const dir = path.join(CURRENT_ARTIFACTS_ROOT, runId, testSlug);
-  if (!dir.startsWith(CURRENT_ARTIFACTS_ROOT)) return null;
-  if (!existsSync(dir)) return null;
-  return dir;
+  if (/[/\\.]/.test(testSlug)) return null;
+  const run = safeRunDir(runId);
+  if (!run) return null;
+  const directory = path.join(run, testSlug);
+  return existsSync(directory) ? directory : null;
 }
 
 function safeArchivedRunDir(runId: string): string {
-  return path.join(ARCHIVED_ARTIFACTS_ROOT, runId);
+  const run = resolveArtifactRun(runId, toolingConfig);
+  if (!run) throw new Error('Run not found');
+  return path.join(run.source.artifactsRoot, 'archived', run.runId);
 }
 
 function isSafeArtifactSegment(value: string): boolean {
@@ -272,10 +322,10 @@ function archiveRun(runId: string): string {
     throw new Error(`Run not found: ${runId}`);
   }
 
-  mkdirSync(ARCHIVED_ARTIFACTS_ROOT, { recursive: true });
   let destDir = safeArchivedRunDir(runId);
+  mkdirSync(path.dirname(destDir), { recursive: true });
   if (existsSync(destDir)) {
-    destDir = safeArchivedRunDir(`${runId}__archived-${Date.now()}`);
+    destDir += `__archived-${Date.now()}`;
   }
   renameSync(sourceDir, destDir);
   return path.basename(destDir);
@@ -386,7 +436,7 @@ app.get('/api/concepts', (req, res) => {
 });
 
 const conceptAppRoot = path.resolve(import.meta.dirname, '../../../..');
-const exportImplementations = process.env.REPORT_VIEWER_EXPORT === '1' ? readConceptImplementations(conceptAppRoot) : undefined;
+const exportImplementations = process.env.REPORT_VIEWER_CAPTURED_ONLY === '1' ? { entries: [], errors: [] } : process.env.REPORT_VIEWER_EXPORT === '1' ? readConceptImplementations(conceptAppRoot) : undefined;
 let boundaryCache: ReturnType<typeof readBoundaryMap> | undefined;
 let boundaryCacheTime = 0;
 function currentBoundaries(refresh = false) {
@@ -403,7 +453,7 @@ app.get('/api/boundaries', (_req, res) => {
 app.get('/api/concepts/:conceptId', (req, res) => {
   try {
     const catalog = reportDocuments(req.query.run);
-    const code = req.params.conceptId.startsWith('code-boundary/') ? currentBoundaries().entries.find(entry => entry.id === req.params.conceptId) : undefined;
+    const code = process.env.REPORT_VIEWER_CAPTURED_ONLY !== '1' && req.params.conceptId.startsWith('code-boundary/') ? currentBoundaries().entries.find(entry => entry.id === req.params.conceptId) : undefined;
     const implementations = exportImplementations ?? readConceptImplementations(conceptAppRoot);
     const linkedIds = code ? new Set(implementations.entries.filter(entry => entry.file === code.implementationFile && (entry.symbol === code.implementationSymbol || entry.symbol.startsWith(`${code.implementationSymbol}.`))).map(entry => entry.conceptId)) : new Set<string>();
     const explanations = catalog.documents.filter(doc => linkedIds.has(doc.id)).map(doc => ({ id: doc.id, name: doc.name }));
@@ -414,6 +464,8 @@ app.get('/api/concepts/:conceptId', (req, res) => {
     return res.json({ ...acceptanceDocumentView(document), provenance: code ? 'current-code' : catalog.provenance, capturedAt: code ? undefined : catalog.capturedAt, code,
       areas: (document.appAreaIds ?? []).map(reference), backlinks: documentBacklinks(document.id, catalog.documents),
       related: relatedDocumentIds(document, catalog.documents).map(reference),
+      workflowSteps: document.documentKind === 'workflow' ? workflowStepDocuments(document, catalog.documents).map(step => ({ id: step.id, name: step.name })) : undefined,
+      workflowPosition: document.documentKind === 'workflow-step' ? workflowStepPosition(document, catalog.documents) : undefined,
       implementations: implementations.entries.filter(entry => entry.conceptId === document.id) });
   } catch (error) { return res.status(500).json({ error: String(error) }); }
 });
@@ -607,15 +659,12 @@ function scenarioSummaryHasIssues(scenarioDir: string): boolean {
 
 // GET /api/runs — list all runs with scenario statuses
 app.get("/api/runs", (_req, res) => {
-  if (!existsSync(CURRENT_ARTIFACTS_ROOT)) {
-    return res.json([]);
-  }
-
-  const entries = runsNewestFirst(CURRENT_ARTIFACTS_ROOT);
-
-  const runs = entries.map(({ runId, createdAt }) => {
-    const runDir = path.join(CURRENT_ARTIFACTS_ROOT, runId);
-
+  const runs = configuredArtifactSources(toolingConfig).flatMap((source, sourceIndex) => {
+    const current = path.join(source.artifactsRoot, 'current');
+    if (!existsSync(current)) return [];
+    return runsNewestFirst(current).map(({ runId: localId, createdAt }) => {
+    const runId = sourceIndex ? `${source.id}--${localId}` : localId;
+    const runDir = path.join(current, localId);
     // Try to read pre-computed run-level report meta
     let runMeta: Record<string, { hasIssues: boolean }> | null = null;
     let totalDurationSeconds: number | null = null;
@@ -668,10 +717,15 @@ app.get("/api/runs", (_req, res) => {
       createdAt,
       notes,
       totalDurationSeconds,
+      sourceId: source.id, sourceLabel: source.label,
+      origin: (() => { try { return readRunOrigin(runDir); } catch { return null; } })(),
+      publicationBlockedReason: publicationEligibility(runDir, source),
+
     };
   });
+  });
 
-  res.json(runs);
+  res.json(runs.sort((a, b) => (b.createdAt ?? b.runId).localeCompare(a.createdAt ?? a.runId)));
 });
 
 // GET /api/runs/:runId — list scenarios in a run
@@ -717,6 +771,8 @@ app.get("/api/runs/:runId", (req, res) => {
       let appAreaDocIds: string[] = [];
       let subAreaDocIds: string[] = [];
       let designPressureIds: string[] | undefined;
+      let workflowStepChecks: unknown;
+      let workflowStepEvidence: unknown;
       let sourceChangeCategories: SourceChangeCategory[] = [];
       let keyFrames: { docId: string; filename: string }[] = [];
       let failureReason: string | undefined;
@@ -752,6 +808,8 @@ app.get("/api/runs/:runId", (req, res) => {
             appAreaDocIds = meta.scenarioInfo.appAreaDocIds || [];
             subAreaDocIds = meta.scenarioInfo.subAreaDocIds || [];
             designPressureIds = meta.scenarioInfo.designPressureIds;
+            workflowStepChecks = meta.scenarioInfo.workflowStepChecks;
+            workflowStepEvidence = meta.scenarioInfo.workflowStepEvidence;
             sourceChangeCategories = meta.scenarioInfo.sourceChangeCategories || [];
             keyFrames = meta.scenarioInfo.keyFrames || [];
             failureReason = meta.scenarioInfo.failureReason;
@@ -785,6 +843,8 @@ app.get("/api/runs/:runId", (req, res) => {
             appAreaDocIds = manifest.appAreaDocIds || [];
             subAreaDocIds = manifest.subAreaDocIds || [];
             designPressureIds = manifest.designPressureIds;
+            workflowStepChecks = manifest.workflowStepChecks;
+            workflowStepEvidence = manifest.workflowStepEvidence;
             sourceChangeCategories = manifest.sourceChangeCategories ?? sourceChangeCategoriesOf(manifest.testSourceChanges ?? []);
             keyFrames = manifest.keyFrames || [];
             if (manifest.startTime && manifest.endTime) {
@@ -822,7 +882,7 @@ app.get("/api/runs/:runId", (req, res) => {
         }
       }
 
-      return { scenarioId, slug, testName, description, nameText, descriptionText, sections, testBasename, status, duration, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, sourceChangeCategories, keyFrames, failureReason, hasIssues };
+      return { scenarioId, slug, testName, description, nameText, descriptionText, sections, testBasename, status, duration, bundleMode, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, failureReason, hasIssues };
     });
 
   // Read concept targeting metadata, with a fallback for historical runs.
@@ -1056,11 +1116,10 @@ app.post("/api/runs/:runId/archive-and-below", (req, res) => {
   if (/[/\\.]/.test(targetRunId)) {
     return res.status(400).json({ error: "Invalid run ID" });
   }
-  if (!existsSync(CURRENT_ARTIFACTS_ROOT)) {
-    return res.status(404).json({ error: "No artifacts directory" });
-  }
-
-  const allRuns = runsNewestFirst(CURRENT_ARTIFACTS_ROOT);
+  const target = resolveArtifactRun(targetRunId, toolingConfig);
+  if (!target) return res.status(404).json({ error: 'Run not found' });
+  const prefix = target.source.id === toolingConfig.id ? '' : `${target.source.id}--`;
+  const allRuns = runsNewestFirst(path.join(target.source.artifactsRoot, 'current')).map(run => ({ ...run, runId: prefix + run.runId }));
   const targetIndex = allRuns.findIndex(run => run.runId === targetRunId);
   if (targetIndex < 0) return res.status(404).json({ error: "Run not found" });
   const toArchive = allRuns.slice(targetIndex).map(run => run.runId);
@@ -1160,12 +1219,16 @@ app.get("/api/:runId/:testSlug/test-source", (req, res) => {
     return res.status(404).json({ error: "No manifest" });
   }
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  // The simplified Test Code view and Change Set comparisons read the same projection.
+  const projection = scenarioReviewProjection({ source: manifest.testSource || "", testName: manifest.testName || req.params.testSlug,
+    nameText: manifest.nameText, description: manifest.description, descriptionText: manifest.descriptionText, sections: manifest.sections, checkpoints: manifest.checkpoints });
   res.json({
     file: manifest.testSourceFile || "",
     source: manifest.testSource || "",
-    display: testSourceDisplay(manifest.testSource || ""),
-    locations: testSourceLocations(manifest.testSource || "", manifest.checkpoints),
-    checkpointBlocks: checkpointSourceBlocks(manifest.testSource || "", manifest.checkpoints),
+    display: { source: projection.displaySource, commandLines: projection.commandLines },
+    locations: projection.locations,
+    checkpointBlocks: projection.checkpointBlocks,
+    review: { lines: projection.lines, simplifies: projection.simplifies },
     fixtures: extractReferencedCliFixtureReferences(manifest.testSource || ""),
     sourceChanges: describeTestSourceChanges(manifest.testSource || "", manifest.testSourceChanges),
   });
@@ -1199,11 +1262,11 @@ app.get("/api/:runId/:testSlug/test-source-fixture/:fixtureName", (req, res) => 
         fixture?.name === name && typeof fixture.content === "string"
       ))
     : undefined;
-  const fixture = embeddedFixture ?? readReferencedCliFixture(
+  const fixture = embeddedFixture ?? (process.env.REPORT_VIEWER_CAPTURED_ONLY === '1' ? null : readReferencedCliFixture(
     manifest.testSourceFile || "",
     manifest.testSource || "",
     name,
-  );
+  ));
   if (!fixture) {
     return res.status(404).json({ error: "Referenced fixture is unavailable" });
   }

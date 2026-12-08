@@ -1,14 +1,14 @@
+import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '@playwright/test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { bridgeExclusion, conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scopeExclusion } from '../../../../concepts/index.js';
 
 test('captured scenario names open local concept details and select counted related scenarios', async ({ page, request }) => {
-  const root = path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  const root = currentArtifactsDirectory();
   mkdirSync(root, { recursive: true });
   const run = mkdtempSync(path.join(root, 'rv-linked-name-'));
   const runId = path.basename(run);

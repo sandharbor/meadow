@@ -13,6 +13,9 @@ echo "Running acceptance E2E type checking..."
 npx tsc --noEmit --project tsconfig.json
 echo "Type checking passed."
 
+echo "Ensuring the scenario recorder has its pinned Playwright ffmpeg..."
+node node_modules/playwright/cli.js install ffmpeg
+
 echo "Testing E2E service lifecycle..."
 node --import tsx --test _module/tests/*.test.ts src/artifacts/conceptImplementations.test.ts
 

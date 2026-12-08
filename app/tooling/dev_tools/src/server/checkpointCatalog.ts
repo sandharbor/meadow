@@ -1,7 +1,7 @@
+import { currentArtifactsDirectory, resolveArtifactRun } from '../../../../shared_code/shared_dev/toolingConfig.js';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   CHECKPOINT_REPO_DIRECTORY,
@@ -32,7 +32,7 @@ export interface CheckpointOption {
 }
 
 export function e2eRunsDirectory(): string {
-  return process.env.MEADOW_E2E_RUNS_DIRECTORY ?? path.join(os.homedir(), 'meadow-e2e-artifacts/current');
+  return process.env.MEADOW_E2E_RUNS_DIRECTORY ?? currentArtifactsDirectory();
 }
 
 export function reportViewerUrl(): string {
@@ -45,7 +45,9 @@ export function scenarioDirectory(runId: string, scenario: string): string {
   if (!SAFE_SEGMENT.test(runId) || !SAFE_SEGMENT.test(scenario) || runId.startsWith('.') || scenario.startsWith('.')) {
     throw new Error('Invalid run or scenario');
   }
-  const directory = path.join(e2eRunsDirectory(), runId, scenario);
+  const run = process.env.MEADOW_E2E_RUNS_DIRECTORY ? path.join(e2eRunsDirectory(), runId) : resolveArtifactRun(runId)?.directory;
+  if (!run) throw new Error(`Run not found: ${runId}`);
+  const directory = path.join(run, scenario);
   if (!fs.existsSync(directory)) throw new Error(`Scenario not found: ${runId}/${scenario}`);
   return directory;
 }

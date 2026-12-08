@@ -33,10 +33,13 @@ export function extractMainSectionLinkPaths(htmlContent: string): string[] {
 
   const links: string[] = [];
 
-  // Extract <a> href attributes (but not block anchors)
+  // Extract <a> href attributes (but not block anchors or untracked link placeholders)
   const anchorElements = mainElement.querySelectorAll('a');
   for (const anchor of anchorElements) {
     if (anchor.classList.contains('block-anchor')) {
+      continue;
+    }
+    if (anchor.getAttribute('data-meadow-link-not-tracked') === 'true') {
       continue;
     }
     const href = anchor.getAttribute('href');
