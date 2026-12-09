@@ -13,7 +13,7 @@ import {
   releaseLocalServices,
   setContainerStopperForTests,
 } from "../src/owner.js";
-import { captureCheckpoint, checkpointCompatibility, listCheckpoints, restoreCheckpoint } from "../src/checkpoints.js";
+import { captureCheckpoint, checkpointCompatibility, listCheckpoints, restoreCheckpoint, sourceDirectoryRepoint } from "../src/checkpoints.js";
 import { partitionResourceName, type LocalServiceContainer, type LocalServicePart } from "../src/parts.js";
 import { hostedServiceReferences } from "../src/providerSeeding.js";
 
@@ -224,4 +224,13 @@ test("checkpoints refuse homes wired to hosted services and report format compat
   assert.deepEqual(checkpointCompatibility(metadata(1)), { openable: true });
   assert.deepEqual(checkpointCompatibility(metadata(0)), { openable: true, upgradeFromFormat: 0 });
   assert.equal(checkpointCompatibility(metadata(99)).openable, false);
+});
+
+test("restored sources follow the home through macOS /private aliases after the captured home is gone", () => {
+  const captured = "/var/folders/xy/T/meadow_parallel/run/gone-worker";
+  const repoint = sourceDirectoryRepoint("/restored", captured);
+  assert.equal(repoint(`/private${captured}/source_graphs/multi-source/notes`), "/restored/source_graphs/multi-source/notes");
+  assert.equal(repoint(`${captured}/imported_sources/abc/bundle`), "/restored/imported_sources/abc/bundle");
+  assert.equal(sourceDirectoryRepoint("/restored", `/private${captured}`)(`${captured}/notes`), "/restored/notes");
+  assert.equal(repoint("/private/var/folders/xy/T/elsewhere/notes"), "/private/var/folders/xy/T/elsewhere/notes", "sources outside the home stay put");
 });

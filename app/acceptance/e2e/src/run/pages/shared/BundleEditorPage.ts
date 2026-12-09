@@ -611,6 +611,12 @@ export class BundleEditorPage {
     await this.expect(this.page.getByTestId('sourcing-status').getByRole('button', { name: /(source changes? available|Changes pending) – Review/ })).toHaveCount(0);
   }
 
+  /** Every source that a page links to is registered with the bundle. */
+  async expectAllReferencedSourcesRegistered() {
+    await this.waitForSourceCheck();
+    await this.expect(this.page.getByTestId('missing-source-callout')).toHaveCount(0);
+  }
+
   async checkSourceChanges() {
     await this.waitForSourceCheck();
     await this.page.getByTestId('sourcing-status').getByRole('button', { name: 'Refresh sources', exact: true }).click();

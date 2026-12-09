@@ -431,13 +431,29 @@ function extractTree(repo: string, treeish: string, destination: string): boolea
 }
 
 /**
+ * Meadow stores real paths, so a home captured as /var/folders/… holds
+ * sources under /private/var/folders/…. The captured home is usually gone by
+ * the time a checkpoint is restored, so macOS's /private aliases are spelled
+ * out instead of asking the file system.
+ */
+function capturedHomeSpellings(capturedHome: string): string[] {
+  const spellings = [capturedHome];
+  if (fs.existsSync(capturedHome)) spellings.push(fs.realpathSync(capturedHome));
+  for (const spelling of [...spellings]) {
+    const aliased = /^\/(var|tmp|etc)(\/|$)/.test(spelling) ? `/private${spelling}`
+      : /^\/private\/(var|tmp|etc)(\/|$)/.test(spelling) ? spelling.slice("/private".length) : undefined;
+    if (aliased) spellings.push(aliased);
+  }
+  return [...new Set(spellings)];
+}
+
+/**
  * Bundle configurations hold absolute source directories inside the captured
  * home's isolated source graphs. Point them at the restored copies; the
  * retained snapshots and pending proposals follow that same relocation.
  */
-function sourceDirectoryRepoint(homeDirectory: string, capturedHome: string) {
-  const prefixes = [...new Set([capturedHome, fs.existsSync(capturedHome) ? fs.realpathSync(capturedHome) : capturedHome])]
-    .map(prefix => `${prefix.replace(/\/$/, "")}/`);
+export function sourceDirectoryRepoint(homeDirectory: string, capturedHome: string) {
+  const prefixes = capturedHomeSpellings(capturedHome).map(prefix => `${prefix.replace(/\/$/, "")}/`);
   return (directory: unknown): unknown => {
     if (typeof directory !== "string") return directory;
     const prefix = prefixes.find(candidate => directory.startsWith(candidate));

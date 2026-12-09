@@ -39,7 +39,7 @@ test(name.name, { annotation: [
       await sourceCommand(() => list.clickCreateNewBundle());
       await sourceCommand(() => create.chooseEntryStrategy('Multiple sources'));
       await sourceCommand(() => create.fillBundleHomeTitle('Combined notes'));
-      await sourceCommand(() => create.addLocalSource(1, 'notes', path.join(testServer.sourceGraphsDir, 'multi-source', 'notes')));
+      await sourceCommand(() => create.addLocalSource(1, 'notebook', path.join(testServer.sourceGraphsDir, 'field-notebook')));
       await sourceCommand(() => create.addMeadowBundleSource(2, site.archiveUrl));
       await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: archive.bundleFolderName, fileCount: 11, folders: ['sources/notes', 'sources/reference', 'sources/research'] }));
       await sourceCommand(() => create.expectSourceName(2, 'multi-source-mixed'));
@@ -48,7 +48,7 @@ test(name.name, { annotation: [
     });
 
     await test.step(sections.steps.chooseStarts, async () => {
-      await sourceCommand(() => create.setStartingSelection(1, { source: 'notes', kind: 'file', query: 'Sta', suggestion: 'Start', path: 'Start.md' }));
+      await sourceCommand(() => create.setStartingSelection(1, { source: 'notebook', kind: 'file', query: 'Sta', suggestion: 'Start', path: 'Start.md' }));
       await sourceCommand(() => create.setStartingSelection(2, { source: 'multi-source-mixed', kind: 'folder', query: 'resea', suggestion: 'research', path: 'sources/research' }));
       await sourceCommand(() => checkpoint('a local page and an imported folder are ordered starts', { keyFrames: [mixedStartingSelections] }));
     });
@@ -58,9 +58,10 @@ test(name.name, { annotation: [
       const editor = new BundleEditorPage(page, expect);
       await sourceCommand(() => editor.waitForLoad(slug));
       await sourceCommand(() => editor.waitForSourceCheck());
+      await sourceCommand(() => editor.expectAllReferencedSourcesRegistered());
       const bundleConfig = new MeadowHomeBundleConfig(testServer.configDir, slug, expect);
       const config = bundleConfig.read();
-      expect(config.sources?.map(source => [source.name, source.acquisition?.kind ?? 'directory'])).toEqual([['notes', 'directory'], ['multi-source-mixed', 'meadow-bundle']]);
+      expect(config.sources?.map(source => [source.name, source.acquisition?.kind ?? 'directory'])).toEqual([['notebook', 'directory'], ['multi-source-mixed', 'meadow-bundle']]);
       const [local, imported] = config.sources!;
       const entry = bundleConfig.requireNode({ bundleNodeId: config.entryBundleNodeId });
       expect(entry.bundleNodeKind).toBe('collection');
@@ -69,7 +70,7 @@ test(name.name, { annotation: [
         return [node.bundleNodeKind, node.sourceId, node.bundleNodeName];
       })).toEqual([['file', local.id, 'Start'], ['folder', imported.id, 'research']]);
       await sourceCommand(() => editor.switchToListView());
-      await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${local.id}/Overview.md`, 'notes', '/'));
+      await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${local.id}/Overview.md`, 'notebook', '/'));
       await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${imported.id}/sources/research/Overview.md`, 'multi-source-mixed', 'sources/research'));
       await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${imported.id}/sources/research/Incoming.md`, 'multi-source-mixed', 'sources/research'));
       await sourceCommand(() => checkpoint('the collection keeps both starts in order and same-named pages stay in their own sources', { keyFrames: [collectionNode] }));

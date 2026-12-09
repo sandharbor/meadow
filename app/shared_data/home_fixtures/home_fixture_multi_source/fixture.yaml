@@ -1,0 +1,6 @@
+# Bundles over the multi-source graph. The field notebook is a standalone
+# folder with only internal links, for scenarios that combine a local folder
+# with a separately imported source.
+sourceGraphs:
+  - multi-source
+  - field-notebook

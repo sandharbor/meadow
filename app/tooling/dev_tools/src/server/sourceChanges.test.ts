@@ -105,7 +105,7 @@ function multiSourceSession(t: test.TestContext) {
 }
 
 test('the multi-source home exposes every shared change and isolates each scenario', t => {
-  assert.deepEqual(fixtureSourceGraphs(projectRoot, 'home_fixture_multi_source'), ['multi-source']);
+  assert.deepEqual(fixtureSourceGraphs(projectRoot, 'home_fixture_multi_source'), ['multi-source', 'field-notebook']);
   const changes = loadSourceChanges(projectRoot, 'multi-source');
   assert.equal(changes.length, 7);
   for (const change of changes) {
