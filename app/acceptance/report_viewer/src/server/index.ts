@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { reportToolingState, startReportJob, startUnpublishJob, cancelReportJob, reportJobLog } from './reportJobs.ts';
+import { reportToolingState, startReportJob, startUnpublishJob, retryReportJob, cancelReportJob, reportJobLog } from './reportJobs.ts';
 import { planPublication, readPublication, removePublicationRecord, updatePublicationDescription } from './reportPublication.ts';
 import { changeSetBodyParser, registerChangeSetRoutes } from './changeSets.ts';
 import { loadToolingConfig, toolingConfigurationKey, configuredArtifactSources, resolveArtifactRun } from '../../../../shared_code/shared_dev/toolingConfig.ts';
@@ -115,6 +115,10 @@ app.post('/api/report-tooling/publications/:sourceId/:id/delete', (req, res) => 
   } catch (error) { res.status(409).json({ error: String(error) }); }
 });
 registerChangeSetRoutes(app, () => toolingConfig);
+app.post('/api/report-tooling/retry/:id', (req, res) => {
+  try { res.json(retryReportJob(req.params.id)); }
+  catch (error) { res.status(409).json({ error: String(error) }); }
+});
 app.post('/api/report-tooling/cancel/:id', (req, res) => {
   try { cancelReportJob(req.params.id); res.json({ cancelled: true }); }
   catch (error) { res.status(409).json({ error: String(error) }); }

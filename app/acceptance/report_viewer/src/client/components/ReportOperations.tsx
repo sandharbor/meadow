@@ -119,8 +119,10 @@ function JobProgress({ progress }: { progress: NonNullable<ReportJob['progress']
 }
 
 /** A background job that still needs attention: in progress, or ended without a result. */
-export function JobRow({ job, label, pending, onCancel, onLog, onDismiss, children }: {
-  job: ReportJob; label: string; pending: boolean; onCancel: () => void; onLog: () => void; onDismiss: () => void; children?: ReactNode;
+export function JobRow({ job, label, pending, onCancel, onLog, onDismiss, onRetry, retryDisabled, children }: {
+  job: ReportJob; label: string; pending: boolean; onCancel: () => void; onLog: () => void; onDismiss: () => void;
+  /** Offered once the job has failed or been cancelled. */
+  onRetry?: () => void; retryDisabled?: boolean; children?: ReactNode;
 }) {
   const active = isActiveJob(job);
   const tone = active ? 'border-brand-300 bg-brand-50' : job.state === 'failed' ? 'border-red-200 bg-red-50' : 'border-neutral-200 bg-neutral-50';
@@ -131,6 +133,7 @@ export function JobRow({ job, label, pending, onCancel, onLog, onDismiss, childr
     <span className="min-w-0 flex-1 font-medium text-neutral-800" role="status">{label}<span className="ml-2 text-xs font-normal text-neutral-500">{timeAgo(job.createdAt)}</span></span>
     {children}
     <button className="text-xs text-neutral-600 underline hover:text-neutral-900" onClick={onLog}>Show log</button>
+    {!active && onRetry && <button className={buttonClass} disabled={retryDisabled} onClick={onRetry}>Retry</button>}
     {active
       ? <button className={buttonClass} disabled={pending} onClick={onCancel}>Cancel</button>
       : <button className="text-xs text-neutral-500 hover:text-neutral-900" aria-label="Dismiss" onClick={onDismiss}>Dismiss</button>}

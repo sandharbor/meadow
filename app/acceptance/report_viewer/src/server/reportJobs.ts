@@ -11,7 +11,9 @@ import { cleanDescription, deletablePublication, planPublication, type Publicati
 export type ReportJobKind = 'e2e' | 'publish' | 'unpublish';
 export interface ReportJob { id: string; kind: ReportJobKind; state: 'starting' | 'running' | 'complete' | 'failed' | 'cancelled'; createdAt: string; pid?: number; runId?: string; plan?: PublicationPlan; progress?: PublicationProgress; error?: string;
   /** For `unpublish`: also forget the publication locally once its files are deleted. */
-  removeLocal?: boolean }
+  removeLocal?: boolean;
+  /** The job that retried this failed or cancelled one; the retry supersedes it. */
+  retriedAs?: string }
 const worker = path.join(import.meta.dirname, 'reportJobWorker.ts');
 export function jobDirectory(): string { return path.join(loadToolingConfig().stateDirectory, 'jobs'); }
 export function saveJob(job: ReportJob): void {
@@ -57,6 +59,30 @@ export function startReportJob(kind: 'e2e' | 'publish', selection?: PublicationP
 export function startUnpublishJob(sourceId: string, publicationId: string, removeLocal: boolean): ReportJob {
   ensureIdle();
   return launchReportJob({ id: randomUUID(), kind: 'unpublish', state: 'starting', createdAt: new Date().toISOString(), plan: deletablePublication(sourceId, publicationId), removeLocal });
+}
+/** The folder a publication would use, without its snapshot ID, so attempts with different IDs can be compared. */
+const destinationOf = (plan: PublicationPlan) => [plan.bucket, plan.awsProfile, plan.prefix.slice(0, -plan.id.length), plan.url.slice(0, -(plan.id.length + 1))].join('\0');
+/**
+ * Start a failed or cancelled share or deletion again. A share gets a fresh snapshot ID, because the failed
+ * attempt may already have reserved its folder, and only starts when its runs, Change Sets, and destination are
+ * unchanged; otherwise the person reviews it again with Share….
+ */
+export function retryReportJob(id: string): ReportJob {
+  const previous = readJobs().find(job => job.id === id);
+  if (!previous?.plan || previous.kind === 'e2e' || !['failed', 'cancelled'].includes(previous.state)) throw new Error('Only a failed or cancelled share or deletion can be retried.');
+  if (previous.retriedAs) throw new Error('This operation was already retried.');
+  let job: ReportJob;
+  if (previous.kind === 'unpublish') job = startUnpublishJob(previous.plan.sourceId, previous.plan.id, previous.removeLocal ?? false);
+  else {
+    const earlier = previous.plan;
+    const plan = planPublication(earlier.runIds, earlier.sourceId, loadToolingConfig(), undefined, earlier.changeSetIds ?? []);
+    if (JSON.stringify(plan.captures) !== JSON.stringify(earlier.captures) || JSON.stringify(plan.changeSetCaptures ?? {}) !== JSON.stringify(earlier.changeSetCaptures ?? {}))
+      throw new Error('The runs or Change Sets in this share changed since it was started; use Share… to review them again.');
+    if (destinationOf(plan) !== destinationOf(earlier)) throw new Error('The publication destination changed since this share was started; use Share… to review it again.');
+    job = startReportJob('publish', { ...plan, description: earlier.description });
+  }
+  saveJob({ ...previous, retriedAs: job.id });
+  return job;
 }
 function launchReportJob(job: ReportJob): ReportJob {
   saveJob(job);

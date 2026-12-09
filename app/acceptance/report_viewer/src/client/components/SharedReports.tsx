@@ -112,7 +112,7 @@ export default function SharedReports() {
   const localRuns = new Map(runs.flatMap(run => [[runKey(run.sourceId, run.runId), run], [run.runId, run]]));
   const { changeSets } = useChangeSets();
   const localChangeSets = new Map((changeSets ?? []).map(changeSet => [changeSet.id, changeSet]));
-  const jobs = (state?.jobs ?? []).filter(job => job.kind !== 'e2e' && (isActiveJob(job) || (job.state !== 'complete' && !isDismissed(job.id))));
+  const jobs = (state?.jobs ?? []).filter(job => job.kind !== 'e2e' && (isActiveJob(job) || (job.state !== 'complete' && !job.retriedAs && !isDismissed(job.id))));
   const publications = state?.publications ?? [];
   const multiSource = Boolean(state && state.sources.length > 1);
   const copy = (url: string) => { void navigator.clipboard.writeText(url).then(() => { setCopied(url); setTimeout(() => setCopied(value => value === url ? '' : value), 1500); }); };
@@ -134,6 +134,8 @@ export default function SharedReports() {
       onCancel={() => { void tooling.mutate('cancel/' + job.id, {}); }}
       onLog={() => setLogJob(job)}
       onDismiss={() => dismiss(job.id)}
+      onRetry={() => { void tooling.mutate('retry/' + job.id, {}); }}
+      retryDisabled={tooling.busy}
     />)}</div>}
     {state && publications.length === 0 && <div className="rounded-lg border border-dashed border-neutral-300 bg-white p-8 text-center text-sm text-neutral-500">
       Nothing has been shared yet. Choose <strong className="font-medium text-neutral-700">Share…</strong> to publish selected completed runs as a static website.

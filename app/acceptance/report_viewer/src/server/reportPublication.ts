@@ -82,12 +82,26 @@ export function planPublication(runIds: string[], sourceId: string, config = loa
 function destinationRefusal(directory: string, destination: ArtifactSource): string | null {
   return !destination.allowExtensions && (readRunOrigin(directory)?.extensions.length ?? 0) > 0 ? 'This destination accepts runs captured without extensions.' : null;
 }
+/** AWS CLI errors that mean the profile's SSO sign-in is missing or expired. */
+const SSO_SIGN_IN_ERRORS = [/token has expired/i, /error loading sso token/i, /sso session .* (has expired|is otherwise invalid)/i, /error when retrieving token from sso/i];
+/** The message shown when an AWS CLI command exits unsuccessfully: what the CLI said, and the sign-in command when that is the fix. */
+export function awsFailureMessage(code: number | null, stderr: string, profile?: string): string {
+  if (profile && SSO_SIGN_IN_ERRORS.some(pattern => pattern.test(stderr)))
+    return `The AWS sign-in for profile ${profile} has expired. Run \`aws sso login --profile ${profile}\`, then try again.`;
+  const detail = stderr.split('\n').map(line => line.trim().replace(/^aws: \[ERROR\]:\s*/, '')).filter(Boolean).at(-1)?.slice(0, 300);
+  return `AWS command failed (${code})${detail ? `: ${detail}` : '.'} See the operation log for the full output.`;
+}
 export function awsCommand(args: string[], log: (message: string) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn('aws', args, { env: { ...process.env, AWS_PAGER: '' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    child.stdout.on('data', data => log(String(data))); child.stderr.on('data', data => log(String(data)));
+    // The tail of stderr is enough to name the failure.
+    let stderr = '';
+    child.stdout.on('data', data => log(String(data)));
+    child.stderr.on('data', data => { const text = String(data); log(text); stderr = (stderr + text).slice(-4000); });
+    const profileIndex = args.indexOf('--profile');
+    const profile = profileIndex >= 0 ? args[profileIndex + 1] : undefined;
     child.on('error', error => reject(new Error(`Could not start the AWS CLI: ${error.message}. Install it and authenticate the configured profile.`)));
-    child.on('close', code => code === 0 ? resolve() : reject(new Error(`AWS command failed (${code}). See the operation log and authenticate the configured profile if needed.`)));
+    child.on('close', code => code === 0 ? resolve() : reject(new Error(awsFailureMessage(code, stderr, profile))));
   });
 }
 export async function publishReport(app: Express, plan: PublicationPlan, log: (message: string) => void, config: ToolingConfig = loadToolingConfig(), command = awsCommand, signal?: globalThis.AbortSignal, onProgress?: (progress: PublicationProgress) => void): Promise<PublicationPlan> {

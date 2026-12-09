@@ -7,7 +7,7 @@ import path from 'node:path';
 import { loadToolingConfig, mountedToolingExtensions, resolveArtifactRun } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { acquireToolingOperation, activeToolingOperation } from '../../../../shared_code/shared_dev/toolingOperation.ts';
 import { startReportJob } from './reportJobs.ts';
-import { planPublication } from './reportPublication.ts';
+import { awsFailureMessage, planPublication } from './reportPublication.ts';
 import { createChangeSet, updateChangeSet } from './changeSets.ts';
 const temporary: string[] = [];
 afterEach(() => { vi.unstubAllEnvs(); for (const root of temporary.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -111,4 +111,13 @@ it('never removes unrelated files from a configured operation directory', () => 
   expect(() => activeToolingOperation(directory)).toThrow('retained');
   expect(() => acquireToolingOperation('run', directory)).toThrow('retained');
   expect(readFileSync(file, 'utf8')).toBe('developer data');
+});
+it('an expired AWS SSO sign-in names the sign-in command for the configured profile', () => {
+  const stderr = '\naws: [ERROR]: Error when retrieving token from sso: Token has expired and refresh failed\n';
+  expect(awsFailureMessage(255, stderr, 'meadow-dev')).toBe('The AWS sign-in for profile meadow-dev has expired. Run `aws sso login --profile meadow-dev`, then try again.');
+});
+it('other AWS failures show the last line the CLI printed', () => {
+  const stderr = 'upload failed\n\nAn error occurred (AccessDenied) when calling the PutObject operation: Access Denied\n';
+  expect(awsFailureMessage(1, stderr, 'meadow-dev')).toBe('AWS command failed (1): An error occurred (AccessDenied) when calling the PutObject operation: Access Denied See the operation log for the full output.');
+  expect(awsFailureMessage(1, '', 'meadow-dev')).toBe('AWS command failed (1). See the operation log for the full output.');
 });

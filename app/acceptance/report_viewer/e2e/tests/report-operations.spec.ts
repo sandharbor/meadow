@@ -147,3 +147,27 @@ test('shares carry a description that can be edited, and deletion offers remote 
   await expect(page.getByRole('checkbox', { name: /Remote/ })).not.toBeChecked();
   await expect(page.getByRole('checkbox', { name: /Local/ })).toBeChecked();
 });
+
+test('a failed share can be retried from its row, and the retry replaces it', async ({ page }) => {
+  const plan = { id: 'snapshot', sourceId: 'meadow', label: 'Meadow', runIds: ['run-b'], captures: {}, bucket: 'bucket', awsProfile: 'profile', prefix: 'reports/meadow/snapshot', url: 'https://reports.example/meadow/snapshot/', createdAt: new Date().toISOString() };
+  const failed = { id: 'failed-job', kind: 'publish', state: 'failed', createdAt: new Date().toISOString(), plan, error: 'The AWS sign-in for profile profile has expired.' };
+  let jobs: object[] = [failed];
+  let retry: { token?: string } | null = null;
+  await page.route('**/api/tooling-profile', route => route.fulfill({ json: { label: 'Meadow' } }));
+  await page.route('**/api/runs', route => route.fulfill({ json: [] }));
+  await page.route('**/api/report-tooling', route => route.fulfill({ json: { mutationToken: 'token', profile: { id: 'meadow', label: 'Meadow' }, sources: [], jobs, publications: [], operation: null } }));
+  await page.route('**/api/report-tooling/retry/failed-job', async route => {
+    retry = { token: route.request().headers()['x-meadow-token'] };
+    const next = { id: 'retry-job', kind: 'publish', state: 'running', createdAt: new Date().toISOString(), plan: { ...plan, id: 'retry' } };
+    jobs = [next, { ...failed, retriedAs: next.id }];
+    await route.fulfill({ json: next });
+  });
+  await page.goto('/shared');
+  await expect(page.getByText('Publication failed: 1 run(s) to Meadow')).toBeVisible();
+  await expect(page.getByText('The AWS sign-in for profile profile has expired.')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect.poll(() => retry).toEqual({ token: 'token' });
+  await expect(page.getByText('Publishing 1 run(s) to Meadow')).toBeVisible();
+  await expect(page.getByText('Publication failed: 1 run(s) to Meadow')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+});
