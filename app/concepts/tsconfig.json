@@ -6,7 +6,7 @@
     "strict": true,
     "skipLibCheck": true,
     "types": ["node"],
-    "typeRoots": ["../acceptance/e2e/node_modules/@types"],
+    "typeRoots": ["../specbench/specs/node_modules/@types"],
     "noEmit": true
   },
   "include": ["**/*.ts"],

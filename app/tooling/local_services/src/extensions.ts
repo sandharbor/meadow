@@ -14,7 +14,7 @@ import { startWebServer, stopWebServer } from "./webServer.js";
  */
 const EXTENSION_MODULE = path.resolve(
   import.meta.dirname,
-  "../../../acceptance/e2e/src/run/meadow-extension/localServices.ts",
+  "../../../specbench/specs/src/run/meadow-extension/localServices.ts",
 );
 
 /** Serve the partition's bucket and point the S3 provider at it. */

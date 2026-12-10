@@ -2,7 +2,7 @@
 
 import path from 'node:path';
 import { allCoreConcepts } from '../../index.js';
-import { readConceptImplementations, validateConceptImplementationRoles } from '../../../acceptance/e2e/src/artifacts/conceptImplementations.js';
+import { readConceptImplementations, validateConceptImplementationRoles } from '../../../specbench/specs/src/artifacts/conceptImplementations.js';
 
 const { entries, errors } = readConceptImplementations(path.resolve(import.meta.dirname, '../../..'));
 errors.push(...validateConceptImplementationRoles(allCoreConcepts, entries));

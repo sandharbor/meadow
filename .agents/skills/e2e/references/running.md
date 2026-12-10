@@ -1,4 +1,4 @@
-# Run and Diagnose E2E Tests
+# Run and Diagnose SpecBench Specs
 
 ## Step 0: Determine run notes
 
@@ -25,10 +25,10 @@ Keep notes to 1-2 sentences.
 Pass the note via the `--run-notes` flag:
 
 ```bash
-./app/acceptance/e2e/_module/scripts/slowcheck --run-notes "<your note here>"
+./app/specbench/specs/_module/scripts/slowcheck --run-notes "<your note here>"
 ```
 
-This runs the full Playwright test suite (all specs in `app/acceptance/e2e/tests/`),
+This runs the full Playwright test suite (all specs in `app/specbench/specs/tests/`),
 assembles artifacts, and reports results.
 
 ### Running a single test
@@ -37,7 +37,7 @@ If arguments were passed to `/e2e` (e.g. `/e2e html-post-processing-hook`),
 use `--grep` to filter to only matching test(s):
 
 ```bash
-./app/acceptance/e2e/_module/scripts/slowcheck --run-notes "<note>" --grep "<pattern>"
+./app/specbench/specs/_module/scripts/slowcheck --run-notes "<note>" --grep "<pattern>"
 ```
 
 The grep pattern is passed to Playwright's `--grep` flag, which matches
@@ -50,7 +50,7 @@ If the user asks to run tests for specific concepts or scenarios (they may not
 use exact names), use `--scenarios` to filter by acceptance concept ID:
 
 ```bash
-./app/acceptance/e2e/_module/scripts/slowcheck --run-notes "<note>" --scenarios callout publishing
+./app/specbench/specs/_module/scripts/slowcheck --run-notes "<note>" --scenarios callout publishing
 ```
 
 This finds all spec files that import the given concepts and runs only those.
@@ -65,12 +65,12 @@ This is useful for faster feedback when you know which area of the app changed.
 When you run the full suite from a feature or bugfix branch, use `--highlighted`
 to mark the specs the reviewer should look at first. Unlike `--scenarios`, this
 does **not** filter the run — every spec still runs. It only annotates the
-report viewer so the highlighted specs land in a dedicated "Highlighted" section
+SpecBench viewer so the highlighted specs land in a dedicated "Highlighted" section
 above the normal Failing / Passing sections (thumbs, list, and videos tabs),
 and their concept chips glow amber in the filter chips.
 
 ```bash
-./app/acceptance/e2e/_module/scripts/slowcheck --run-notes "<note>" --highlighted delete-then-republish
+./app/specbench/specs/_module/scripts/slowcheck --run-notes "<note>" --highlighted delete-then-republish
 ```
 
 Pass one or more spec basenames (the filename without `.spec.ts`). If a name
@@ -78,7 +78,7 @@ doesn't match any spec, the CLI prints the full list of valid basenames and
 exits. `--highlighted` and `--scenarios` are mutually exclusive — highlighting
 only makes sense when you're running a large/whole-suite run. Prefer using it
 whenever you're working on a specific spec during a feature/bugfix branch so
-`/packet` surfaces the scenario immediately for review.
+`/specbench` surfaces the scenario immediately for review.
 
 ## Step 2: If tests fail, fix them
 
@@ -97,7 +97,7 @@ When a test fails, don't stop. Diagnose and fix the failure:
 
 1. Read the test output carefully — Playwright prints the failing assertion,
    the test file, and line number.
-2. Read the failing test spec in `app/acceptance/e2e/tests/`.
+2. Read the failing test spec in `app/specbench/specs/tests/`.
 3. Determine whether the failure is in the test or in the application code:
    - **Timing issue in test**: add appropriate waits, fix selectors, or
      adjust assertions. A test that fails under parallel load but passes
@@ -117,7 +117,7 @@ If you encounter flaky failures and need a dedicated, thorough stability pass,
 run the `e2e_full_suite_stability` agent task:
 
 ```bash
-tools/agent_task/run_agent_task app/acceptance/e2e/_module/agent_tasks/e2e_full_suite_stability.md
+tools/agent_task/run_agent_task app/specbench/specs/_module/agent_tasks/e2e_full_suite_stability.md
 ```
 
 This task is purpose-built for ferreting out flaky tests. It runs the full
@@ -127,11 +127,11 @@ whenever you see intermittent failures — do not hand-wave them away.
 
 ### Key files for debugging
 
-- `app/acceptance/e2e/tests/*.spec.ts` — test specs
-- `app/acceptance/e2e/src/run/test-fixtures.ts` — custom Playwright fixtures (`artifactDir`, `checkpoint`)
-- `app/acceptance/e2e/src/run/pages/` — page object models used by tests
-- `app/acceptance/e2e/playwright.config.ts` — test configuration, Docker container setup
-- `~/meadow-e2e-artifacts/` — test run output (videos, logs, captured state repositories)
+- `app/specbench/specs/tests/*.spec.ts` — test specs
+- `app/specbench/specs/src/run/test-fixtures.ts` — custom Playwright fixtures (`artifactDir`, `checkpoint`)
+- `app/specbench/specs/src/run/pages/` — page object models used by tests
+- `app/specbench/specs/playwright.config.ts` — test configuration, Docker container setup
+- `~/meadow-specbench-artifacts/` — test run output (videos, logs, captured state repositories)
 
 ### Checking pass/fail after a run
 
@@ -140,7 +140,7 @@ determine which tests passed or failed, check **`status.txt`** inside each
 test's artifact directory:
 
 ```bash
-for dir in ~/meadow-e2e-artifacts/<run-id>/*/; do
+for dir in ~/meadow-specbench-artifacts/<run-id>/*/; do
   name=$(basename "$dir")
   st=$(cat "$dir/status.txt" 2>/dev/null || echo "no-status")
   echo "$st $name"
@@ -152,5 +152,5 @@ file contains the Playwright status string (`passed`, `failed`, etc.).
 
 For failure details, check `manifest.json` in the test's artifact directory
 (it contains the test source, home commits, and logs) and
-`error-context.md` in `app/acceptance/e2e/test-results/<test-dir>/`
+`error-context.md` in `app/specbench/specs/test-results/<test-dir>/`
 (it contains the page snapshot at the time of failure).

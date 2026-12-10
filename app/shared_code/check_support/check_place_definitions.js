@@ -46,7 +46,7 @@ for (const directory of ownerDirectories) {
   });
 }
 
-for (const top of ['clients', 'runtime', 'tooling', 'acceptance', 'contracts', 'shared_code', 'hosts']) {
+for (const top of ['clients', 'runtime', 'tooling', 'specbench', 'contracts', 'shared_code', 'hosts']) {
   const root = path.join(appRoot, top);
   if (!fs.existsSync(root)) continue;
   walk(root, file => {

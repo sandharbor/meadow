@@ -92,7 +92,7 @@ export function SourceChangesControl({ fixtureName, pending, launchMode, openSta
       <span className="group relative ml-2 inline-flex">
         <button type="button" aria-label="About source changes" aria-describedby={`${tabsId}-help`} onClick={event => event.preventDefault()} className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-full border border-neutral-400 text-[10px] text-neutral-500">?</button>
         <span id={`${tabsId}-help`} role="tooltip" className="pointer-events-none invisible fixed z-[9999] ml-2 w-80 max-w-[calc(100vw-2rem)] rounded border border-neutral-200 bg-white p-3 text-xs font-normal text-neutral-700 opacity-0 shadow-lg transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-          Start opens the change&apos;s designated scenario fixture, accepts its baseline, applies the change, and opens review or source repair. Apply changes only the files of the open saved state. Each recorded checkpoint opens exactly what the E2E scenario saw.
+          Start opens the change&apos;s designated scenario fixture, accepts its baseline, applies the change, and opens review or source repair. Apply changes only the files of the open saved state. Each recorded checkpoint opens exactly what the SpecBench scenario saw.
         </span>
       </span>
     </summary>

@@ -9,9 +9,9 @@ import type { LocalServiceContainer, LocalServicePart } from "./parts.js";
 import type { localServices, ParticipatesIn } from "../../../concepts/index.js";
 
 /**
- * One owner for the shared Local Services containers. E2E runs and Dev Tools
+ * One owner for the shared Local Services containers. SpecBench runs and Dev Tools
  * sessions are holders; a container stops only when no live holder remains,
- * so finishing an E2E run never pulls services out from under an open fork.
+ * so finishing a SpecBench run never pulls services out from under an open fork.
  */
 
 interface OwnerState {

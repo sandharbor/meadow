@@ -16,7 +16,7 @@ const contentTypes: Record<string, string> = {
 
 /**
  * Serves a simulated exported E2E report hosted under a subpath
- * (`/e2e-artifacts/demo-pub/`) containing:
+ * (`/specbench/demo-pub/`) containing:
  *   - `browser-app/` (the built Browser Lab)
  *   - `checkpoints/blobs/<sha256>` (deduplicated content-addressed blobs)
  *   - `checkpoints/run-1/demo/1.json` (precompiled checkpoint packet)
@@ -75,7 +75,7 @@ async function startSubpathExportServer() {
     files: packetFiles,
   };
 
-  const prefix = '/e2e-artifacts/demo-pub';
+  const prefix = '/specbench/demo-pub';
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
     if (pathname === `${prefix}/checkpoints/run-1/demo/1.json`) {

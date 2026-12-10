@@ -8,7 +8,7 @@ import { fixtureSourceLocation } from '../../../../shared_code/shared_dev/fixtur
 import { homeFixturesDirectory } from '../../../../shared_code/shared_dev/savedStates.js';
 import type { SourceChangeDefinition } from '../../../../shared_code/shared_dev/sourceChangesTypes.js';
 
-/** Where a source change's designated E2E scenario starts. */
+/** Where a source change's designated SpecBench scenario starts. */
 export interface DesignatedScenarioStart {
   fixtureName: string;
   sourceGraph: string;
@@ -23,7 +23,7 @@ const WORKFLOW_BUNDLES: Record<string, string> = {
 
 /** The values of the E2E workflows' Fixture and Bundle enums, so specs may name a fixture or bundle by member. */
 function workflowEnumValues(projectRoot: string): Map<string, string> {
-  const file = path.join(projectRoot, 'app/acceptance/e2e/src/run/workflows.ts');
+  const file = path.join(projectRoot, 'app/specbench/specs/src/run/workflows.ts');
   const ast = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
   const values = new Map<string, string>();
   ast.forEachChild(node => {
@@ -45,9 +45,9 @@ function designatedSpecPath(projectRoot: string, filename: string): string {
     }
     return undefined;
   };
-  const tests = path.join(projectRoot, 'app/acceptance/e2e/tests');
+  const tests = path.join(projectRoot, 'app/specbench/specs/tests');
   const found = find(tests);
-  if (!found) throw new Error(`No E2E scenario named ${filename} under ${tests}`);
+  if (!found) throw new Error(`No SpecBench scenario named ${filename} under ${tests}`);
   return found;
 }
 

@@ -99,7 +99,7 @@ or "invoke the /e2e skill". Instead, use this prompt:
 >    is available, omit the "from agent" part. The agent name for this
 >    worktree is: "${AGENT_NAME}". Run:
 >    ```bash
->    ./app/acceptance/e2e/_module/scripts/slowcheck --run-notes "<your note>"
+>    ./app/specbench/specs/_module/scripts/slowcheck --run-notes "<your note>"
 >    ```
 > 3. If any check fails:
 >    a. Read the output carefully to identify what failed.
@@ -107,18 +107,18 @@ or "invoke the /e2e skill". Instead, use this prompt:
 >       issue.
 >    c. Fix the problem.
 >    d. Stage the fix and commit with the prefix `merge fix:` in the message.
->    e. Re-run `./quickcheck` (and e2e if the e2e test failed).
+>    e. Re-run `./quickcheck` (and e2e if the SpecBench spec failed).
 >    f. Repeat up to 3 times. If still failing after 3 attempts, report:
 >       "Checks are still failing after 3 fix attempts. Manual intervention
 >       needed." and include the failure output.
 >
 > ### Key files for e2e debugging
 >
-> - `app/acceptance/e2e/tests/*.spec.ts` — test specs
-> - `app/acceptance/e2e/src/run/test-fixtures.ts` — custom Playwright fixtures
-> - `app/acceptance/e2e/src/run/pages/` — page object models used by tests
-> - `app/acceptance/e2e/playwright.config.ts` — test configuration, Docker container setup
-> - `~/meadow-e2e-artifacts/` — test run output (videos, logs, state snapshots)
+> - `app/specbench/specs/tests/*.spec.ts` — test specs
+> - `app/specbench/specs/src/run/test-fixtures.ts` — custom Playwright fixtures
+> - `app/specbench/specs/src/run/pages/` — page object models used by tests
+> - `app/specbench/specs/playwright.config.ts` — test configuration, Docker container setup
+> - `~/meadow-specbench-artifacts/` — test run output (videos, logs, state snapshots)
 >
 > ### Report back
 >
@@ -126,10 +126,10 @@ or "invoke the /e2e skill". Instead, use this prompt:
 > - Whether there were conflicts (and how they were resolved)
 > - Whether any post-merge fixes were needed (list the fix commits)
 > - quickcheck result (pass/fail)
-> - e2e test result (pass/fail, which tests ran)
+> - SpecBench spec result (pass/fail, which tests ran)
 
-Wait for the result. **Verify that e2e tests were actually executed** — look
-for e2e test output in the agent's response. If there is no evidence that e2e
+Wait for the result. **Verify that SpecBench specs were actually executed** — look
+for SpecBench spec output in the agent's response. If there is no evidence that e2e
 tests ran and the agent reported success, that is a failure — report it to the
 user. If the merge or checks failed, stop and tell the user. Do not proceed to
 cleanup.

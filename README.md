@@ -62,18 +62,18 @@ quick).
 
 # Testing - E2E (Slow)
 
-Run with the `/e2e` skill, which runs `app/acceptance/e2e/_module/scripts/slowcheck`
+Run with the `/e2e` skill, which runs `app/specbench/specs/_module/scripts/slowcheck`
 
 It runs a large number of end-to-end scenarios using Playwright, recording
 videos and snapshotting state.
 
-To see the resulting "review packet" you can use the `/packet` skill.  That runs
-the app/acceptance/report_viewer where you can see the results of the run, view the videos,
-and look at the "packet" associated with each scenario.
+To see the results, use the `/specbench` skill. It starts SpecBench
+(app/specbench/viewer), where you can browse each run, watch the videos, read
+the documentation each scenario verifies, and open any checkpoint in Dev Tools.
 
-# Sharing acceptance reports
+# Sharing SpecBench reports
 
-The report viewer's runs page offers **Run E2E** for the entire suite. Its
+SpecBench's runs page offers **Run specs** for the entire suite. Its
 **Shared** tab lists past publications and offers **Share…** for publishing
 selected completed runs as a static website. Configure
 report tooling with `MEADOW_TOOLING_CONFIG=/absolute/path/to/tooling.json` before
@@ -83,12 +83,12 @@ paths resolve against that file. For example:
 ```json
 {
   "version": 1,
-  "artifactsRoot": "~/meadow-e2e-artifacts/meadow",
+  "artifactsRoot": "~/meadow-specbench-artifacts/meadow",
   "publication": {
     "awsProfile": "my-developer-profile",
     "bucket": "my-report-bucket",
-    "prefix": "e2e-artifacts/meadow",
-    "publicBaseUrl": "https://reports.example.com/e2e-artifacts/meadow/"
+    "prefix": "specbench/meadow",
+    "publicBaseUrl": "https://reports.example.com/specbench/meadow/"
   }
 }
 ```
@@ -97,9 +97,11 @@ Authenticate that named profile with the AWS CLI. The bucket and HTTPS hosting
 route must already exist. The destination review shows the profile, bucket,
 path, and final URL before uploading. A neighboring `tooling.local.json` can
 override configuration fields. Configure the same file for every launcher.
+When a destination's prefix changes, list the earlier prefixes in the
+publication's `previousPrefixes` so publications made there stay deletable.
 
 For scripts, run `npm run publish:reports -- --run RUN_ID` from
-`app/acceptance/e2e` to review a publication plan; add `--publish` to execute it.
+`app/specbench/specs` to review a publication plan; add `--publish` to execute it.
 The CLI uses the same implementation as the viewer. Local exports remain
 available through `npm run export:website -- --run RUN_ID --out DIRECTORY`.
 See the typed **Tooling Configuration** and **Report Publication** definitions

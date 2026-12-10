@@ -4,13 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 
-export interface ReportDestination { bucket: string; prefix: string; publicBaseUrl: string; awsProfile: string }
+/** Where a source publishes. previousPrefixes name earlier prefixes in the same bucket whose publications remain deletable. */
+export interface ReportDestination { bucket: string; prefix: string; publicBaseUrl: string; awsProfile: string; previousPrefixes?: string[] }
 export interface ArtifactSource { id: string; label: string; artifactsRoot: string; allowExtensions: boolean; stateDirectory?: string; publication?: ReportDestination }
 export interface ToolingConfig extends ArtifactSource { version: 1; stateDirectory: string; lockDirectory: string; sources: ArtifactSource[]; controlUrl?: string; defaultPublicationSourceId?: string; e2eWorkers?: number }
 export const toolingProjectRoot = path.resolve(import.meta.dirname, '../../..');
 const absolute = (value: string, base: string) => path.resolve(base, value.startsWith('~/') ? path.join(os.homedir(), value.slice(2)) : value);
 
-/** One configuration file serves launchers, acceptance capture, and report tools. */
+/** One configuration file serves launchers, SpecBench capture, and report tools. */
 export function loadToolingConfig(environment = process.env, ancestors: readonly string[] = []): ToolingConfig {
   if (environment.MEADOW_TOOLING_CONFIG && !path.isAbsolute(environment.MEADOW_TOOLING_CONFIG)) throw new Error('MEADOW_TOOLING_CONFIG must name an absolute configuration file path.');
   const discovered = path.join(toolingProjectRoot, '.meadow-tooling.json');
@@ -22,7 +23,7 @@ export function loadToolingConfig(environment = process.env, ancestors: readonly
   const localFile = file ? file.replace(/\.json$/, '') + '.local.json' : undefined;
   const local = localFile && existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')) : {};
   const input = { ...supplied, ...local, ...((supplied.publication || local.publication) && { publication: { ...supplied.publication, ...local.publication } }) };
-  const root = environment.MEADOW_E2E_ARTIFACTS_ROOT || environment.REPORT_VIEWER_ARTIFACTS_ROOT || input.artifactsRoot || '~/meadow-e2e-artifacts/meadow';
+  const root = environment.MEADOW_SPECBENCH_ARTIFACTS_ROOT || input.artifactsRoot || '~/meadow-specbench-artifacts/meadow';
   const stateDirectory = configuredPath(input.stateDirectory || '~/.local/share/meadow/report-tooling');
   if (input.sources !== undefined && !Array.isArray(input.sources)) throw new Error('Artifact sources must be an array.');
   const sources: ArtifactSource[] = (input.sources || []).map((source: ArtifactSource & { configurationFile?: string }) => {
@@ -42,6 +43,8 @@ export function loadToolingConfig(environment = process.env, ancestors: readonly
     const destination = source.publication;
     if (destination) {
       if (!destination.awsProfile || typeof destination.awsProfile !== 'string' || !/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(destination.bucket) || !destination.prefix || destination.prefix.split('/').some(part => !part || part === '.' || part === '..')) throw new Error('Publication requires an explicit AWS profile, bucket, and nonempty relative path prefix.');
+      const validPrefix = (prefix: unknown) => typeof prefix === 'string' && prefix !== '' && prefix.split('/').every(part => part && part !== '.' && part !== '..');
+      if (destination.previousPrefixes !== undefined && (!Array.isArray(destination.previousPrefixes) || !destination.previousPrefixes.every(validPrefix) || destination.previousPrefixes.includes(destination.prefix))) throw new Error('Previous publication prefixes must be distinct nonempty relative paths.');
       const url = new globalThis.URL(destination.publicBaseUrl);
       if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error('The publication base URL must be an HTTPS directory URL.');
       destination.publicBaseUrl = url.href.replace(/\/?$/, '/');
@@ -85,7 +88,7 @@ export function resolveArtifactRun(runId: string, config = loadToolingConfig()):
 
 /** Record actual mounted contributions, independently of the requested profile. */
 export function mountedToolingExtensions(root = toolingProjectRoot): string[] {
-  const mounts = ['app/concepts/meadow-extension', 'app/acceptance/e2e/src/run/meadow-extension', 'app/acceptance/e2e/tests/meadow-extension', 'tools/meadow-extension'];
+  const mounts = ['app/concepts/meadow-extension', 'app/specbench/specs/src/run/meadow-extension', 'app/specbench/specs/tests/meadow-extension', 'tools/meadow-extension'];
   const providers = path.join(root, 'app/publishing_providers');
   if (existsSync(providers)) for (const entry of readdirSync(providers, { withFileTypes: true })) {
     if (!entry.name.startsWith('.') && entry.name !== '_module' && entry.name !== 'S3PublishingProvider' && (entry.isDirectory() || entry.isSymbolicLink())) mounts.push(`app/publishing_providers/${entry.name}`);

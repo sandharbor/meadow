@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import * as coreExports from './index.js';
-import * as fixtureExports from '../acceptance/e2e/src/bundle-docs/index.js';
+import * as fixtureExports from '../specbench/specs/src/bundle-docs/index.js';
 import { documentContributionIssues, type DocumentContribution } from './contributions.js';
 import type { MeadowDocument } from './documents.js';
 const { allBundleDocs } = fixtureExports;

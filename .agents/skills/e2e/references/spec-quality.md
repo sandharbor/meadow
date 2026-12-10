@@ -16,7 +16,7 @@ source-owned reference for mechanically enforced requirements and their repair
 examples; the checks distinguish quickcheck rules from the selected-spec
 editorial audit. The guidance below adds judgment about specification quality.
 
-Read `app/acceptance/e2e/_module/docs/coding_standards.md` for the executable
+Read `app/specbench/specs/_module/docs/coding_standards.md` for the executable
 structure and `app/concepts/README.md` for typed metadata, concept links, and
 report capture. Keep one test per file. Use existing `Workflows` for navigation
 and page/component objects for UI actions and assertions. Keep selectors and
@@ -69,7 +69,7 @@ scenario should usually be represented in:
 Prefer extending the most appropriate existing fixture and source graph over
 constructing equivalent test-local data. The fixture should remain meaningful
 and easy to inspect so the same scenario can drive both the development UI for
-manual QA and the E2E suite for automated verification. Keep source-node
+manual QA and the SpecBench suite for automated verification. Keep source-node
 content, links, nodespec claims, and fixture configuration aligned.
 
 Home fixtures are hand-authored saved states: quickcheck rejects anything but
@@ -96,7 +96,7 @@ only in its Setup phase; behavior under test stays click-driven. A full run
 reports place coverage and fails when a surface is reached only by link or not
 at all, so keep at least one scenario that clicks its way to every surface.
 The `app-place-links-*` scenarios open every declared surface from a link;
-add an example link in `app/acceptance/e2e/src/run/placeLinkCheck.ts` when declaring a surface.
+add an example link in `app/specbench/specs/src/run/placeLinkCheck.ts` when declaring a surface.
 
 ## Read the story, then check the evidence
 
@@ -246,9 +246,9 @@ repository root (pass any number of spec paths or directories):
 
 ```bash
 NODE_OPTIONS="${NODE_OPTIONS:-} --preserve-symlinks" \
-  app/acceptance/e2e/node_modules/.bin/tsx \
-  app/acceptance/e2e/_module/scripts/lint-editorial-links.ts \
-  app/acceptance/e2e/tests/sourcing-separate-files.spec.ts
+  app/specbench/specs/node_modules/.bin/tsx \
+  app/specbench/specs/_module/scripts/lint-editorial-links.ts \
+  app/specbench/specs/tests/sourcing-separate-files.spec.ts
 ```
 
 Exit 0 means the mechanical audit passed, 1 reports defects, and 2 indicates an
@@ -294,7 +294,7 @@ with a new unsupported claim. Absence from a filtered view alone does not prove
 why an item is absent; direct assertions of absence can still prove removal.
 
 In apply mode, review the diff for behavior preservation and run repository-
-required checks. Run affected E2E validation for executable regrouping or
+required checks. Run affected SpecBench validation for executable regrouping or
 restructuring, using the project's runner. Report exactly what ran and what
 remains unverified. If a report is regenerated, inspect the reader-facing view.
 

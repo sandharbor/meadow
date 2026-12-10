@@ -163,7 +163,7 @@ node "$REPO_ROOT/tools/_module/scripts/stop-owned-listeners.mjs" "$DEV_TOOLS_POR
 # supervisor and Dev Tools process own all actual child-process creation.
 tmux new-session -d -s "$SESSION" -n runtime -c "$SUPERVISOR_DIR"
 tmux set-environment -t "$SESSION" MEADOW_TOOLING_CONFIG "${MEADOW_TOOLING_CONFIG:-}"
-tmux set-environment -t "$SESSION" MEADOW_E2E_ARTIFACTS_ROOT "${MEADOW_E2E_ARTIFACTS_ROOT:-}"
+tmux set-environment -t "$SESSION" MEADOW_SPECBENCH_ARTIFACTS_ROOT "${MEADOW_SPECBENCH_ARTIFACTS_ROOT:-}"
 tmux set-environment -t "$SESSION" MEADOW_DEV_TOOLS_PORT "$DEV_TOOLS_PORT"
 tmux set-environment -t "$SESSION" MEADOW_DEV_TOOLS_SERVER_PORT "$DEV_TOOLS_SERVER_PORT"
 tmux set-option -w -t "$SESSION:runtime" remain-on-exit on

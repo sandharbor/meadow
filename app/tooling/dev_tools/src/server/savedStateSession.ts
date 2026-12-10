@@ -129,7 +129,7 @@ export class SavedStateSession {
     };
   }
 
-  /** Adopt an already-prepared home, such as an E2E scenario's own home. */
+  /** Adopt an already-prepared home, such as a SpecBench scenario's own home. */
   adopt(state: Omit<OpenSavedState, 'openedAt' | 'currentCode' | 'serviceEnvironment'> & { serviceEnvironment?: Record<string, string> }): OpenSavedState {
     const adopted: OpenSavedState = {
       ...state,

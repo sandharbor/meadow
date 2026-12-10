@@ -1,11 +1,11 @@
 ---
 name: fixture
-description: Understand and extend the regenerable canonical scenario artifact in the e2e report viewer — used for iterating on the viewer's UI against stable, self-documenting data without running real tests
+description: Understand and extend the regenerable canonical scenario artifact in SpecBench — used for iterating on the viewer's UI against stable, self-documenting data without running real tests
 ---
 
 # Canonical Fixture Scenario
 
-The report viewer's "Open test scenario artifact" menu opens a
+The SpecBench viewer's "Open test scenario artifact" menu opens a
 deterministic scenario that's regenerated from factory scripts on every
 page refresh. It exists so anyone can iterate on the viewer's UI
 against stable, self-documenting data — edit a factory, refresh, see
@@ -17,7 +17,7 @@ it without breaking its invariants.
 ## Where everything lives
 
 ```
-app/acceptance/report_viewer/src/server/fixture-scenario/
+app/specbench/viewer/src/server/fixture-scenario/
 ├── index.ts                     # generateFixtureScenario() — orchestrator
 ├── CanonicalScenarioBuilder.ts  # the API the scenario script talks to
 ├── canonical-scenario.ts        # the actual story (the file you most often edit)
@@ -30,7 +30,7 @@ app/acceptance/report_viewer/src/server/fixture-scenario/
 └── assets/mock-video.webm       # 5-second silent placeholder
 ```
 
-Server-side wiring is in `app/acceptance/report_viewer/src/server/index.ts`:
+Server-side wiring is in `app/specbench/viewer/src/server/index.ts`:
 
 - The middleware on `/api/__fixture/canonical` regenerates the artifact
   when the newest mtime under `fixture-scenario/` changes.
@@ -38,7 +38,7 @@ Server-side wiring is in `app/acceptance/report_viewer/src/server/index.ts`:
   the fixture is reachable only via the menu (or direct URL).
 
 Client-side menu is in
-`app/acceptance/report_viewer/src/client/main.tsx` (`AppActionsMenu`).
+`app/specbench/viewer/src/client/main.tsx` (`AppActionsMenu`).
 
 ## How a request becomes an artifact
 
@@ -47,12 +47,12 @@ Client-side menu is in
    `/api/__fixture/canonical/...`.
 3. The express middleware checks the newest mtime under
    `fixture-scenario/`. If anything changed since the last regen, it
-   wipes `~/meadow-e2e-artifacts/current/__fixture/canonical/` and runs
+   wipes `~/meadow-specbench-artifacts/current/__fixture/canonical/` and runs
    the factories.
 4. The factories write the same input files a real test would write
    (`ticks.jsonl`, `frontend.log`, state repos as git histories with
    fake-clock commit dates, etc.).
-5. `assembleTestArtifacts()` (from `acceptance/e2e/src/artifacts/assemble.ts`,
+5. `assembleTestArtifacts()` (from `specbench/specs/src/artifacts/assemble.ts`,
    the same one a real run uses) turns the inputs into `manifest.json`
    and `report-meta.json`.
 6. Concurrent API calls during one page load share a single inflight
@@ -182,25 +182,25 @@ video" below).
 The artifact lives at:
 
 ```
-~/meadow-e2e-artifacts/current/__fixture/canonical/
+~/meadow-specbench-artifacts/current/__fixture/canonical/
 ```
 
 Useful one-liners while debugging:
 
 ```bash
 # Force a regen and inspect the first 12 tick rows
-cd app/acceptance/report_viewer
-rm -rf ~/meadow-e2e-artifacts/current/__fixture
+cd app/specbench/viewer
+rm -rf ~/meadow-specbench-artifacts/current/__fixture
 npx tsx -e "import('./src/server/fixture-scenario/index.ts').then((m) => m.generateFixtureScenario())"
-head -13 ~/meadow-e2e-artifacts/current/__fixture/canonical/ticks.jsonl | \
+head -13 ~/meadow-specbench-artifacts/current/__fixture/canonical/ticks.jsonl | \
   jq -c '{i: .tickIndex, checkpoint: .isCheckpoint, files, uncomm: (.uncommittedFiles|map(.status+" "+.path)), head: (.gitHeadSha[0:8])}'
 
 # See the home commits the Files pane steps through
 jq '.homeCommitMeta | map({h: (.commitHash[0:8]), msg: .commitMessage, files: (.changedFiles|length)})' \
-  ~/meadow-e2e-artifacts/current/__fixture/canonical/manifest.json
+  ~/meadow-specbench-artifacts/current/__fixture/canonical/manifest.json
 
 # Confirm the State tab will be labeled generically
-jq . ~/meadow-e2e-artifacts/current/__fixture/canonical/fixture-state-repo/_meta.json
+jq . ~/meadow-specbench-artifacts/current/__fixture/canonical/fixture-state-repo/_meta.json
 ```
 
 ## Invariants to preserve when modifying
@@ -216,7 +216,7 @@ jq . ~/meadow-e2e-artifacts/current/__fixture/canonical/fixture-state-repo/_meta
    repo's working tree that isn't real "state" must be in
    `.git/info/exclude` (see how `timeline.jsonl` is handled in
    `StateRepoBase`).
-5. **Standalone contract.** This fixture feeds the report viewer. Keep
+5. **Standalone contract.** This fixture feeds the SpecBench viewer. Keep
    its tab labels and copy generic; the State tab
    is deliberately labeled "State", not anything specific to a backing
    store.
@@ -251,7 +251,7 @@ ffmpeg -y -hide_banner -loglevel error \
   -f lavfi -i "color=c=#1f2937:s=640x360:d=5" \
   -f lavfi -i "anullsrc=r=44100:cl=mono" \
   -shortest -c:v libvpx -b:v 50k -c:a libvorbis -pix_fmt yuv420p \
-  app/acceptance/report_viewer/src/server/fixture-scenario/assets/mock-video.webm
+  app/specbench/viewer/src/server/fixture-scenario/assets/mock-video.webm
 ```
 
 If you change the scenario's fake-clock duration, regenerate the video
@@ -261,7 +261,7 @@ mapping won't be useful).
 ## Running the viewer
 
 ```bash
-cd app/acceptance/report_viewer
+cd app/specbench/viewer
 npm run start    # concurrently runs server (3456) and Vite (5175)
 ```
 

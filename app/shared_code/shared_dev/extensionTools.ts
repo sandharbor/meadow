@@ -33,7 +33,7 @@ export interface ExtensionTool {
   ensure?: string;
 }
 
-const RESERVED_IDS = new Set(['dev-tools', 'e2e-reports']);
+const RESERVED_IDS = new Set(['dev-tools', 'specbench']);
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 export const EXTENSION_TOOLS_FILE = 'tools.json';
 

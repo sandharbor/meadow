@@ -1,10 +1,10 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { extensionToolsDirectory, readExtensionTools } from './extensionTools.js';
-import { DEV_TOOLS_ID, E2E_REPORTS_ID, type BuiltInToolId, type ToolDirectoryResponse, type ToolLink } from './toolLinks.js';
+import { DEV_TOOLS_ID, SPECBENCH_ID, type BuiltInToolId, type ToolDirectoryResponse, type ToolLink } from './toolLinks.js';
 
 /**
- * The development tool directory: Dev Tools, the E2E report viewer, and any
+ * The development tool directory: Dev Tools, SpecBench, and any
  * mounted extension tools. Each tool's server answers its menu from here, so
  * every menu lists the same tools and shows which ones are running.
  */
@@ -36,7 +36,7 @@ export async function listTools(options: ToolDirectoryOptions): Promise<ToolDire
   const reachable = options.reachable ?? isReachable;
   const candidates: { id: string; label: string; urls: string[]; mountedPath?: string }[] = [
     { id: DEV_TOOLS_ID, label: 'Dev Tools', urls: [options.devToolsUrl] },
-    { id: E2E_REPORTS_ID, label: 'E2E Reports', urls: [options.reportViewerUrl] },
+    { id: SPECBENCH_ID, label: 'SpecBench', urls: [options.reportViewerUrl] },
     ...readExtensionTools(options.extensionDirectory ?? extensionToolsDirectory()),
   ];
   const tools = await Promise.all(candidates.map(async ({ id, label, urls, mountedPath }): Promise<ToolLink> => {

@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Bring up Dev Tools and SpecBench, plus any
+# extension tools in the development tool directory.
+set -euo pipefail
+REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OPEN_SURFACE=dev
+if [ "$#" -gt 0 ]; then
+  if [ "$#" -ne 2 ] || [ "$1" != --open ] || { [ "$2" != dev ] && [ "$2" != specbench ]; }; then
+    echo "Usage: tools/dev-and-specbench [--open dev|specbench]" >&2
+    exit 2
+  fi
+  OPEN_SURFACE="$2"
+fi
+
+export MEADOW_REPORT_VIEWER_URL="http://localhost:${REPORT_VIEWER_CLIENT_PORT:-5175}"
+if [ "$OPEN_SURFACE" = specbench ]; then export MEADOW_DEV_NO_OPEN=1; fi
+# Dev Tools restarts, then ensures the SpecBench viewer and any extension tools.
+"${MEADOW_DEV_LAUNCHER:-$REPO_ROOT/tools/dev}"
+if [ "$OPEN_SURFACE" = dev ]; then export MEADOW_SPECBENCH_NO_OPEN=1; fi
+# Verify (and open) the viewer; its companions were ensured just above.
+MEADOW_TOOL_COMPANIONS=0 "${MEADOW_SPECBENCH_LAUNCHER:-$REPO_ROOT/tools/specbench}" --ensure

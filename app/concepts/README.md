@@ -62,7 +62,7 @@ owning concept. Each rule states one promise in `definition` and explains its
 rationale and a concrete example in `mechanics`. It remains prose metadata;
 execution and conditions stay in TypeScript tests.
 
-Import a specific rule alongside its concept in an E2E scenario and pass the rule
+Import a specific rule alongside its concept in a SpecBench scenario and pass the rule
 to `addKeyFrame(rule)` where the behavior is visible. The report derives scenario
 coverage from imports and connects each rule to its keyframes. Concept navigation
 links to child rules and back to the parent. Evidence always belongs to the
@@ -442,7 +442,7 @@ Current code and always checks the current inline participation locations.
 
 ## Area boundary map
 
-The report viewer's closed Area boundaries disclosure reads current public exports
+The SpecBench viewer's closed Area boundaries disclosure reads current public exports
 and shared symbol usage through the same ownership policy as the boundary checks.
 It presents five lifecycle lanes, with separate groups for APIs, types, documented
 data and artifacts, runtime values, and shared capabilities. Shared declarations

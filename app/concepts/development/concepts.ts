@@ -19,13 +19,13 @@ import { coreConceptIds as id } from "../ids.js";
 import { conceptLink as link, conceptText as text, defineMeadowConcept as define } from "../language.js";
 
 // Development concepts name the machinery around the product: the states that
-// Dev Tools opens and E2E scenarios start from, and the local services they use.
+// Dev Tools opens and SpecBench scenarios start from, and the local services they use.
 
 export const savedState = define({
   id: id.savedState, name: "Saved State", kind: "artifact",
   definition: text`A reproducible ${link(id.meadowHome, "Meadow Home")} starting point, together with any service state it depends on, that development tooling and acceptance scenarios can open.`,
   mechanics: [
-    text`Its origin is an ${link(id.emptyHome, "Empty Home")}, a ${link(id.homeFixture, "Home Fixture")}, or a ${link(id.checkpoint, "Checkpoint")}. One shared opener serves Dev Tools and E2E, so a scenario's starting state is exactly what a developer opens for manual QA.`,
+    text`Its origin is an ${link(id.emptyHome, "Empty Home")}, a ${link(id.homeFixture, "Home Fixture")}, or a ${link(id.checkpoint, "Checkpoint")}. One shared opener serves Dev Tools and SpecBench, so a scenario's starting state is exactly what a developer opens for manual QA.`,
     text`Every opened saved state lives in its own home folder selected by MEADOW_HOME_DIRECTORY_OVERRIDE. The developer's real Meadow Home is never moved or replaced; Dev Tools opens it separately as Normal.`,
     text`Opening only writes files. Tooling never initializes Git or commits: the application or CLI establishes the home's first commit through shared runtime startup code, exactly as on a user's first launch.`,
     text`Opening reports what is being QA-ed: origin, the checkpoint it came from, ${link(id.serviceTarget, "Service Target")}, leased ${link(id.localServices, "Local Services")} partitions, the home path, the capturing code revision against the current checkout, and any home format upgrade applied on open.`,
@@ -86,7 +86,7 @@ export const localServices = define({
   id: id.localServices, name: "Local Services", kind: "service",
   definition: text`Locally run stand-ins for hosted backends, shared by acceptance scenarios and development tooling through leased partitions.`,
   mechanics: [
-    text`One owner starts shared containers when needed and hands out partitions with string identities, such as an E2E worker or a Dev Tools fork. A partition names the storage bucket and table prefix; containers stop only when no partition is leased.`,
+    text`One owner starts shared containers when needed and hands out partitions with string identities, such as a SpecBench worker or a Dev Tools fork. A partition names the storage bucket and table prefix; containers stop only when no partition is leased.`,
     text`Built-in service parts provide object storage and the static web server; mounted extensions contribute additional parts. Each part knows how to start, clear, capture, and restore its partition.`,
   ],
   interplay: text`A ${link(id.serviceTarget, "Service Target")} of Local points an opened ${link(id.savedState, "Saved State")} at its leased partitions.`,
@@ -102,14 +102,25 @@ export const serviceTarget = define({
 
 export const toolDirectory = define({
   id: id.toolDirectory, name: "Tool Directory", aliases: ["Tools menu", "extension tools"], kind: "mechanism",
-  definition: text`The development tools a developer moves between: Dev Tools, the E2E report viewer, and any mounted extension tools.`,
+  definition: text`The development tools a developer moves between: Dev Tools, ${link(id.specBench, "SpecBench")}, and any mounted extension tools.`,
   mechanics: [
-    text`Dev Tools and the E2E report viewer are built in. A directory mounted at tools/meadow-extension adds tools through its tools.json; each entry names a label, candidate local URLs, an optional path on a shared origin, and an ensure executable. Without that mount the directory holds only the built-in tools.`,
+    text`Dev Tools and SpecBench are built in. A directory mounted at tools/meadow-extension adds tools through its tools.json; each entry names a label, candidate local URLs, an optional path on a shared origin, and an ensure executable. Without that mount the directory holds only the built-in tools.`,
     text`Every tool's header has a Tools menu listing the whole directory with the current tool marked. Each server answers the menu from /api/tools after checking which tools answer; a tool that is not running is shown disabled with that reason.`,
     text`A page mounted under a base path on a shared origin links relatively to tools mounted beside it, so the menu works through whichever origin served the page. Other links use the tool's local URL.`,
-    text`Launching any tool ensures the rest. tools/dev and tools/packet run tools/ensure-tools after their own tool is healthy; it reuses healthy instances without restarting them, opens no browser, and runs each extension tool's ensure executable.`,
+    text`Launching any tool ensures the rest. tools/dev and tools/specbench run tools/ensure-tools after their own tool is healthy; it reuses healthy instances without restarting them, opens no browser, and runs each extension tool's ensure executable.`,
   ],
-  interplay: text`Dev Tools opens ${link(id.savedState, "Saved States")}; the report viewer hands a ${link(id.checkpoint, "Checkpoint")} to the Dev Tools instance the directory lists.`,
+  interplay: text`Dev Tools opens ${link(id.savedState, "Saved States")}; the SpecBench viewer hands a ${link(id.checkpoint, "Checkpoint")} to the Dev Tools instance the directory lists.`,
+});
+
+export const specBench = define({
+  id: id.specBench, name: "SpecBench", aliases: ["specification workbench", "E2E suite", "report viewer"], kind: "service",
+  definition: text`The specification and verification workbench: executable scenarios, the documentation they verify, and the recorded evidence of each run, together with a viewer that reopens any recorded moment as a development starting point.`,
+  mechanics: [
+    text`Scenarios under app/specbench/specs describe behavior in prose linked to concepts and verify it by driving Meadow end to end. Each run records videos, logs, screenshots, and a ${link(id.checkpoint, "Checkpoint")} at every phase boundary.`,
+    text`The viewer under app/specbench/viewer presents runs alongside the concepts and documents they exercise. Opening a checkpoint hands its ${link(id.savedState, "Saved State")} to Dev Tools, so the exact recorded state becomes a place to keep developing.`,
+    text`Runs, ${link(id.changeSet, "Change Sets")}, and ${link(id.reportPublication, "Report Publications")} share one artifact root chosen by ${link(id.toolingConfiguration, "Tooling Configuration")}.`,
+  ],
+  interplay: text`SpecBench and Dev Tools are the built-in members of the ${link(id.toolDirectory, "Tool Directory")}. Specification text, verification, and the development environment meet at the same checkpoints, so the same artifact serves review and development.`,
 });
 
 export const scenarioViewLink = define({
@@ -140,7 +151,7 @@ export const toolingConfiguration = define({
   id: id.toolingConfiguration, name: "Tooling Configuration", kind: "mechanism",
   definition: text`A shared configuration for development tools, acceptance capture, and report publication.`,
   mechanics: [
-    text`A .meadow-tooling.json file in the checkout supplies versioned JSON configuration; MEADOW_TOOLING_CONFIG explicitly selects another file. An adjacent .local.json file can override its fields. Relative paths resolve against the selected file, so every process agrees on their location. One resolver supplies the artifact root, persistent report-operation directory, capture profile, and optional publication destination to the runner, reporter, assembler, viewer, and Dev Tools. Artifact paths are configurable; the default is ~/meadow-e2e-artifacts/meadow.`,
+    text`A .meadow-tooling.json file in the checkout supplies versioned JSON configuration; MEADOW_TOOLING_CONFIG explicitly selects another file. An adjacent .local.json file can override its fields. Relative paths resolve against the selected file, so every process agrees on their location. One resolver supplies the artifact root, persistent report-operation directory, capture profile, and optional publication destination to the runner, reporter, assembler, viewer, and Dev Tools. Artifact paths are configurable; the default is ~/meadow-specbench-artifacts/meadow.`,
     text`Additional labeled artifact sources can be configured for browsing, including configurationFile references that retain each source’s own local overrides. Each source has a distinct root and publication destination. Run URLs retain the source identity even when two sources contain the same local run ID. A capture records its actual mounted extensions independently of the configured profile.`,
     text`Publication requires an explicit AWS profile, bucket, nonempty path prefix, and HTTPS public base URL. These are developer tooling settings and never read credentials from a Meadow Home.`,
   ],
@@ -151,11 +162,11 @@ export const reportPublication = define({
   id: id.reportPublication, name: "Report Publication", kind: "artifact",
   definition: text`An immutable, shareable static website containing completed acceptance runs and any ${link(id.changeSet, "Change Sets")} that compare them.`,
   mechanics: [
-    text`Run E2E starts every scenario in the current capture profile. Share opens a run picker, reviews the AWS profile, bucket, path, and final URL, then explicitly publishes. Failed tests can be shared after their evidence finishes assembling. Missing or incompatible origin records and incomplete captures block publication.`,
+    text`Run specs starts every scenario in the current capture profile. Share opens a run picker, reviews the AWS profile, bucket, path, and final URL, then explicitly publishes. Failed tests can be shared after their evidence finishes assembling. Missing or incompatible origin records and incomplete captures block publication.`,
     text`Each publication receives an export timestamp and unique suffix. An exclusive S3 reservation prevents replacing a previous publication. Report files upload before the entry page, and the public entry page is verified before a durable publication receipt is recorded.`,
     text`Share accepts any selection of runs and Change Sets. Selecting a Change Set includes its Before and After runs, which the picker shows as required by it; each run is included once. Runs from different configured artifact sources can be published together to the chosen destination when each is eligible on its own. The plan fingerprints every selected Change Set, and publication stops if one changes after review. The website packages each Change Set's description and generated comparison, and its navigation offers a Change Sets tab.`,
     text`Published documentation comes from the selected runs' captured catalogs. Current checkout implementation details and boundaries are omitted. The site contains only the selected runs, offers no public publication index, and works without authentication.`,
-    text`The CLI and report viewer use the same publication module. E2E and publishing run in background processes, with progress logs and explicit cancellation. Publication receipts survive local artifact cleanup. Shared operation ownership prevents overlapping runs, publication, and environment changes.`,
+    text`The CLI and SpecBench viewer use the same publication module. Spec runs and publishing run in background processes, with progress logs and explicit cancellation. Publication receipts survive local artifact cleanup. Shared operation ownership prevents overlapping runs, publication, and environment changes.`,
   ],
   interplay: text`${link(id.toolingConfiguration, "Tooling Configuration")} chooses where reports are captured and published. ${link(id.scenarioViewLink, "Scenario View Links")} and ${link(id.reportCallout, "Report Callouts")} navigate and explain the published evidence.`,
 });
@@ -174,4 +185,4 @@ export const changeSet = define({
   implementationRoles: ["review-changes"] as const,
 });
 
-export const developmentConcepts = [savedState, emptyHome, homeFixture, checkpoint, homeCommit, exemplarySpec, localServices, serviceTarget, toolDirectory, scenarioViewLink, reportCallout, toolingConfiguration, reportPublication, changeSet] as const;
+export const developmentConcepts = [savedState, emptyHome, homeFixture, checkpoint, homeCommit, exemplarySpec, localServices, serviceTarget, toolDirectory, specBench, scenarioViewLink, reportCallout, toolingConfiguration, reportPublication, changeSet] as const;

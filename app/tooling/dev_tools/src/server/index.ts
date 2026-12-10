@@ -67,7 +67,7 @@ app.post('/api/process-control/stop', async (req, res) => {
   } catch (error) { res.status(500).json({ error: String(error) }); }
 });
 
-// The report viewer opens checkpoints here from another origin.
+// The SpecBench viewer opens checkpoints here from another origin.
 app.use(cors());
 app.use(express.json());
 const toolingConfig = loadToolingConfig();
@@ -224,7 +224,7 @@ async function openSavedState(origin: SavedStateOrigin, serviceTarget: ServiceTa
 }
 
 /**
- * Open a saved state and hand it to a client. The report viewer's checkpoint
+ * Open a saved state and hand it to a client. The SpecBench viewer's checkpoint
  * button and every Dev Tools card use this one contract:
  * { origin, serviceTarget: "local" | "hosted", launch: "app" | "browser" | "none", targetPath? }
  */

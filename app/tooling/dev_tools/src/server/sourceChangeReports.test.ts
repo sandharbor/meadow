@@ -13,7 +13,7 @@ test('each source change links its latest assembled scenario, including failures
   const add = (run: string, slug: string, spec: string, title: string, status = 'passed', assembled = true) => {
     const dir = path.join(artifactsRoot, run, slug);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'test-file.txt'), `/another/checkout/app/acceptance/e2e/tests/${spec}`);
+    fs.writeFileSync(path.join(dir, 'test-file.txt'), `/another/checkout/app/specbench/specs/tests/${spec}`);
     fs.writeFileSync(path.join(dir, 'status.txt'), status);
     if (assembled) fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ testName: title }));
   };

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 echo "Type checking Meadow concepts..."
-../acceptance/e2e/node_modules/.bin/tsc --noEmit --project tsconfig.json
+../specbench/specs/node_modules/.bin/tsc --noEmit --project tsconfig.json
 
 echo "Validating inline concept participation..."
-node --import ../acceptance/e2e/node_modules/tsx/dist/loader.mjs _module/scripts/validateConceptParticipations.ts
+node --import ../specbench/specs/node_modules/tsx/dist/loader.mjs _module/scripts/validateConceptParticipations.ts

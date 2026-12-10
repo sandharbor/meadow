@@ -2,13 +2,13 @@
 
 /**
  * The development tool directory as each tool's menu receives it. Dev Tools
- * and the E2E report viewer are built in; extension tools are mounted
+ * and SpecBench are built in; extension tools are mounted
  * alongside them. This module is browser-safe: it only describes and links.
  */
 
 export const DEV_TOOLS_ID = 'dev-tools';
-export const E2E_REPORTS_ID = 'e2e-reports';
-export const BUILT_IN_TOOL_IDS = [DEV_TOOLS_ID, E2E_REPORTS_ID] as const;
+export const SPECBENCH_ID = 'specbench';
+export const BUILT_IN_TOOL_IDS = [DEV_TOOLS_ID, SPECBENCH_ID] as const;
 export type BuiltInToolId = typeof BUILT_IN_TOOL_IDS[number];
 
 export interface ToolLink {
@@ -19,7 +19,7 @@ export interface ToolLink {
   /** Where the tool answers on this machine, when it is running. */
   url?: string;
   /**
-   * The tool's path when tools share one origin, as when the report viewer
+   * The tool's path when tools share one origin, as when the SpecBench viewer
    * is mounted under a base path. Pages on that shared origin link here.
    */
   mountedPath?: string;

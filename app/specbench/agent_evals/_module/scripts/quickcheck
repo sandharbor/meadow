@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+node ../specs/scripts/link-agent-eval-package-views.mjs
+
+echo "Running deterministic agent-eval harness tests..."
+npm --prefix ../specs run test:agent-evals

@@ -11,7 +11,7 @@ import {
 } from '../../../local_services/src/index.js';
 import { describeAppPlace, parseAppPlace } from '../../../../contracts/places/index.js';
 
-/** A checkpoint as Dev Tools and the report viewer present it. */
+/** A checkpoint as Dev Tools and the SpecBench viewer present it. */
 export interface CheckpointOption {
   runId: string;
   scenario: string;

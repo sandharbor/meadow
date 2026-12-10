@@ -184,6 +184,7 @@ export const coreConceptIds = {
   localServices: "local-services",
   serviceTarget: "service-target",
   toolDirectory: "tool-directory",
+  specBench: "specbench",
 
   appPlace: "app-place",
 } as const;

@@ -8,7 +8,7 @@ import { materializeSourceGraph } from './sourceChanges.js';
 import type { ParticipatesIn, savedState } from '../../concepts/index.js';
 
 /**
- * Saved states are the starting points shared by Dev Tools and E2E scenarios.
+ * Saved states are the starting points shared by Dev Tools and SpecBench scenarios.
  * Opening one only writes files: the application establishes Git and the
  * home's first commit itself, exactly as it does on a user's first launch.
  */

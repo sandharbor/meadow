@@ -1,14 +1,14 @@
 ---
 name: e2e
-description: Write, review, run, and repair Meadow E2E specifications. Use for scenario authoring, editorial and structural reviews, claim-to-evidence analysis, page-object abstraction, and E2E validation.
+description: Write, review, run, and repair Meadow SpecBench specifications. Use for scenario authoring, editorial and structural reviews, claim-to-evidence analysis, page-object abstraction, and SpecBench validation.
 ---
 
-# Meadow E2E Specifications
+# Meadow SpecBench Specifications
 
-Use this skill for E2E authoring, review, and execution.
+Use this skill for SpecBench authoring, review, and execution.
 Choose the work from the request; a review-only task does not require a suite run.
 The caller supplies test selection and batch size.
-An `/e2e` invocation without an authoring or review request uses run mode.
+A `/e2e` invocation without an authoring or review request uses run mode.
 
 ## Write or change a scenario
 
@@ -16,8 +16,8 @@ Before implementing, read the live enforced-rule reference from the repository r
 
 ```bash
 NODE_OPTIONS="${NODE_OPTIONS:-} --preserve-symlinks" \
-  app/acceptance/e2e/node_modules/.bin/tsx \
-  app/acceptance/e2e/_module/scripts/rule-reference.ts
+  app/specbench/specs/node_modules/.bin/tsx \
+  app/specbench/specs/_module/scripts/rule-reference.ts
 ```
 
 Use `--list` for rule IDs or pass IDs for focused lookup. The TypeScript rule
@@ -37,7 +37,7 @@ Apply the same editorial rubric used in review.
 
 Run the selected-spec concept-link audit, then required quickcheck. For new
 scenarios, scenario splits, or executable changes, follow
-[Running and diagnosing](references/running.md) for E2E validation. Preserve
+[Running and diagnosing](references/running.md) for SpecBench validation. Preserve
 coverage when splitting and surface the affected scenarios' review artifacts.
 
 ## Review or copy edit selected scenarios

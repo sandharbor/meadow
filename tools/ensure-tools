@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Ensure every tool in the development tool directory is running: Dev Tools,
-# the E2E report viewer, and each extension tool mounted at
+# SpecBench, and each extension tool mounted at
 # tools/meadow-extension. Healthy tools are reused, never restarted, and no
 # browser is opened. Launchers call this after starting their own tool so
 # that starting any one tool starts them all.
 #
 # Usage: tools/ensure-tools [--except <tool-id>]...
 #
-# MEADOW_DEV_LAUNCHER and MEADOW_PACKET_LAUNCHER replace tools/dev and
-# tools/packet; each is invoked with --ensure.
+# MEADOW_DEV_LAUNCHER and MEADOW_SPECBENCH_LAUNCHER replace tools/dev and
+# tools/specbench; each is invoked with --ensure.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -34,12 +34,12 @@ skipped() {
 }
 
 # Nested launchers ensure only themselves and stay in the background.
-export MEADOW_TOOL_COMPANIONS=0 MEADOW_DEV_NO_OPEN=1 MEADOW_PACKET_NO_OPEN=1
+export MEADOW_TOOL_COMPANIONS=0 MEADOW_DEV_NO_OPEN=1 MEADOW_SPECBENCH_NO_OPEN=1
 
 # Each line: id, label, executable, argument (tab-separated).
 PLAN="$(printf '%s\t%s\t%s\t%s\n' \
   dev-tools "Dev Tools" "${MEADOW_DEV_LAUNCHER:-$REPO_ROOT/tools/dev}" --ensure \
-  e2e-reports "E2E Reports" "${MEADOW_PACKET_LAUNCHER:-$REPO_ROOT/tools/packet}" --ensure)"
+  specbench "SpecBench" "${MEADOW_SPECBENCH_LAUNCHER:-$REPO_ROOT/tools/specbench}" --ensure)"
 EXTENSIONS="$(node --input-type=module -e "
   const { readExtensionTools } = await import(process.argv[1]);
   for (const tool of readExtensionTools()) {

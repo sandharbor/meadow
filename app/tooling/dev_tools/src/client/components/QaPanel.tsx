@@ -20,7 +20,7 @@ function originText(state: OpenSavedState): string {
     case 'normal': return 'Your real Meadow Home';
     case 'empty': return 'Empty Home (fresh install)';
     case 'fixture': return `Home fixture ${state.label}`;
-    case 'checkpoint': return `Checkpoint ${state.origin.checkpoint} of an E2E run`;
+    case 'checkpoint': return `Checkpoint ${state.origin.checkpoint} of a SpecBench run`;
   }
 }
 

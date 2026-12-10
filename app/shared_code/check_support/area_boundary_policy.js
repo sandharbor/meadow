@@ -31,7 +31,7 @@ export function appAreaSurfaces(appRoot) {
   ]);
   const otherRoots = [
     'runtime/service/test', 'clients/web/test', 'runtime/system_tests/tests',
-    'acceptance/e2e/src/run/pages', 'acceptance/e2e/tests', 'shared_code',
+    'specbench/specs/src/run/pages', 'specbench/specs/tests', 'shared_code',
   ].map(resolve);
   return { implementationRoots, implementationFamilies, contractRoots,
     roots: [...implementationFamilies.flat(), ...contractRoots, ...otherRoots] };

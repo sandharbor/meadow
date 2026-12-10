@@ -3,7 +3,7 @@
 ## Docs
 
 Project specifications are typed TypeScript documents under `app/concepts/`.
-The report viewer renders these canonical concepts, shared documents, and design
+The SpecBench viewer renders these canonical concepts, shared documents, and design
 pressures. Read `app/concepts/README.md` for authoring conventions and update the
 owning definition with the implementation. Do not create or synchronize a
 parallel Markdown specification.
