@@ -42,6 +42,10 @@ struct Args {
     #[arg(long)]
     rebuild_index: bool,
 
+    /// Build an index without filesystem cache files or cross-process locks.
+    #[arg(long)]
+    no_cache: bool,
+
     #[arg(long)]
     bundle_node_config: PathBuf,
 
@@ -417,7 +421,7 @@ fn main() -> anyhow::Result<()> {
             && args.default_inlinks_depth.is_none_or(|n| n >= 0),
         "Depths must be nonnegative"
     );
-    let graph_root = args.graph_root.canonicalize()?;
+    let graph_root = working_graph::host::canonicalize(&args.graph_root)?;
     let registry = SourceRegistry::parse(args.sources.as_deref())?;
     let mut configs =
         parse_bundle_node_config_yaml(&fs::read_to_string(&args.bundle_node_config)?)?;
@@ -439,6 +443,7 @@ fn main() -> anyhow::Result<()> {
                     .unwrap_or_else(|| std::env::temp_dir().join("meadow-working-graph-index")),
             ),
             rebuild: args.rebuild_index,
+            no_cache: args.no_cache,
             frontmatter: vec![FrontmatterField {
                 key: "meadow-sensitive".into(),
                 substring: None,
@@ -458,7 +463,10 @@ fn main() -> anyhow::Result<()> {
     );
     let diagnostic_dir = diagnostic_root.join(key);
     fs::create_dir_all(&diagnostic_dir)?;
-    let staged = diagnostic_dir.join(format!("last-run.{}.tmp", std::process::id()));
+    let staged = diagnostic_dir.join(format!(
+        "last-run.{}.tmp",
+        working_graph::host::process_id()
+    ));
     fs::write(
         &staged,
         serde_json::to_vec(&serde_json::json!({

@@ -24,18 +24,15 @@ import { encodePathForUrl } from '../../../../../shared_code/utils/urlUtils.js';
 import {
   parseBundleNodeConfig, resolveBundleNodeRoles,
 } from '../../../../../shared_code/utils/bundleNodeConfigUtils.js';
-import { createPreviewReadToken, MEADOW_PREVIEW_TOKEN_QUERY } from '../app-shell/controlPlaneSecurity.js';
+import { authorizePreviewUrl } from './previewAccess.js';
 
 function getRequestOrigin(req: express.Request): string { return `${req.protocol}://${req.get('host')}`; }
 
 export function previewFileUrl(req: express.Request, bundleSlug: string, relativePath: string): string {
-  const capability = process.env.MEADOW_API_CAPABILITY;
-  if (!capability) throw new Error('Preview access requires the launch capability');
   const url = new URL(
     `${getRequestOrigin(req)}/api/bundles/${encodeURIComponent(bundleSlug)}/generation/published/${encodePathForUrl(relativePath)}`,
   );
-  url.searchParams.set(MEADOW_PREVIEW_TOKEN_QUERY, createPreviewReadToken(capability, bundleSlug));
-  return url.toString();
+  return authorizePreviewUrl(url, bundleSlug);
 }
 
 export function loadDefaultTraversalPage(bundleDirectory: string): { title: string; directory: string } {

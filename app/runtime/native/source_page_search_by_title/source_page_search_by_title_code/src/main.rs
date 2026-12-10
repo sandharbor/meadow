@@ -1,5 +1,7 @@
 #![deny(warnings)]
 
+mod host;
+
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -92,9 +94,7 @@ fn system_time_to_ms(t: SystemTime) -> Option<u64> {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let root = cli
-        .root
-        .canonicalize()
+    let root = host::canonicalize(&cli.root)
         .with_context(|| format!("Failed to resolve root directory: {}", cli.root.display()))?;
 
     let mut results: Vec<SourcePageFileInfo> = Vec::new();
