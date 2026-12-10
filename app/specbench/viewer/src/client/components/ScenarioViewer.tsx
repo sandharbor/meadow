@@ -1390,9 +1390,22 @@ export default function ScenarioViewer() {
     return number
   }, [ticks.length, currentMessageIndex, currentTickIndex, tickStateChanges])
 
-  const currentCheckpointMessage = currentCheckpointNumber === null ? null
-    : ticks.length > 0 ? tickStateChanges[currentTickIndex]?.checkpointMessage
-    : timelineCheckpointMessages[currentMessageIndex]?.message
+  // The checkpoint a source callout opens: the selected one when it ran on
+  // this line (a loop can reach one line several times), else the line's
+  // recorded checkpoint, else its first checkpoint tick.
+  const checkpointNumberForSourceBlock = (block: { line: number; message: string; checkpointId?: number }): number | null => {
+    if (currentCheckpointNumber !== null && highlightedSourceLine === block.line) return currentCheckpointNumber
+    if (block.checkpointId !== undefined) return block.checkpointId
+    if (ticks.length === 0) {
+      const index = timelineCheckpointMessages.findIndex(checkpoint => checkpoint.message === block.message)
+      return index >= 0 ? index + 1 : null
+    }
+    const tickNumber = sourceTimelineMarkers.get(block.line)?.checkpoints[0]
+    if (tickNumber === undefined) return null
+    let number = 0
+    for (let i = 0; i < tickNumber; i++) if (tickStateChanges[i]?.checkpoint) number++
+    return number
+  }
 
   const interestingTickIndices = useMemo(() =>
     ticks
@@ -2422,13 +2435,6 @@ export default function ScenarioViewer() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
             </svg>
           </button>
-          {runId && testSlug && currentCheckpointNumber !== null && (
-            <CheckpointOpenControl runId={runId} scenario={testSlug} index={currentCheckpointNumber} />
-          )}
-          {testSlug && currentCheckpointMessage && (
-            <CopyReferenceButton text={`SpecBench scenario "${testSlug}" at checkpoint "${currentCheckpointMessage}"`}
-              label="Copy checkpoint reference" className="ml-auto" />
-          )}
           {checkpointDropdownOpen && hasTicks && (
             <div role="region" aria-label="Tick list" data-view-id="ticks-menu" className="absolute top-full left-0 right-0 z-20 bg-white border border-neutral-200 shadow-lg rounded-b overflow-hidden max-h-[300px] overflow-y-auto">
               {(() => {
@@ -2902,7 +2908,19 @@ export default function ScenarioViewer() {
                           </span>}
                           {checkpointBlock ? <div role="region" aria-label={`Checkpoint: ${checkpointBlock.message}`}
                             style={{ marginLeft: `calc(${checkpointBlock.indent}ch - 8px)`, marginRight: 8 }} className="rounded-md border border-[#f4e8d2] bg-orange-50 p-2 whitespace-pre-wrap">
-                            <div className="mb-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-600">Checkpoint</div>
+                            <div className="mb-1 flex items-center gap-2 font-sans whitespace-normal"
+                              onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+                              <span className="text-[10px] font-semibold uppercase tracking-wide text-orange-600">Checkpoint</span>
+                              {runId && testSlug && (() => {
+                                const number = checkpointNumberForSourceBlock(checkpointBlock)
+                                return number === null
+                                  ? <button type="button" disabled title="This run never reached this checkpoint."
+                                      className="rounded bg-neutral-300 px-2 py-0.5 text-[11px] font-semibold text-white">Open</button>
+                                  : <CheckpointOpenControl runId={runId} scenario={testSlug} index={number} />
+                              })()}
+                              {testSlug && <CopyReferenceButton text={`SpecBench scenario "${testSlug}" at checkpoint "${checkpointBlock.message}"`}
+                                label="Copy checkpoint reference" />}
+                            </div>
                             <ScenarioText text={checkpointBlock.message} linkedText={checkpointBlock.text} runId={runId!} onOpenConcept={openConcept} />
                             {checkpointBlock.checkpointId !== undefined && manifest.keyFrames?.some(frame => frame.checkpointId === checkpointBlock.checkpointId) && <div aria-label="Checkpoint keyframes" className="mt-2 flex flex-wrap gap-2">
                               {manifest.keyFrames?.filter(frame => frame.checkpointId === checkpointBlock.checkpointId).map(frame => {

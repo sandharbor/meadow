@@ -18,6 +18,22 @@ interface CheckpointOption {
   placeDescription?: string
 }
 
+// Every checkpoint callout in a scenario asks the same question at once;
+// share the in-flight request rather than sending one per callout.
+const inFlight = new Map<string, Promise<{ checkpoints?: CheckpointOption[]; error?: string }>>()
+function fetchCheckpointOptions(runId: string, scenario: string) {
+  const key = `${runId}/${scenario}`
+  let request = inFlight.get(key)
+  if (!request) {
+    request = resolveDevToolsUrl()
+      .then(url => fetch(`${url}/api/checkpoints/${encodeURIComponent(runId)}/${encodeURIComponent(scenario)}`))
+      .then(response => response.json() as Promise<{ checkpoints?: CheckpointOption[]; error?: string }>)
+      .finally(() => inFlight.delete(key))
+    inFlight.set(key, request)
+  }
+  return request
+}
+
 const TARGET_LABELS: Record<ServiceTarget, string> = { local: 'Local', hosted: 'Hosted Development' }
 
 /**
@@ -42,10 +58,8 @@ export function CheckpointOpenControl({ runId, scenario, index }: { runId: strin
     }
     let cancelled = false
     setOption(null); setUnavailable(null); setStatus(null)
-    resolveDevToolsUrl()
-      .then(url => fetch(`${url}/api/checkpoints/${encodeURIComponent(runId)}/${encodeURIComponent(scenario)}`))
-      .then(async response => {
-        const data = await response.json() as { checkpoints?: CheckpointOption[]; error?: string }
+    fetchCheckpointOptions(runId, scenario)
+      .then(data => {
         if (cancelled) return
         const found = data.checkpoints?.find(candidate => candidate.index === index)
         if (found) setOption(found)

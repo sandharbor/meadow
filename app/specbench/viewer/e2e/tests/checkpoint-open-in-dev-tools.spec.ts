@@ -65,10 +65,19 @@ test('a checkpoint opens in Dev Tools with Local, and Hosted Development explain
     await page.reload();
     await expect.poll(() => video.evaluate(element => (element as HTMLVideoElement).duration)).toBeGreaterThan(1);
 
+    // Each checkpoint callout in the test code carries its own Open control,
+    // so neither checkpoint needs selecting first. The tick bar has none.
+    const tickBar = page.getByRole('group', { name: 'Scenario checkpoint' });
+    await expect(tickBar.getByTestId('checkpoint-open-control')).toHaveCount(0);
+    await expect(tickBar.getByRole('button', { name: 'Copy checkpoint reference' })).toHaveCount(0);
+
+    await expect(tickBar).toContainText('tick 1');
+
     // The second checkpoint published content, so only Local can open it.
-    await page.keyboard.press('ArrowRight');
-    await page.keyboard.press('ArrowRight');
-    const control = page.getByTestId('checkpoint-open-control');
+    const published = page.getByRole('region', { name: 'Checkpoint: published' });
+    await expect(published.getByRole('button', { name: 'Copy checkpoint reference' }))
+      .toHaveAttribute('title', 'SpecBench scenario "checkpoint-open" at checkpoint "published"');
+    const control = published.getByTestId('checkpoint-open-control');
     const openButton = control.getByRole('button', { name: 'Open checkpoint 2 in Dev Tools with Local' });
     await expect(openButton).toBeEnabled();
     await expect(openButton).toHaveText('Open dev');
@@ -81,12 +90,14 @@ test('a checkpoint opens in Dev Tools with Local, and Hosted Development explain
     await control.getByRole('menuitem', { name: /^Local/ }).click();
     await expect(control.getByRole('status')).toHaveText('Opened in Dev Tools with Local');
     expect(opened).toEqual([{ origin: { kind: 'checkpoint', runId, scenario: 'checkpoint-open', checkpoint: 2 }, serviceTarget: 'local', launch: 'app' }]);
+    // Using the control inside the callout does not move the timeline to it.
+    await expect(tickBar).toContainText('tick 1');
 
     // The first checkpoint held no service state, so Hosted Development works too.
-    await page.keyboard.press('ArrowLeft');
-    await control.getByRole('button', { name: 'More ways to open checkpoint 1' }).click();
-    await control.getByRole('menuitem', { name: /^Hosted Development/ }).click();
-    await expect(control.getByRole('status')).toHaveText('Opened in Dev Tools with Hosted Development');
+    const setup = page.getByRole('region', { name: 'Checkpoint: setup complete' }).getByTestId('checkpoint-open-control');
+    await setup.getByRole('button', { name: 'More ways to open checkpoint 1' }).click();
+    await setup.getByRole('menuitem', { name: /^Hosted Development/ }).click();
+    await expect(setup.getByRole('status')).toHaveText('Opened in Dev Tools with Hosted Development');
     expect(opened.at(-1)).toMatchObject({ origin: { checkpoint: 1 }, serviceTarget: 'hosted' });
   } finally {
     await page.goto('about:blank');
