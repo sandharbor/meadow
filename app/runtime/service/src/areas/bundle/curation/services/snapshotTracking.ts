@@ -48,10 +48,7 @@ export async function trackSnapshotAdditions(directory: string, request: Snapsho
     if (loadSourcingState(directory)?.acceptedId !== request.snapshotId) {
       throw new Error('The accepted source snapshot changed before tracking. Review these pages in curation.');
     }
-    // Sourcing uses snapshot-relative paths. The working graph prefixes root
-    // files with '/', while nested and named-source paths already match.
-    const nodeKeys = request.nodeKeys.map(key => key.includes('/') ? key : `/${key}`);
-    const result = await trackBundleNodes(path.basename(directory), { mode: 'safe-targeted', nodeKeys });
+    const result = await trackBundleNodes(path.basename(directory), { mode: 'safe-targeted', nodeKeys: request.nodeKeys });
     return {
       snapshotId: request.snapshotId,
       trackedNodeKeys: [...result.newlyTracked, ...result.alreadyTracked].map(node => node.bundleNodeKey),
