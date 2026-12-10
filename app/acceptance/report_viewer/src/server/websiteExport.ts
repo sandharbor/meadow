@@ -207,9 +207,6 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
           gitWebsite.revisionContents(path.join(runDirectory(runId), slug, 'minio-state-repo'), revision.commitHash, 'objects/'));
         const uncommitted = await capture<{ path: string }[]>(`${api}/uncommitted`);
         for (const entry of uncommitted ?? []) await capture(`${api}/uncommitted-file/${encode(entry.path)}`, false);
-        if (checkpointExport) {
-          Object.assign(browserCheckpoints, checkpointExport.exportScenario(runId, slug, path.join(runDirectory(runId), slug)));
-        }
         scenariosCaptured++;
         options.onScenarioCaptured?.(scenariosCaptured, Math.max(scenarioTotal, scenariosCaptured));
       }
@@ -229,9 +226,18 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
     const events = reviews.events.filter(event => options.runIds.includes(event.runId));
     const reviewIds = new Set(events.map(event => event.reviewId));
     save('/api/scenario-reviews', { ...reviews, events, reviews: reviews.reviews.filter(review => reviewIds.has(review.id)) });
-    if (browserAppSource && Object.keys(browserCheckpoints).length > 0) {
-      cpSync(browserAppSource, path.join(staging, 'browser-app'), { recursive: true });
-      bundle.browserApp = { entry: 'browser-app/', checkpoints: browserCheckpoints };
+    if (browserAppSource && checkpointExport) {
+      for (const runId of options.runIds) {
+        const dir = runDirectory(runId);
+        const slugs = readdirSync(dir).filter(name => !name.startsWith('__') && statSync(path.join(dir, name)).isDirectory());
+        for (const slug of slugs) {
+          Object.assign(browserCheckpoints, checkpointExport.exportScenario(runId, slug, path.join(dir, slug)));
+        }
+      }
+      if (Object.keys(browserCheckpoints).length > 0) {
+        cpSync(browserAppSource, path.join(staging, 'browser-app'), { recursive: true });
+        bundle.browserApp = { entry: 'browser-app/', checkpoints: browserCheckpoints };
+      }
     }
     await buildWebsiteClient(staging, buildClient);
     const indexPath = path.join(staging, 'index.html');
