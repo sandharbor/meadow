@@ -1,7 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { useEffect, useRef, useState } from 'react'
-import { isStaticExport } from '../staticExport.ts'
+import { browserAppCheckpointUrl, isStaticExport } from '../staticExport.ts'
 import { resolveDevToolsUrl } from '../devTools.ts'
 
 type ServiceTarget = 'local' | 'hosted'
@@ -33,8 +33,13 @@ export function CheckpointOpenControl({ runId, scenario, index }: { runId: strin
   const [status, setStatus] = useState<{ tone: 'busy' | 'done' | 'error'; text: string } | null>(null)
   const container = useRef<HTMLDivElement>(null)
 
+  const browserLaunch = isStaticExport() ? browserAppCheckpointUrl(runId, scenario, index) : null
+
   useEffect(() => {
-    if (isStaticExport()) { setUnavailable('Opening this checkpoint requires a Meadow runtime.'); return }
+    if (isStaticExport()) {
+      if (!browserLaunch) setUnavailable('Opening this checkpoint requires a Meadow runtime.')
+      return
+    }
     let cancelled = false
     setOption(null); setUnavailable(null); setStatus(null)
     resolveDevToolsUrl()
@@ -48,7 +53,7 @@ export function CheckpointOpenControl({ runId, scenario, index }: { runId: strin
       })
       .catch(() => { if (!cancelled) setUnavailable('Dev Tools is not running. Start it with /dev (scripts/dev-and-packet.sh).') })
     return () => { cancelled = true }
-  }, [runId, scenario, index])
+  }, [runId, scenario, index, browserLaunch])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -82,6 +87,26 @@ export function CheckpointOpenControl({ runId, scenario, index }: { runId: strin
       }
     : { local: { available: false, reason: unavailable ?? undefined }, hosted: { available: false, reason: unavailable ?? undefined } }
   const busy = status?.tone === 'busy'
+
+  if (browserLaunch) {
+    return (
+      <div ref={container} className="relative flex shrink-0 items-center gap-2" data-testid="checkpoint-open-control">
+        <a
+          href={browserLaunch.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open checkpoint ${index} in Browser`}
+          title={browserLaunch.place ? `Opens in browser at ${browserLaunch.place}` : 'Open this checkpoint in the browser app'}
+          className="rounded bg-brand-600 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-brand-700"
+        >
+          Open in Browser
+        </a>
+        {browserLaunch.hasServiceState && (
+          <span className="text-[11px] text-neutral-500">Local workflows only</span>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div ref={container} className="relative flex shrink-0 items-center gap-2" data-testid="checkpoint-open-control">

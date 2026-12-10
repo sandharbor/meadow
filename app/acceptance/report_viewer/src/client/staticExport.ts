@@ -7,6 +7,18 @@ export const calloutsEnabled = () => window.__MEADOW_SPEC_RUN_EXPORT__?.features
 
 export const isStaticExport = () => Boolean(window.__MEADOW_SPEC_RUN_EXPORT__);
 
+/** Resolve the bundled browser app launch URL for a checkpoint in a static export, if available. */
+export function browserAppCheckpointUrl(runId: string, scenario: string, index: number): { url: string; place?: string; hasServiceState: boolean } | null {
+  const browserApp = window.__MEADOW_SPEC_RUN_EXPORT__?.browserApp;
+  if (!browserApp) return null;
+  const entry = browserApp.checkpoints[`${runId}/${scenario}/${index}`];
+  if (!entry) return null;
+  const appUrl = new URL(browserApp.entry, document.baseURI);
+  const packetUrl = new URL(entry.packet, document.baseURI);
+  appUrl.searchParams.set('checkpoint', packetUrl.pathname);
+  return { url: appUrl.href, place: entry.place, hasServiceState: entry.hasServiceState };
+}
+
 /** Change Sets this website contains; empty for the live viewer and older exports. */
 export const packagedChangeSetIds = () => window.__MEADOW_SPEC_RUN_EXPORT__?.changeSetIds ?? [];
 

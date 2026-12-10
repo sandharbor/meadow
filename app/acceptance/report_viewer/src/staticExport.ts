@@ -1,5 +1,17 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 export interface ExportResource { file: string; status: number; contentType: string }
+export interface BrowserAppCheckpointEntry {
+  packet: string;
+  place?: string;
+  message: string;
+  hasServiceState: boolean;
+}
+export interface BrowserAppExport {
+  /** Relative path to the bundled static browser application (e.g. 'browser-app/'). */
+  entry: string;
+  /** Map of `${runId}/${scenario}/${index}` -> exported checkpoint packet metadata. */
+  checkpoints: Record<string, BrowserAppCheckpointEntry>;
+}
 export interface SpecRunExport {
   version: 1;
   /** Annotation tools are opt-in for a published demonstration, never the live viewer. */
@@ -13,6 +25,8 @@ export interface SpecRunExport {
   resources: Record<string, ExportResource>;
   /** File lookup tables are fetched only when a visitor opens a historical file. */
   gitFileTrees?: Record<string, string>;
+  /** Bundled browser application and precompiled checkpoint packets, when included in the export. */
+  browserApp?: BrowserAppExport;
 }
 
 /** Query ordering is irrelevant; escaped file paths remain a single URL segment. */

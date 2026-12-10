@@ -13,12 +13,15 @@ import type { Config as TailwindConfig } from 'tailwindcss';
 import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
 import type { ReviewData } from '../scenarioReviews.ts';
 import { GitWebsiteExport } from './gitWebsiteExport.ts';
+import { CheckpointWebsiteExport } from './checkpointWebsiteExport.ts';
 import type { ChangeSetSummary, ChangeSetView } from './changeSets.ts';
 import { changeSetName } from '../changeSetName.ts';
 
 export interface ExportOptions { runIds: string[];
   /** Saved Change Sets to package; each one's Before and After runs must be among runIds. */
-  changeSetIds?: string[]; output: string; artifactsRoot: string; callouts?: boolean; refreshFrom?: string; capturedOnly?: boolean; onProgress?: (message: string) => void;
+  changeSetIds?: string[]; output: string; artifactsRoot: string; callouts?: boolean; refreshFrom?: string; capturedOnly?: boolean;
+  /** Optional built static browser app directory; when provided, checkpoints are precompiled for in-browser launch. */
+  browserApp?: string; onProgress?: (message: string) => void;
   /** Called before the first scenario and after each captured scenario, across all selected runs. */
   onScenarioCaptured?: (done: number, total: number) => void }
 const VIEWER_ROOT = path.resolve(import.meta.dirname, '../..');
@@ -44,13 +47,14 @@ export function parseExportArguments(args: string[], defaultArtifactsRoot: strin
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
     if (flag === '--callouts') { options.callouts = true; continue; }
-    if (!['--run', '--change-set', '--out', '--artifacts-root', '--refresh-viewer'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
+    if (!['--run', '--change-set', '--out', '--artifacts-root', '--refresh-viewer', '--browser-app'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
     const value = args[++i];
     if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`);
     if (flag === '--run') options.runIds.push(value);
     else if (flag === '--change-set') (options.changeSetIds ??= []).push(value);
     else if (flag === '--out') options.output = path.resolve(value);
     else if (flag === '--refresh-viewer') options.refreshFrom = path.resolve(value);
+    else if (flag === '--browser-app') options.browserApp = path.resolve(value);
     else options.artifactsRoot = path.resolve(value);
   }
   options.runIds = [...new Set(options.runIds)];
@@ -88,6 +92,12 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
   const origin = `http://127.0.0.1:${address.port}`;
   mkdirSync(path.join(staging, 'data'));
   const gitWebsite = new GitWebsiteExport(staging);
+  const browserAppSource = options.browserApp ?? (process.env.MEADOW_BROWSER_APP_DIR ? path.resolve(process.env.MEADOW_BROWSER_APP_DIR) : undefined);
+  if (browserAppSource && !existsSync(path.join(browserAppSource, 'sw.js'))) {
+    throw new Error(`Browser app directory does not contain a built sw.js: ${browserAppSource}`);
+  }
+  const checkpointExport = browserAppSource ? new CheckpointWebsiteExport(staging) : undefined;
+  const browserCheckpoints: Record<string, { packet: string; place?: string; message: string; hasServiceState: boolean }> = {};
 
   const save = (url: string, body: unknown) => {
     const key = exportResourceKey(url);
@@ -197,6 +207,9 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
           gitWebsite.revisionContents(path.join(runDirectory(runId), slug, 'minio-state-repo'), revision.commitHash, 'objects/'));
         const uncommitted = await capture<{ path: string }[]>(`${api}/uncommitted`);
         for (const entry of uncommitted ?? []) await capture(`${api}/uncommitted-file/${encode(entry.path)}`, false);
+        if (checkpointExport) {
+          Object.assign(browserCheckpoints, checkpointExport.exportScenario(runId, slug, path.join(runDirectory(runId), slug)));
+        }
         scenariosCaptured++;
         options.onScenarioCaptured?.(scenariosCaptured, Math.max(scenarioTotal, scenariosCaptured));
       }
@@ -216,6 +229,10 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
     const events = reviews.events.filter(event => options.runIds.includes(event.runId));
     const reviewIds = new Set(events.map(event => event.reviewId));
     save('/api/scenario-reviews', { ...reviews, events, reviews: reviews.reviews.filter(review => reviewIds.has(review.id)) });
+    if (browserAppSource && Object.keys(browserCheckpoints).length > 0) {
+      cpSync(browserAppSource, path.join(staging, 'browser-app'), { recursive: true });
+      bundle.browserApp = { entry: 'browser-app/', checkpoints: browserCheckpoints };
+    }
     await buildWebsiteClient(staging, buildClient);
     const indexPath = path.join(staging, 'index.html');
     const serialized = JSON.stringify(bundle).replace(/</g, '\\u003c');

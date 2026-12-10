@@ -27,6 +27,11 @@ let isElectronMode = false;
 // per-launch loopback URL and capability through the context-isolated preload.
 export let API_BASE_URL = '/api';
 
+/** Override the backend API base path (for example, when hosted under a subpath). */
+export function setApiBaseUrl(baseUrl: string): void {
+  API_BASE_URL = baseUrl.replace(/\/$/, '');
+}
+
 function requestUrl(input: RequestInfo | URL): URL | null {
   try {
     const raw = input instanceof Request ? input.url : input.toString();

@@ -478,10 +478,10 @@ function relocateEditorView(view: EditorViewCheckpoint, homeDirectory: string, c
   })) };
 }
 
-function repointSourceDirectories(homeDirectory: string, capturedHome: string): void {
+function repointSourceDirectories(homeDirectory: string, capturedHome: string, targetHomeDirectory = homeDirectory): void {
   const bundles = path.join(homeDirectory, "bundles");
   if (!fs.existsSync(bundles)) return;
-  const repoint = sourceDirectoryRepoint(homeDirectory, capturedHome);
+  const repoint = sourceDirectoryRepoint(targetHomeDirectory, capturedHome);
   for (const bundle of fs.readdirSync(bundles)) {
     const bundleDirectory = path.join(bundles, bundle);
     const beforeFingerprint = sourceConfigFingerprint(bundleDirectory);
@@ -597,6 +597,44 @@ export async function restoreCheckpoint(options: RestoreCheckpointOptions): Prom
     }
   } finally {
     fs.rmSync(staging, { recursive: true, force: true });
+  }
+  return checkpoint;
+}
+
+/**
+ * Extract a checkpoint's home (and its internal Git repo) into `extractDirectory`,
+ * repointing bundle configs, sourcing snapshots, proposals, and editor view state
+ * so they refer to `targetHomeDirectory` (for example, a browser virtual home).
+ */
+export function extractCheckpointHomeForTarget(options: {
+  repo: string;
+  index: number;
+  extractDirectory: string;
+  targetHomeDirectory: string;
+}): CheckpointSummary {
+  const checkpoint = listCheckpoints(options.repo).find(candidate => candidate.index === options.index);
+  if (!checkpoint) throw new Error(`Checkpoint ${options.index} not found in ${options.repo}`);
+  const compatibility = checkpointCompatibility(checkpoint.metadata);
+  if (!compatibility.openable) throw new Error(compatibility.reason);
+  if (fs.existsSync(options.extractDirectory)) throw new Error(`Extract destination already exists: ${options.extractDirectory}`);
+
+  extractTree(options.repo, `${checkpoint.commit}:home`, options.extractDirectory);
+  const homeGit = path.join(options.extractDirectory, ".git");
+  if (extractTree(options.repo, `${checkpoint.commit}:home.git`, homeGit) && checkpoint.metadata.version >= 2) {
+    restoreHomeObjects(options.repo, checkpoint.commit, homeGit);
+  }
+  repointSourceDirectories(options.extractDirectory, checkpoint.metadata.homeDirectory, options.targetHomeDirectory);
+  if (checkpoint.metadata.editorView) {
+    if (!isEditorViewCheckpoint(checkpoint.metadata.editorView)) throw new Error('The checkpoint contains invalid presentation state');
+    const filename = path.join(options.extractDirectory, 'cache', 'editor-view', 'checkpoint.json');
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    fs.writeFileSync(
+      filename,
+      JSON.stringify({
+        id: `${checkpoint.commit}:${options.targetHomeDirectory}`,
+        view: relocateEditorView(checkpoint.metadata.editorView, options.targetHomeDirectory, checkpoint.metadata.homeDirectory),
+      }),
+    );
   }
   return checkpoint;
 }
