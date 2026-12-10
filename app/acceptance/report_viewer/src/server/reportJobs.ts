@@ -50,7 +50,7 @@ function ensureIdle(): void {
 export function startReportJob(kind: 'e2e' | 'publish', selection?: PublicationPlan): ReportJob {
   ensureIdle();
   const description = kind === 'publish' ? cleanDescription(selection?.description) : undefined;
-  const job: ReportJob = { id: randomUUID(), kind, state: 'starting', createdAt: new Date().toISOString(), ...(kind === 'publish' && { plan: { ...planPublication(selection?.runIds ?? [], selection?.sourceId ?? '', loadToolingConfig(), selection?.id, selection?.changeSetIds ?? []), ...(description && { description }) } }) };
+  const job: ReportJob = { id: randomUUID(), kind, state: 'starting', createdAt: new Date().toISOString(), ...(kind === 'publish' && { plan: { ...planPublication(selection?.runIds ?? [], selection?.sourceId ?? '', loadToolingConfig(), selection?.id, selection?.changeSetIds ?? [], selection?.includeBrowserApp ?? true), ...(description && { description }) } }) };
   if (kind === 'publish' && (JSON.stringify(job.plan?.captures) !== JSON.stringify(selection?.captures) || JSON.stringify(job.plan?.changeSetCaptures ?? {}) !== JSON.stringify(selection?.changeSetCaptures ?? {}))) throw new Error('The selected captures or Change Sets changed; review the publication again.');
   if (kind === 'publish' && ['bucket', 'prefix', 'url', 'awsProfile'].some(key => job.plan?.[key as keyof PublicationPlan] !== selection?.[key as keyof PublicationPlan])) throw new Error('The destination changed; review it again before publishing.');
   return launchReportJob(job);
@@ -75,7 +75,7 @@ export function retryReportJob(id: string): ReportJob {
   if (previous.kind === 'unpublish') job = startUnpublishJob(previous.plan.sourceId, previous.plan.id, previous.removeLocal ?? false);
   else {
     const earlier = previous.plan;
-    const plan = planPublication(earlier.runIds, earlier.sourceId, loadToolingConfig(), undefined, earlier.changeSetIds ?? []);
+    const plan = planPublication(earlier.runIds, earlier.sourceId, loadToolingConfig(), undefined, earlier.changeSetIds ?? [], earlier.includeBrowserApp ?? true);
     if (JSON.stringify(plan.captures) !== JSON.stringify(earlier.captures) || JSON.stringify(plan.changeSetCaptures ?? {}) !== JSON.stringify(earlier.changeSetCaptures ?? {}))
       throw new Error('The runs or Change Sets in this share changed since it was started; use Share… to review them again.');
     if (destinationOf(plan) !== destinationOf(earlier)) throw new Error('The publication destination changed since this share was started; use Share… to review it again.');

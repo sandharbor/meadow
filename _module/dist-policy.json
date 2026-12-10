@@ -27,6 +27,10 @@
     {
       "path": "app/runtime/supervisor/dist",
       "reason": "The runtime supervisor is bundled here as a standalone executable JavaScript entry point."
+    },
+    {
+      "path": "browser_app/dist",
+      "reason": "Static browser build of Meadow assembled here for standalone use and interactive report exports."
     }
   ],
   "ignoredTrees": [

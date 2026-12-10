@@ -49,6 +49,7 @@ fi
 # Check for required directories and files
 REQUIRED_DIRS=(
     "app"
+    "browser_app"
     "obsidian_meadow_plugin"
     "tools"
     "_agent"

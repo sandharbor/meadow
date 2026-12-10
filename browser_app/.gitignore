@@ -1,0 +1,7 @@
+node_modules/
+dist/
+public/fixture.json
+public/working_graph.wasm
+public/source_page_search_by_title.wasm
+test-results/
+playwright-report/

@@ -92,7 +92,8 @@ app.post('/api/report-tooling/plan', (req, res) => {
   try {
     const changeSetIds = req.body?.changeSetIds ?? [];
     if (!Array.isArray(req.body?.runIds) || !req.body.runIds.every((id: unknown) => typeof id === 'string') || !Array.isArray(changeSetIds) || !changeSetIds.every((id: unknown) => typeof id === 'string') || typeof req.body.sourceId !== 'string') throw new Error('Select runs or Change Sets and an artifact source.');
-    res.json(planPublication(req.body.runIds, req.body.sourceId, undefined, undefined, changeSetIds));
+    const includeBrowserApp = req.body?.includeBrowserApp !== false;
+    res.json(planPublication(req.body.runIds, req.body.sourceId, undefined, undefined, changeSetIds, includeBrowserApp));
   } catch (error) { res.status(400).json({ error: String(error) }); }
 });
 app.post('/api/report-tooling/start', (req, res) => {

@@ -173,10 +173,11 @@ export function ShareDialog({ open, onClose, runs, state, busy, error, mutate }:
   const [selectedChangeSets, setSelectedChangeSets] = useState<string[]>([]);
   const [changeSets, setChangeSets] = useState<ShareableChangeSet[]>([]);
   const [description, setDescription] = useState('');
+  const [includeBrowserApp, setIncludeBrowserApp] = useState(true);
   const [tab, setTab] = useState<'runs' | 'change-sets'>('runs');
   useEffect(() => {
     if (!open) return;
-    setSelected([]); setSelectedChangeSets([]); setDescription(''); setTab('runs'); setSourceId(state?.defaultPublicationSourceId || state?.profile.id || '');
+    setSelected([]); setSelectedChangeSets([]); setDescription(''); setIncludeBrowserApp(true); setTab('runs'); setSourceId(state?.defaultPublicationSourceId || state?.profile.id || '');
     let active = true;
     void fetch('/api/change-sets').then(response => response.ok ? response.json() : { changeSets: [] }).then(body => { if (active) setChangeSets(body.changeSets ?? []); }).catch(() => {});
     return () => { active = false; };
@@ -188,7 +189,7 @@ export function ShareDialog({ open, onClose, runs, state, busy, error, mutate }:
   const runBlocked = (runId: string) => runs.find(run => run.runId === runId)?.publicationBlockedReason || (runs.some(run => run.runId === runId) ? '' : 'Run is no longer in the local artifact folders.');
   // The destination is shown above, so planning runs behind Publish; the dialog stays open only to show a failure.
   const publish = async () => {
-    const plan = await mutate('plan', { runIds: selected, changeSetIds: selectedChangeSets, sourceId }) as PublicationPlan | null;
+    const plan = await mutate('plan', { runIds: selected, changeSetIds: selectedChangeSets, sourceId, includeBrowserApp }) as PublicationPlan | null;
     if (plan && await mutate('start', { kind: 'publish', selection: { ...plan, description } })) onClose();
   };
   const summary = [included.length && `${included.length} run(s)`, selectedChangeSets.length && `${selectedChangeSets.length} change set(s)`].filter(Boolean).join(', ');
@@ -196,6 +197,13 @@ export function ShareDialog({ open, onClose, runs, state, busy, error, mutate }:
     <div className="mb-4 flex items-center justify-between"><h2 id="share-test-runs-title" className="text-lg font-bold">Share test runs and change sets</h2><button className={buttonClass} onClick={onClose}>Close</button></div>
     {multiSource && <label className="mb-3 block text-sm">Publish to <select disabled={busy} value={sourceId} className="ml-2 rounded border p-2" onChange={event => setSourceId(event.target.value)}>{state!.sources.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>}
     <DescriptionField value={description} onChange={setDescription} disabled={busy} />
+    <label className="mb-4 flex cursor-pointer items-start gap-2.5 rounded-lg border border-neutral-200 p-3 text-sm hover:border-brand-300">
+      <input type="checkbox" className="mt-0.5" checked={includeBrowserApp} disabled={busy} onChange={event => setIncludeBrowserApp(event.target.checked)} />
+      <span>
+        <span className="block font-medium text-neutral-800">Include interactive browser app</span>
+        <span className="mt-0.5 block text-xs text-neutral-500">Packages the static browser build of Meadow and precompiled checkpoint packets so viewers can click Open in Browser on any checkpoint.</span>
+      </span>
+    </label>
     {source?.publication
       ? <div className="mb-4 rounded bg-neutral-100 p-3 text-sm"><strong>Destination</strong><p>AWS profile: {source.publication.awsProfile}</p><p className="break-all font-mono">s3://{source.publication.bucket}/{source.publication.prefix}/</p><p className="break-all">{source.publication.publicBaseUrl}</p></div>
       : <p className="mb-4 text-sm">Configure an AWS profile, bucket, path prefix, and public base URL before sharing.</p>}

@@ -1,5 +1,5 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -15,6 +15,8 @@ export interface PublicationPlan { id: string; sourceId: string; label: string;
   changeSetIds?: string[]; changeSetCaptures?: Record<string, string>;
   /** Which included runs each Change Set requires. */
   requiredRuns?: Record<string, string[]>; bucket: string; awsProfile: string; prefix: string; url: string; createdAt: string;
+  /** Whether to package the interactive browser app and precompiled checkpoint packets. */
+  includeBrowserApp?: boolean;
   /** A local note shown in the Shared list; never uploaded, so editing it cannot leave a stale remote copy. */
   description?: string;
   /** Set when the published files were deleted from S3 but the local record was kept. */
@@ -51,7 +53,7 @@ function countLines(marker: string, log: (message: string) => void, onCount: (co
  * runs. Each run is read from, and checked against, its own artifact source; `sourceId` chooses the
  * single destination for the complete website.
  */
-export function planPublication(runIds: string[], sourceId: string, config = loadToolingConfig(), id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, changeSetIds: string[] = []): PublicationPlan {
+export function planPublication(runIds: string[], sourceId: string, config = loadToolingConfig(), id = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}`, changeSetIds: string[] = [], includeBrowserApp = true): PublicationPlan {
   const source = configuredArtifactSources(config).find(item => item.id === sourceId);
   if (!source?.publication) throw new Error('Configure an explicit AWS profile, publication bucket, path prefix, and public base URL for this artifact source.');
   if (new Set(runIds).size !== runIds.length || new Set(changeSetIds).size !== changeSetIds.length) throw new Error('Select distinct runs and Change Sets.');
@@ -76,6 +78,7 @@ export function planPublication(runIds: string[], sourceId: string, config = loa
   }
   if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new Error('Invalid publication ID.');
   return { id, sourceId, label: source.label, runIds: included, captures, ...(changeSetIds.length ? { changeSetIds, changeSetCaptures, requiredRuns } : {}),
+    includeBrowserApp,
     bucket: source.publication.bucket, awsProfile: source.publication.awsProfile, prefix: `${source.publication.prefix}/${id}`, url: source.publication.publicBaseUrl + id + '/', createdAt: new Date().toISOString() };
 }
 /** The destination's own policy still applies to runs read from another source. */
@@ -104,9 +107,27 @@ export function awsCommand(args: string[], log: (message: string) => void): Prom
     child.on('close', code => code === 0 ? resolve() : reject(new Error(awsFailureMessage(code, stderr, profile))));
   });
 }
+function resolveBrowserAppDirectory(log: (message: string) => void): string | undefined {
+  if (process.env.MEADOW_BROWSER_APP_DIR) {
+    const configured = path.resolve(process.env.MEADOW_BROWSER_APP_DIR);
+    if (!existsSync(path.join(configured, 'sw.js'))) throw new Error(`MEADOW_BROWSER_APP_DIR does not contain a built sw.js: ${configured}`);
+    return configured;
+  }
+  const browserAppRoot = path.resolve(import.meta.dirname, '../../../../../browser_app');
+  const distDir = path.join(browserAppRoot, 'dist');
+  if (existsSync(path.join(distDir, 'sw.js'))) return distDir;
+  if (!existsSync(path.join(browserAppRoot, 'package.json'))) return undefined;
+  log('Building interactive browser app…\n');
+  if (!existsSync(path.join(browserAppRoot, 'node_modules'))) {
+    execFileSync('npm', ['ci'], { cwd: browserAppRoot, stdio: 'inherit' });
+  }
+  execFileSync('npm', ['run', 'build'], { cwd: browserAppRoot, stdio: 'inherit' });
+  if (!existsSync(path.join(distDir, 'sw.js'))) throw new Error(`Building browser_app did not produce sw.js in ${distDir}`);
+  return distDir;
+}
 export async function publishReport(app: Express, plan: PublicationPlan, log: (message: string) => void, config: ToolingConfig = loadToolingConfig(), command = awsCommand, signal?: globalThis.AbortSignal, onProgress?: (progress: PublicationProgress) => void): Promise<PublicationPlan> {
   const progress = progressReporter(PUBLICATION_STEPS, onProgress);
-  const validated = planPublication(plan.runIds, plan.sourceId, config, plan.id, plan.changeSetIds ?? []);
+  const validated = planPublication(plan.runIds, plan.sourceId, config, plan.id, plan.changeSetIds ?? [], plan.includeBrowserApp ?? false);
   if (JSON.stringify(validated.captures) !== JSON.stringify(plan.captures) || JSON.stringify(validated.changeSetCaptures ?? {}) !== JSON.stringify(plan.changeSetCaptures ?? {})) throw new Error('The selected captures or Change Sets changed; review the publication again.');
   if (validated.awsProfile !== plan.awsProfile || validated.bucket !== plan.bucket || validated.prefix !== plan.prefix || validated.url !== plan.url) throw new Error('Publication configuration changed; review the destination again.');
   const source = configuredArtifactSources(config).find(item => item.id === plan.sourceId)!;
@@ -121,7 +142,9 @@ export async function publishReport(app: Express, plan: PublicationPlan, log: (m
     await run(['sts', 'get-caller-identity', '--output', 'json']);
     log('Assembling the selected reports…\n');
     progress('Capturing scenarios');
+    const browserApp = plan.includeBrowserApp ? resolveBrowserAppDirectory(log) : undefined;
     await exportWebsite(app, { runIds: plan.runIds, changeSetIds: plan.changeSetIds, artifactsRoot: config.artifactsRoot, output: directory, capturedOnly: true, callouts: true,
+      ...(browserApp ? { browserApp } : {}),
       onProgress: message => log(message + '\n'), onScenarioCaptured: (done, total) => progress('Capturing scenarios', done, total) });
     writeFileSync(path.join(directory, 'publication.json'), JSON.stringify({ ...plan, description: undefined }, null, 2));
     // An exclusive marker reserves the fresh prefix before any report bytes upload.
@@ -132,7 +155,12 @@ export async function publishReport(app: Express, plan: PublicationPlan, log: (m
     let uploaded = 0;
     progress('Uploading files', 0, fileCount);
     const countUploads = countLines('upload: ', log, finished => { uploaded = Math.min(fileCount - 1, uploaded + finished); progress('Uploading files', uploaded, fileCount); });
-    await run(['s3', 'sync', directory, `s3://${plan.bucket}/${plan.prefix}/`, '--exclude', 'index.html', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress'], countUploads);
+    const hasBrowserApp = existsSync(path.join(directory, 'browser-app', 'sw.js'));
+    await run(['s3', 'sync', directory, `s3://${plan.bucket}/${plan.prefix}/`, '--exclude', 'index.html', ...(hasBrowserApp ? ['--exclude', 'browser-app/*.wasm', '--exclude', 'browser-app/sw.js'] : []), '--cache-control', 'public,max-age=31536000,immutable', '--no-progress'], countUploads);
+    if (hasBrowserApp) {
+      await run(['s3', 'sync', path.join(directory, 'browser-app'), `s3://${plan.bucket}/${plan.prefix}/browser-app/`, '--exclude', '*', '--include', '*.wasm', '--content-type', 'application/wasm', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress'], countUploads);
+      await run(['s3', 'cp', path.join(directory, 'browser-app', 'sw.js'), `s3://${plan.bucket}/${plan.prefix}/browser-app/sw.js`, '--content-type', 'text/javascript; charset=utf-8', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress']);
+    }
     await run(['s3', 'cp', path.join(directory, 'index.html'), `s3://${plan.bucket}/${plan.prefix}/index.html`, '--content-type', 'text/html; charset=utf-8', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress']);
     progress('Uploading files', fileCount, fileCount);
     progress('Verifying the public URL');
