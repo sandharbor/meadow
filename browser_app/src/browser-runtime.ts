@@ -1,6 +1,6 @@
 let connecting: Promise<void> | undefined;
 
-/** Register from both entrypoints: an already-open lab may load a newer app
+/** Register from both entrypoints: an already-open shell may load a newer app
  * iframe on Reset while its previous service worker still controls the page. */
 export function ensureBrowserRuntime(): Promise<void> {
   return connecting ??= connect().catch(error => { connecting = undefined; throw error; });

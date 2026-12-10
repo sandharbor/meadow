@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist');
-const port = Number(process.env.MEADOW_BROWSER_LAB_PORT ?? 4195);
+const port = Number(process.env.MEADOW_BROWSER_APP_PORT ?? 4195);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff': 'font/woff', '.woff2': 'font/woff2' };
 createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost');
@@ -16,4 +16,4 @@ createServer((request, response) => {
   if (!filename.startsWith(`${root}/`) || !fs.existsSync(filename) || !fs.statSync(filename).isFile()) { response.writeHead(404); response.end(); return; }
   response.writeHead(200, { 'Content-Type': types[path.extname(filename)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
   fs.createReadStream(filename).pipe(response);
-}).listen(port, '127.0.0.1', () => console.log(`Meadow Browser Lab: http://127.0.0.1:${port}`));
+}).listen(port, '127.0.0.1', () => console.log(`Meadow browser app: http://127.0.0.1:${port}`));

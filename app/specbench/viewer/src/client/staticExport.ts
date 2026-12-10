@@ -16,6 +16,10 @@ export function browserAppCheckpointUrl(runId: string, scenario: string, index: 
   const appUrl = new URL(browserApp.entry, document.baseURI);
   const packetUrl = new URL(entry.packet, document.baseURI);
   appUrl.searchParams.set('checkpoint', packetUrl.pathname);
+  // The browser app links back to the scenario it was opened from.
+  const scenarioUrl = new URL(window.location.href);
+  scenarioUrl.hash = `/${encodeURIComponent(runId)}/${encodeURIComponent(scenario)}`;
+  appUrl.searchParams.set('from', scenarioUrl.pathname + scenarioUrl.search + scenarioUrl.hash);
   return { url: appUrl.href, place: entry.place, hasServiceState: entry.hasServiceState };
 }
 

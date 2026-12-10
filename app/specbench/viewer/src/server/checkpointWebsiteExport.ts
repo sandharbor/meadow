@@ -10,6 +10,7 @@ import {
   extractCheckpointHomeForTarget,
   listCheckpoints,
 } from '../../../../tooling/local_services/src/checkpoints.ts';
+import { renderConceptText, type ConceptText } from '../../../../concepts/types.js';
 import type { BrowserAppCheckpointEntry } from '../staticExport.ts';
 
 export const BROWSER_VIRTUAL_HOME = '/meadow-home';
@@ -19,6 +20,8 @@ export interface BrowserCheckpointPacket {
   id: string;
   runId: string;
   scenario: string;
+  /** Readable scenario name, as SpecBench shows it. */
+  scenarioName: string;
   index: number;
   message: string;
   home: string;
@@ -53,6 +56,7 @@ export class CheckpointWebsiteExport {
     if (!existsSync(path.join(repo, 'HEAD'))) return {};
 
     const summaries = listCheckpoints(repo);
+    const scenarioName = readScenarioName(scenarioDirectory, slug);
     const entries: Record<string, BrowserAppCheckpointEntry> = {};
     const scenarioPacketDir = path.join(this.exportRoot, 'checkpoints', runId, slug);
     mkdirSync(scenarioPacketDir, { recursive: true });
@@ -85,6 +89,7 @@ export class CheckpointWebsiteExport {
           id: packetId,
           runId,
           scenario: slug,
+          scenarioName,
           index: summary.index,
           message: summary.metadata.message,
           home: BROWSER_VIRTUAL_HOME,
@@ -190,4 +195,18 @@ export class CheckpointWebsiteExport {
       }
     }
   }
+}
+
+/** SpecBench's readable scenario name: the linked name text, else the recorded test name. */
+function readScenarioName(scenarioDirectory: string, slug: string): string {
+  try {
+    const nameText = JSON.parse(readFileSync(path.join(scenarioDirectory, 'name-text.json'), 'utf8')) as ConceptText;
+    const name = renderConceptText(nameText);
+    if (name) return name;
+  } catch { /* fall through */ }
+  try {
+    const meta = JSON.parse(readFileSync(path.join(scenarioDirectory, 'report-meta.json'), 'utf8')) as { scenarioInfo?: { testName?: string } };
+    if (meta.scenarioInfo?.testName) return meta.scenarioInfo.testName;
+  } catch { /* fall through */ }
+  return slug;
 }

@@ -1,20 +1,33 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ensureBrowserRuntime } from './browser-runtime';
-import './lab.css';
+import './shell.css';
 
 interface CheckpointSummary {
   id: string;
   runId: string;
   scenario: string;
+  scenarioName: string;
   index: number;
   message: string;
   hasServiceState: boolean;
 }
 
-const checkpointParam = new URLSearchParams(window.location.search).get('checkpoint');
+const params = new URLSearchParams(window.location.search);
+const checkpointParam = params.get('checkpoint');
+const checkpointMode = Boolean(checkpointParam);
+const scenarioHref = sameOriginHref(params.get('from'));
 
-function Lab() {
+/** Only follow a back-link to a page on this site. */
+function sameOriginHref(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value, window.location.href);
+    return url.origin === window.location.origin ? url.href : null;
+  } catch { return null; }
+}
+
+function Shell() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -33,6 +46,7 @@ function Lab() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not load checkpoint');
         setCheckpoint(data.checkpoint ?? null);
+        if (data.checkpoint) document.title = `Checkpoint #${data.checkpoint.index} · ${data.checkpoint.scenarioName}`;
       } else {
         const response = await fetch('./__lab/status');
         if (!response.ok) throw new Error((await response.json()).error);
@@ -40,6 +54,8 @@ function Lab() {
       setReady(true);
     })().catch(err => setError(err.message));
   }, []);
+
+  const resetLabel = checkpointMode ? 'Reset checkpoint' : 'Reset example';
 
   async function reset() {
     setBusy(true);
@@ -53,7 +69,7 @@ function Lab() {
         if (!shell.ok || !shell.headers.get('content-type')?.includes('text/html')) throw new Error('App document unavailable');
         await shell.text();
       } catch {
-        throw new Error('The app files are unavailable. Restart the static web server, then try Reset example again.');
+        throw new Error(`The app files are unavailable. Restart the static web server, then try ${resetLabel} again.`);
       }
       const response = await fetch('./__lab/reset', { method: 'POST' });
       if (!response.ok) throw new Error((await response.json()).error);
@@ -63,27 +79,37 @@ function Lab() {
     finally { setBusy(false); }
   }
 
-  const title = checkpoint ? `Checkpoint #${checkpoint.index}` : 'Meadow Browser Lab';
-  const subtitle = checkpoint
-    ? `${checkpoint.message} · ${checkpoint.scenario}`
-    : 'Explore the example · Curate · Generate a preview';
-  const resetLabel = checkpoint ? 'Reset checkpoint' : 'Reset example';
-
-  return <main className="lab">
-    <header className="lab-toolbar">
-      <div><strong>{title}</strong><span>{subtitle}</span></div>
-      <button onClick={reset} disabled={!ready || busy}>{busy ? 'Resetting…' : resetLabel}</button>
+  return <main className="shell">
+    <header className="shell-bar">
+      <div className="shell-context">
+        {checkpoint
+          ? <nav className="shell-crumbs" aria-label="Checkpoint">
+              <span className="shell-muted">Scenario</span>
+              {scenarioHref
+                ? <a href={scenarioHref} title="Back to this scenario in SpecBench">{checkpoint.scenarioName}</a>
+                : <span>{checkpoint.scenarioName}</span>}
+              <span className="shell-separator" aria-hidden="true">/</span>
+              <strong>Checkpoint #{checkpoint.index}</strong>
+            </nav>
+          : checkpointMode
+            ? <nav className="shell-crumbs" aria-label="Checkpoint"><strong>Checkpoint</strong></nav>
+            : <nav className="shell-crumbs"><strong>Meadow</strong><span className="shell-muted">Example bundle</span></nav>}
+        <p className="shell-message">
+          {checkpoint ? checkpoint.message : checkpointMode ? 'Loading checkpoint…' : 'Explore the example · Curate · Generate a preview'}
+        </p>
+      </div>
+      <button type="button" className="shell-button" onClick={reset} disabled={!ready || busy}>{busy ? 'Resetting…' : resetLabel}</button>
     </header>
     {error
-      ? <div role="alert" className="lab-message">{error}</div>
+      ? <div role="alert" className="shell-status shell-error">{error}</div>
       : ready && !busy
         ? <iframe key={key} title="Meadow application" src="./app.html" />
-        : <div role="status" className="lab-message">{busy ? 'Restoring the example…' : 'Loading Meadow and its graph engine…'}</div>}
+        : <div role="status" className="shell-status">{busy ? (checkpointMode ? 'Restoring the checkpoint…' : 'Restoring the example…') : 'Loading the app…'}</div>}
     <footer>
       {checkpoint?.hasServiceState
         ? 'Browser checkpoint session: local curation, sourcing, and preview run in-browser. Captured cloud/service publishing state is not live.'
-        : 'Prototype: changes stay in this browser. Git saves, publishing, and desktop file operations are unavailable.'}
+        : 'Changes stay in this browser. Git saves, publishing, and desktop file operations are unavailable.'}
     </footer>
   </main>;
 }
-createRoot(document.getElementById('root')!).render(<Lab />);
+createRoot(document.getElementById('root')!).render(<Shell />);

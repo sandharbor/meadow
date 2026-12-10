@@ -17,7 +17,7 @@ const contentTypes: Record<string, string> = {
 /**
  * Serves a simulated exported E2E report hosted under a subpath
  * (`/specbench/demo-pub/`) containing:
- *   - `browser-app/` (the built Browser Lab)
+ *   - `browser-app/` (the built browser app)
  *   - `checkpoints/blobs/<sha256>` (deduplicated content-addressed blobs)
  *   - `checkpoints/run-1/demo/1.json` (precompiled checkpoint packet)
  */
@@ -66,6 +66,7 @@ async function startSubpathExportServer() {
     id: 'run-1/demo/1',
     runId: 'run-1',
     scenario: 'demo',
+    scenarioName: 'Demo scenario',
     index: 1,
     message: 'After setting outlink depth to 1',
     home: virtualHome,
@@ -109,13 +110,14 @@ async function startSubpathExportServer() {
   const port = (server.address() as { port: number }).port;
   return {
     server,
-    launchUrl: `http://127.0.0.1:${port}${prefix}/browser-app/?checkpoint=${encodeURIComponent(`${prefix}/checkpoints/run-1/demo/1.json`)}`,
+    launchUrl: `http://127.0.0.1:${port}${prefix}/browser-app/?checkpoint=${encodeURIComponent(`${prefix}/checkpoints/run-1/demo/1.json`)}&from=${encodeURIComponent(`${prefix}/#/run-1/demo`)}`,
+    scenarioUrl: `http://127.0.0.1:${port}${prefix}/#/run-1/demo`,
     statusUrl: `http://127.0.0.1:${port}${prefix}/browser-app/__lab/status`,
   };
 }
 
 test('boots a precompiled checkpoint packet under a subpath and runs real WASM graph + preview', async ({ page }) => {
-  const { server, launchUrl, statusUrl } = await startSubpathExportServer();
+  const { server, launchUrl, statusUrl, scenarioUrl } = await startSubpathExportServer();
   try {
     const errors: string[] = [];
     page.on('pageerror', err => errors.push(err.message));
@@ -124,6 +126,8 @@ test('boots a precompiled checkpoint packet under a subpath and runs real WASM g
     await page.goto(launchUrl);
     await expect(page.getByText('Checkpoint #1')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText('After setting outlink depth to 1')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Demo scenario' })).toHaveAttribute('href', scenarioUrl);
+    await expect(page).toHaveTitle('Checkpoint #1 · Demo scenario');
     await expect(page.getByRole('button', { name: 'Reset checkpoint' })).toBeEnabled({ timeout: 30_000 });
 
     const app = page.frameLocator('iframe[title="Meadow application"]');

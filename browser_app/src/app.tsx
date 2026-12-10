@@ -14,7 +14,7 @@ try {
   await initializeApiConfig();
   await restoreEditorCheckpoint();
   const response = await fetch('./__lab/status');
-  if (!response.ok) throw new Error('Could not initialize the browser lab');
+  if (!response.ok) throw new Error('Could not initialize the browser app');
   const status = await response.json();
   const initialPath = typeof status.initialPath === 'string' ? status.initialPath : '/';
   root.render(

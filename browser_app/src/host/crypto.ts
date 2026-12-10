@@ -4,6 +4,6 @@ import randomBytes from 'randombytes/browser.js';
 export { createHash, createHmac, randomBytes };
 export const randomUUID = () => globalThis.crypto.randomUUID();
 export function timingSafeEqual(): never {
-  throw new Error('Native control-plane authentication is unavailable in the browser lab');
+  throw new Error('Native control-plane authentication is unavailable in the browser app');
 }
 export default { createHash, createHmac, randomBytes, randomUUID };

@@ -13,6 +13,7 @@ interface CheckpointPacket {
   id: string;
   runId: string;
   scenario: string;
+  scenarioName: string;
   index: number;
   message: string;
   home: string;
@@ -134,6 +135,7 @@ function statusPayload() {
       id: activeCheckpoint.packet.id,
       runId: activeCheckpoint.packet.runId,
       scenario: activeCheckpoint.packet.scenario,
+      scenarioName: activeCheckpoint.packet.scenarioName,
       index: activeCheckpoint.packet.index,
       message: activeCheckpoint.packet.message,
       hasServiceState: activeCheckpoint.packet.hasServiceState,
