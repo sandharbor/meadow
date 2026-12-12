@@ -37,6 +37,7 @@ const bundleConfigCodec = yamlDocumentCodec<BundleConfig>(value =>
       'generationFolderNavigationDefaultOpen',
       'allowImagesToExtendToFrontier',
       'generationMarkdownZipEnabled',
+      'generationSourceFilesEnabled',
       'generationOpenKnowledgeFormatEnabled',
       'generationSpacedRepetitionEnabled',
       'disableBaseStyleCss',

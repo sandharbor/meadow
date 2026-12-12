@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SourcingReview } from '../../../../../../../contracts/types/shared/sourcing/sourcing.js';
-import { apiRequest } from '../../../../shared/utils/apiClient.js';
+import { useBundleVersionChoice } from '../../../../shared/components/useBundleVersionChoice.js';
 
 export function useSourceStatus(bundleSlug: string, onPendingChanges?: (pending: boolean) => void) {
+  const { requestWithChoice, versionDialog } = useBundleVersionChoice(bundleSlug);
   const [review, setReview] = useState<SourcingReview | null>(null);
   const [busy, setBusy] = useState(false);
   const [background, setBackground] = useState(false);
@@ -32,13 +33,9 @@ export function useSourceStatus(bundleSlug: string, onPendingChanges?: (pending:
     if (quiet) setBackground(true); else { setBusy(true); setNoChanges(false); }
     setError(null);
     try {
-      const response = await apiRequest(`bundles/${encodeURIComponent(bundleSlug)}/sourcing/scan`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        // Only the person's own refresh acquires imported Meadow bundles again.
-        body: JSON.stringify({ replaceCandidate: true, ...(rebuildIndex && { rebuildIndex: true }), ...(manual && { refreshImportedSources: true }) }),
+      const value = await requestWithChoice<SourcingReview>(`bundles/${encodeURIComponent(bundleSlug)}/sourcing/scan`, {
+        replaceCandidate: true, ...(rebuildIndex && { rebuildIndex: true }), ...(manual && { refreshImportedSources: true }),
       });
-      const value = await response.json() as SourcingReview & { error?: string };
-      if (!response.ok) throw new Error(value.error ?? 'Source update failed');
       const remaining = operation.minimumUntil - Date.now();
       if (remaining > 0) await new Promise(resolve => window.setTimeout(resolve, remaining));
       if (activeSlug.current !== bundleSlug || request.current !== operation) return;
@@ -50,12 +47,12 @@ export function useSourceStatus(bundleSlug: string, onPendingChanges?: (pending:
       if (activeSlug.current === bundleSlug && request.current === operation) { request.current = undefined; setBusy(false); setBackground(false); }
     }
     if (refreshImports) await scanRef.current?.(false, rebuildIndex, true);
-  }, [bundleSlug, onPendingChanges]);
+  }, [bundleSlug, onPendingChanges, requestWithChoice]);
   scanRef.current = scan;
   useEffect(() => {
     if (!noChanges) return;
     const timer = window.setTimeout(() => setNoChanges(false), 2000);
     return () => window.clearTimeout(timer);
   }, [noChanges]);
-  return { review, busy, setBusy, background, noChanges, error, setError, scan };
+  return { review, busy, setBusy, background, noChanges, error, setError, scan, versionDialog };
 }

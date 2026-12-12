@@ -20,6 +20,7 @@ import FolderNavigationSettingsModal from './FolderNavigationSettingsModal';
 import OpenKnowledgeFormatSettingsModal, {
   type OpenKnowledgeFormatSettings
 } from './open-knowledge-format/OpenKnowledgeFormatSettingsModal';
+import { useFeatureFlags } from '../../../../shared/featureFlags.js';
 import { useLinkedSurface } from '../../../../shared/places/placeContext.js';
 
 type OverrideSetting = 'inherit' | 'enabled' | 'disabled';
@@ -33,6 +34,7 @@ interface GenerationOptionsPanelProps {
     hoverPreviewEnabled: boolean;
     folderNavigationEnabled: boolean;
     sourcesExportEnabled: boolean;
+    sourceFilesEnabled: boolean;
     openKnowledgeFormatEnabled: boolean;
     spacedRepetitionEnabled: boolean;
   };
@@ -44,14 +46,15 @@ interface GenerationOptionsPanelProps {
     hoverPreviewSetting: OverrideSetting;
     folderNavigationSetting: OverrideSetting;
     sourcesExportSetting: OverrideSetting;
+    sourceFilesSetting: OverrideSetting;
     openKnowledgeFormatSetting: OverrideSetting;
     spacedRepetitionSetting: OverrideSetting;
   };
   globalSrsTags: string[];
   bundleSrsTagsOverride: string[] | null;
   bundleSlug: string;
-  onGlobalOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => Promise<void>;
-  onBundleOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => Promise<void>;
+  onGlobalOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => Promise<void>;
+  onBundleOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => Promise<void>;
   onGlobalSrsTagsChange: (tags: string[]) => Promise<void>;
   onBundleSrsTagsChange: (tags: string[] | null) => Promise<void>;
   onGlobalSrsEnable: (tags: string[]) => Promise<void>;
@@ -193,6 +196,7 @@ const GenerationOptionsPanel: React.FC<GenerationOptionsPanelProps> = ({
   onOpenKnowledgeFormatRenameDetails,
   disabled,
 }) => {
+  const flags = useFeatureFlags(true);
   // scope is only used by the SRS tags modal
   const [scope, setScope] = useState<'global' | 'bundle'>('bundle');
   const [isSrsConsentModalOpen, setIsSrsConsentModalOpen] = useState(false);
@@ -598,6 +602,14 @@ const GenerationOptionsPanel: React.FC<GenerationOptionsPanelProps> = ({
             bundleOptions.sourcesExportSetting,
             (enabled) => onGlobalOptionChange('sourcesExport', enabled),
             (setting) => onBundleOptionChange('sourcesExport', setting),
+          )}
+          {flags?.meadowBundleImport && renderRow(
+            'Source files',
+            globalOptions.sourceFilesEnabled,
+            bundleOptions.sourceFilesSetting,
+            (enabled) => onGlobalOptionChange('sourceFiles', enabled),
+            (setting) => onBundleOptionChange('sourceFiles', setting),
+            { tooltip: 'Include sanitized source files so other Meadow users can import and refresh this bundle.' },
           )}
           {renderBundleOnlyOkfRow()}
           {renderRow(

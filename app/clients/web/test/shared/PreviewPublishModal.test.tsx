@@ -52,12 +52,12 @@ const props: React.ComponentProps<typeof PreviewPublishModal> = {
   slug: 'example', onClose: vi.fn(), onBusyChange: vi.fn(), onAuthError: vi.fn(),
   globalGenerationOptions: {
     breadcrumbsEnabled: true, backlinksEnabled: true, tagsEnabled: true, searchEnabled: true,
-    hoverPreviewEnabled: false, folderNavigationEnabled: false, sourcesExportEnabled: false,
+    hoverPreviewEnabled: false, folderNavigationEnabled: false, sourcesExportEnabled: false, sourceFilesEnabled: true,
     openKnowledgeFormatEnabled: false, spacedRepetitionEnabled: false,
   },
   bundleGenerationOptions: {
     breadcrumbsSetting: 'inherit', backlinksSetting: 'inherit', tagsSetting: 'inherit', searchSetting: 'inherit',
-    hoverPreviewSetting: 'inherit', folderNavigationSetting: 'inherit', sourcesExportSetting: 'inherit',
+    hoverPreviewSetting: 'inherit', folderNavigationSetting: 'inherit', sourcesExportSetting: 'inherit', sourceFilesSetting: 'inherit',
     openKnowledgeFormatSetting: 'inherit', spacedRepetitionSetting: 'inherit',
   },
   globalSrsTags: [], bundleSrsTagsOverride: null,

@@ -26,7 +26,7 @@ export function SourcingPanel({ bundleSlug, onAccepted, sourceChangeTrigger = 0,
   const [requestedParameters, setRequestedParameters] = useState<Readonly<Record<string, string>>>({});
   // Reported before paint, so the editor never shows its own views beside the workspace's.
   useLayoutEffect(() => { logger.debug(`[editor-mode] panel open=${open} ready=${ready}`); onModeChange?.(open && ready); }, [open, ready, onModeChange]);
-  const { review, busy, setBusy, background, noChanges, error, setError, scan } = useSourceStatus(bundleSlug, onPendingChanges);
+  const { review, busy, setBusy, background, noChanges, error, setError, scan, versionDialog } = useSourceStatus(bundleSlug, onPendingChanges);
   const requested = useIsSurfaceRequested();
   const openRef = useRef(open);
   openRef.current = open;
@@ -61,8 +61,13 @@ export function SourcingPanel({ bundleSlug, onAccepted, sourceChangeTrigger = 0,
   const count = (review?.changes.length ?? 0) + (review?.moves.length ?? 0) + (review?.orphans.length ?? 0);
   const progress = background && <span data-testid="source-background-progress" aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-blue-500" />;
   return <>
+    {versionDialog}
     <SourceSnapshotsModal isOpen={snapshotsOpen} bundleSlug={bundleSlug} onClose={() => onCloseSnapshots?.()} checking={busy || background} onRecheck={() => { onCloseSnapshots?.(); void scan(false, true); }} />
     <div className="flex items-center gap-2 whitespace-nowrap text-sm" data-testid="sourcing-status" data-orphan-count={review?.orphans.length ?? 0} aria-live="polite">
+      {Boolean(review?.availableVersions?.length) && <button type="button" disabled={busy}
+        className="rounded bg-amber-100 px-3 py-1 font-medium text-amber-900"
+        title={review?.availableVersions?.map(offer => offer.newerInput).join('\n')}
+        onClick={() => void scan(false, false, true)}>Newer bundle available</button>}
       {sensitivityCount > 0 && <button className="rounded bg-amber-100 px-3 py-1 font-medium text-amber-900" onClick={() => void enter({ review: 'sensitivity' })}>{sensitivityCount} tracked {sensitivityCount === 1 ? 'node became' : 'nodes became'} sensitive – Review</button>}
       {pending && <button className="relative overflow-hidden rounded bg-blue-100 px-3 py-1 font-medium text-blue-900" onClick={() => void enter()}>{count ? `${count} source change${count === 1 ? '' : 's'} available` : 'Changes pending'} – Review{progress}</button>}
       <RefreshSourcesButton compact={pending} refreshing={busy} disabled={busy} backgroundBusy={background} noChanges={noChanges} onClick={() => void scan(false, false, true)}>{!pending && progress}</RefreshSourcesButton>

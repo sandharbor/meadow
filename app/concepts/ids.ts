@@ -120,6 +120,7 @@ export const coreConceptIds = {
   htmlGeneration: "html-generation",
   htmlNode: "html-node",
   images: "images",
+  automaticImageShrinking: "automatic-image-shrinking",
   initialPage: "initial-page",
   labels: "labels",
   linkGap: "link-gap",

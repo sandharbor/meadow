@@ -104,8 +104,18 @@ export const htmlNode = define({
 export const images = define({
   id: id.images, name: "Images", kind: "artifact", searchFacet: true, appAreaIds: area,
   definition: text`Image assets included by generated bundle pages.`,
-  mechanics: [text`Oversized images can be compressed automatically to satisfy output constraints. Embedded images expose fullscreen and Go to page controls on hover or keyboard focus; their dedicated pages include backlinks and a download action.`],
+  mechanics: [text`${link(id.automaticImageShrinking, "Automatic Image Shrinking")} can reduce the size of published copies. Embedded images expose fullscreen and Go to page controls on hover or keyboard focus; their dedicated pages include backlinks and a download action.`],
   interplay: text`${link(id.htmlGeneration, "HTML Generation")} copies or transforms them while retaining page references.`,
+});
+
+export const automaticImageShrinking = define({
+  id: id.automaticImageShrinking, name: "Automatic Image Shrinking", kind: "mechanism", searchFacet: true, appAreaIds: [id.bundleSharing],
+  definition: text`A publishing provider can compress oversized images to meet its output target while preserving the saved generation.`,
+  mechanics: [
+    text`The provider can reuse a compressed copy while its original bytes remain unchanged. The same rule applies to page assets and individual images in ${link(id.sourcesExport, "Sources Export")}.`,
+    text`The published source manifest records the size and checksum of the image as delivered. A local generation keeps its original image and checksum. A downloadable ZIP retains the sanitized files as generated.`,
+  ],
+  interplay: text`${link(id.publishing, "Publishing")} applies the transformation before comparing and uploading files. A ${link(id.meadowBundleStart, "Meadow Bundle")} verifies the bytes it receives.`,
 });
 
 export const openKnowledgeFormat = define({
@@ -127,9 +137,13 @@ export const pdf = define({
 
 export const sourcesExport = define({
   id: id.sourcesExport, name: "Sources Export", kind: "artifact", searchFacet: true, appAreaIds: [id.bundleGeneration, id.bundleSharing],
-  definition: text`A ZIP containing the filtered and sanitized source material selected for a bundle.`,
-  mechanics: [text`It is generated alongside HTML output from the same curated graph.`],
-  interplay: text`It projects ${link(id.bundleCuration, "Bundle Curation")} decisions into a portable artifact delivered through ${link(id.bundleSharing, "Bundle Sharing")}.`,
+  definition: text`The filtered and sanitized source material selected for a bundle, available as individual files or a downloadable ZIP.`,
+  mechanics: [
+    text`Sources ZIP and Source files are independent generation options. Both use the same sanitized pages, portable links, source folders and attachments. The ZIP is for manual download.`,
+    text`The meadowBundleImport feature flag exposes Source files and enables it by default. The bundle can override the global choice. With the flag off, generation omits the files and their manifest even if the saved choice is on.`,
+    text`Generation writes files beneath _mw_assets/cust/source-files/files/ and one manifest.json beside that directory. Each entry records a relative path, byte size and SHA-256 checksum. ${link(id.automaticImageShrinking, "Automatic Image Shrinking")} updates the published manifest to match the delivered bytes.`,
+  ],
+  interplay: text`It projects ${link(id.bundleCuration, "Bundle Curation")} decisions into portable material that ${link(id.bundleSharing, "Bundle Sharing")} can deliver and a ${link(id.meadowBundleStart, "Meadow Bundle")} can import.`,
 });
 
 export const svg = define({
@@ -196,5 +210,5 @@ export const generationRecord = define({
 
 export const generationConcepts = [
   customize, excalidraw, generatedBundleSearch, hooks, tagPageGeneration, generatedPagesDirectory, htmlGeneration, htmlNode,
-  images, openKnowledgeFormat, pdf, sourcesExport, svg, versioning, frozenVersion, restoringFrozenVersion, generationRecord,
+  images, automaticImageShrinking, openKnowledgeFormat, pdf, sourcesExport, svg, versioning, frozenVersion, restoringFrozenVersion, generationRecord,
 ] as const;

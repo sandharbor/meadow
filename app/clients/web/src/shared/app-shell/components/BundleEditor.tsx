@@ -149,6 +149,7 @@ const BundleEditor: React.FC = () => {
   const [globalGenerationHoverPreviewEnabled, setGlobalGenerationHoverPreviewEnabled] = useState(false);
   const [globalGenerationFolderNavigationEnabled, setGlobalGenerationFolderNavigationEnabled] = useState(false);
   const [globalGenerationSourcesExportEnabled, setGlobalGenerationSourcesExportEnabled] = useState(false);
+  const [globalGenerationSourceFilesEnabled, setGlobalGenerationSourceFilesEnabled] = useState(true);
   const [globalGenerationOpenKnowledgeFormatEnabled, setGlobalGenerationOpenKnowledgeFormatEnabled] = useState(false);
   const [globalGenerationSpacedRepetitionEnabled, setGlobalGenerationSpacedRepetitionEnabled] = useState(false);
   const [globalGenerationSpacedRepetitionTags, setGlobalGenerationSpacedRepetitionTags] = useState<string[]>([]);
@@ -161,6 +162,7 @@ const BundleEditor: React.FC = () => {
   const [bundleGenerationHoverPreviewSetting, setBundleGenerationHoverPreviewSetting] = useState<OverrideSetting>('inherit');
   const [bundleGenerationFolderNavigationSetting, setBundleGenerationFolderNavigationSetting] = useState<OverrideSetting>('inherit');
   const [bundleGenerationSourcesExportSetting, setBundleGenerationSourcesExportSetting] = useState<OverrideSetting>('inherit');
+  const [bundleGenerationSourceFilesSetting, setBundleGenerationSourceFilesSetting] = useState<OverrideSetting>('inherit');
   const [bundleGenerationOpenKnowledgeFormatSetting, setBundleGenerationOpenKnowledgeFormatSetting] = useState<OverrideSetting>('inherit');
   const [bundleGenerationSpacedRepetitionSetting, setBundleGenerationSpacedRepetitionSetting] = useState<OverrideSetting>('inherit');
   const [bundleGenerationSpacedRepetitionTags, setBundleGenerationSpacedRepetitionTags] = useState<string[] | null>(null);
@@ -294,6 +296,7 @@ const BundleEditor: React.FC = () => {
         setBundleGenerationHoverPreviewSetting(toSetting(config.generationHoverPreviewEnabled));
         setBundleGenerationFolderNavigationSetting(toSetting(config.generationFolderNavigationEnabled));
         setBundleGenerationSourcesExportSetting(toSetting(config.generationMarkdownZipEnabled));
+        setBundleGenerationSourceFilesSetting(toSetting(config.generationSourceFilesEnabled));
         setBundleGenerationOpenKnowledgeFormatSetting(toSetting(config.generationOpenKnowledgeFormatEnabled));
         setBundleGenerationSpacedRepetitionSetting(toSetting(config.generationSpacedRepetitionEnabled));
         setBundleGenerationSpacedRepetitionTags(
@@ -322,6 +325,7 @@ const BundleEditor: React.FC = () => {
         generationHoverPreviewEnabled?: boolean;
         generationFolderNavigationEnabled?: boolean;
         generationMarkdownZipEnabled?: boolean;
+        generationSourceFilesEnabled?: boolean;
         generationOpenKnowledgeFormatEnabled?: boolean;
         generationSpacedRepetitionEnabled?: boolean;
         generationSpacedRepetitionTags?: string[];
@@ -333,6 +337,7 @@ const BundleEditor: React.FC = () => {
         setGlobalGenerationHoverPreviewEnabled(cfg.generationHoverPreviewEnabled === true);
         setGlobalGenerationFolderNavigationEnabled(cfg.generationFolderNavigationEnabled === true);
         setGlobalGenerationSourcesExportEnabled(cfg.generationMarkdownZipEnabled === true);
+        setGlobalGenerationSourceFilesEnabled(cfg.generationSourceFilesEnabled !== false);
         setGlobalGenerationOpenKnowledgeFormatEnabled(cfg.generationOpenKnowledgeFormatEnabled === true);
         setGlobalGenerationSpacedRepetitionEnabled(cfg.generationSpacedRepetitionEnabled === true);
         setGlobalGenerationSpacedRepetitionTags(
@@ -734,7 +739,7 @@ const BundleEditor: React.FC = () => {
   };
 
   // Update a bundle-level override (inherit/enable/disable) - just persist to server
-  const handleBundleGenerationOptionChange = async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => {
+  const handleBundleGenerationOptionChange = async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => {
     if (!slug) return;
 
     // Update local state immediately
@@ -751,6 +756,8 @@ const BundleEditor: React.FC = () => {
       setBundleGenerationSearchSetting(setting);
     } else if (option === 'folderNavigation') {
       setBundleGenerationFolderNavigationSetting(setting);
+    } else if (option === 'sourceFiles') {
+      setBundleGenerationSourceFilesSetting(setting);
     } else if (option === 'sourcesExport') {
       setBundleGenerationSourcesExportSetting(setting);
     } else if (option === 'openKnowledgeFormat') {
@@ -772,6 +779,7 @@ const BundleEditor: React.FC = () => {
       hoverPreview: { generationHoverPreviewEnabled: settingToPayload(setting) },
       folderNavigation: { generationFolderNavigationEnabled: settingToPayload(setting) },
       sourcesExport: { generationMarkdownZipEnabled: settingToPayload(setting) },
+      sourceFiles: { generationSourceFilesEnabled: settingToPayload(setting) },
       openKnowledgeFormat: { generationOpenKnowledgeFormatEnabled: settingToPayload(setting) },
       spacedRepetition: { generationSpacedRepetitionEnabled: settingToPayload(setting) },
     };
@@ -789,7 +797,7 @@ const BundleEditor: React.FC = () => {
   };
 
   // Update a global default - just persist to server
-  const handleGlobalGenerationOptionChange = async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => {
+  const handleGlobalGenerationOptionChange = async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => {
     // Update local state immediately
     if (option === 'breadcrumbs') setGlobalGenerationBreadcrumbsEnabled(enabled);
     if (option === 'backlinks') setGlobalGenerationBacklinksEnabled(enabled);
@@ -798,6 +806,7 @@ const BundleEditor: React.FC = () => {
     if (option === 'hoverPreview') setGlobalGenerationHoverPreviewEnabled(enabled);
     if (option === 'folderNavigation') setGlobalGenerationFolderNavigationEnabled(enabled);
     if (option === 'sourcesExport') setGlobalGenerationSourcesExportEnabled(enabled);
+    if (option === 'sourceFiles') setGlobalGenerationSourceFilesEnabled(enabled);
     if (option === 'openKnowledgeFormat') setGlobalGenerationOpenKnowledgeFormatEnabled(enabled);
     if (option === 'spacedRepetition') setGlobalGenerationSpacedRepetitionEnabled(enabled);
 
@@ -809,6 +818,7 @@ const BundleEditor: React.FC = () => {
       hoverPreview: { generationHoverPreviewEnabled: enabled },
       folderNavigation: { generationFolderNavigationEnabled: enabled },
       sourcesExport: { generationMarkdownZipEnabled: enabled },
+      sourceFiles: { generationSourceFilesEnabled: enabled },
       openKnowledgeFormat: { generationOpenKnowledgeFormatEnabled: enabled },
       spacedRepetition: { generationSpacedRepetitionEnabled: enabled },
     };
@@ -830,6 +840,7 @@ const BundleEditor: React.FC = () => {
           generationHoverPreviewEnabled?: boolean;
           generationFolderNavigationEnabled?: boolean;
           generationMarkdownZipEnabled?: boolean;
+          generationSourceFilesEnabled?: boolean;
           generationOpenKnowledgeFormatEnabled?: boolean;
           generationSpacedRepetitionEnabled?: boolean;
           generationSpacedRepetitionTags?: string[];
@@ -841,6 +852,7 @@ const BundleEditor: React.FC = () => {
         setGlobalGenerationHoverPreviewEnabled(cfg.generationHoverPreviewEnabled === true);
         setGlobalGenerationFolderNavigationEnabled(cfg.generationFolderNavigationEnabled === true);
         setGlobalGenerationSourcesExportEnabled(cfg.generationMarkdownZipEnabled === true);
+        setGlobalGenerationSourceFilesEnabled(cfg.generationSourceFilesEnabled !== false);
         setGlobalGenerationOpenKnowledgeFormatEnabled(cfg.generationOpenKnowledgeFormatEnabled === true);
         setGlobalGenerationSpacedRepetitionEnabled(cfg.generationSpacedRepetitionEnabled === true);
         setGlobalGenerationSpacedRepetitionTags(
@@ -1260,6 +1272,7 @@ const BundleEditor: React.FC = () => {
           hoverPreviewEnabled: globalGenerationHoverPreviewEnabled,
           folderNavigationEnabled: globalGenerationFolderNavigationEnabled,
           sourcesExportEnabled: globalGenerationSourcesExportEnabled,
+          sourceFilesEnabled: globalGenerationSourceFilesEnabled,
           openKnowledgeFormatEnabled: globalGenerationOpenKnowledgeFormatEnabled,
           spacedRepetitionEnabled: globalGenerationSpacedRepetitionEnabled,
         }}
@@ -1271,6 +1284,7 @@ const BundleEditor: React.FC = () => {
           hoverPreviewSetting: bundleGenerationHoverPreviewSetting,
           folderNavigationSetting: bundleGenerationFolderNavigationSetting,
           sourcesExportSetting: bundleGenerationSourcesExportSetting,
+          sourceFilesSetting: bundleGenerationSourceFilesSetting,
           openKnowledgeFormatSetting: bundleGenerationOpenKnowledgeFormatSetting,
           spacedRepetitionSetting: bundleGenerationSpacedRepetitionSetting,
         }}

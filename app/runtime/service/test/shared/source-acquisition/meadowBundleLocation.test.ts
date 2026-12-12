@@ -4,61 +4,41 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
-import { localArchivePath, remoteArchiveUrl, resolveMeadowBundleLocation } from '../../../src/shared/source-acquisition/meadowBundleLocation.js';
-
-const temporary: string[] = [];
-afterEach(() => { for (const item of temporary.splice(0)) fs.rmSync(item, { recursive: true, force: true }); });
-
-function manifestUrl(input: string): string {
-  const location = resolveMeadowBundleLocation(input);
-  if (location.kind !== 'remote-site') throw new Error(`Expected a site, got ${location.kind}`);
-  return location.manifestUrl.href;
-}
+import { describe, expect, it } from 'vitest';
+import { resolveMeadowBundleLocation } from '../../../src/shared/source-acquisition/meadowBundleLocation.js';
+import { validateManifest } from '../../../src/shared/sourceFilesManifest.js';
 
 describe('Meadow bundle input resolution', () => {
-  it('finds the Sources Export manifest relative to a published site, keeping path prefixes', () => {
-    expect(manifestUrl('https://example.com')).toBe('https://example.com/_mw_assets/cust/sources-export/sources-export-manifest.json');
-    expect(manifestUrl('https://example.com/team/notes')).toBe('https://example.com/team/notes/_mw_assets/cust/sources-export/sources-export-manifest.json');
-    expect(manifestUrl('https://example.com/team/notes/')).toBe('https://example.com/team/notes/_mw_assets/cust/sources-export/sources-export-manifest.json');
-    expect(manifestUrl('https://example.com/team/notes/index.html?view=1#top')).toBe('https://example.com/team/notes/_mw_assets/cust/sources-export/sources-export-manifest.json');
+  it('keeps site prefixes and recognizes versioned entry pages in nested directories', () => {
+    for (const suffix of ['', '/', '/index.html?view=1#top']) {
+      expect(resolveMeadowBundleLocation('https://example.com/team/notes' + suffix).href).toBe('https://example.com/team/notes/');
+    }
+    expect(resolveMeadowBundleLocation('https://example.com/team/notes-v123456/docs/Start.html').href).toBe('https://example.com/team/notes-v123456/');
   });
 
-  it('resolves the archive beside the manifest, under the same prefix', () => {
-    const manifest = new URL('https://example.com/team/notes/_mw_assets/cust/sources-export/sources-export-manifest.json');
-    expect(remoteArchiveUrl(manifest, JSON.stringify({ zipFilename: 'sources-export-abc123.zip' })).href)
-      .toBe('https://example.com/team/notes/_mw_assets/cust/sources-export/sources-export-abc123.zip');
-  });
-
-  it('reads a direct ZIP URL without looking for a manifest', () => {
-    expect(resolveMeadowBundleLocation('http://127.0.0.1:9000/prefix/archive.ZIP')).toMatchObject({ kind: 'remote-zip' });
-  });
-
-  it('treats a local folder as a published site and a local ZIP as the archive', () => {
+  it('accepts local site folders and refuses direct ZIP inputs and unsupported protocols', () => {
     const site = fs.mkdtempSync(path.join(os.tmpdir(), 'meadow-site-'));
-    temporary.push(site);
-    const archive = path.join(site, 'bundle.zip');
-    fs.writeFileSync(archive, '');
-    expect(resolveMeadowBundleLocation(site)).toEqual({ kind: 'local-site', manifestPath: path.join(site, '_mw_assets/cust/sources-export/sources-export-manifest.json') });
-    expect(resolveMeadowBundleLocation(archive)).toEqual({ kind: 'local-zip', archivePath: archive });
-    expect(resolveMeadowBundleLocation(pathToFileURL(archive).href)).toEqual({ kind: 'local-zip', archivePath: archive });
-    fs.writeFileSync(path.join(site, 'notes.txt'), '');
-    expect(() => resolveMeadowBundleLocation(path.join(site, 'notes.txt'))).toThrow(/neither a ZIP archive nor a published Meadow site folder/);
+    try {
+      const archive = path.join(site, 'bundle.zip');
+      fs.writeFileSync(archive, '');
+      expect(resolveMeadowBundleLocation(pathToFileURL(site).href)).toEqual(resolveMeadowBundleLocation(site));
+      for (const input of [archive, pathToFileURL(archive).href, 'https://example.com/notes.ZIP?download=1', 'ftp://example.com', '', 'relative/site']) {
+        expect(() => resolveMeadowBundleLocation(input)).toThrow();
+      }
+    } finally { fs.rmSync(site, { recursive: true }); }
   });
+});
 
-  it('explains unsupported or incomplete inputs', () => {
-    expect(() => resolveMeadowBundleLocation('  ')).toThrow(/Enter a Meadow bundle URL or path/);
-    expect(() => resolveMeadowBundleLocation('relative/bundle.zip')).toThrow(/absolute path/);
-    expect(() => resolveMeadowBundleLocation('ftp://example.com/bundle.zip')).toThrow(/not ftp/);
-    expect(() => resolveMeadowBundleLocation('/definitely/not/here.zip')).toThrow(/Nothing exists/);
+describe('Source manifest validation', () => {
+  const file = { path: 'notes/a.md', size: 1, sha256: '0'.repeat(64) };
+  const manifest = { version: 1, bundleFolderName: 'site', files: [file] };
+  it.each(['', '/root', '..', 'a//b', 'a/./b', 'a/../b', 'a\\b', 'C:/file', 'a\0b', 'https://other'])('rejects unsafe file %j', name => {
+    expect(() => validateManifest({ ...manifest, files: [{ ...file, path: name }] })).toThrow(/Unsafe path/);
   });
-
-  it('rejects malformed manifests and archive names that leave the manifest folder', () => {
-    const manifest = '/site/_mw_assets/cust/sources-export/sources-export-manifest.json';
-    expect(() => localArchivePath(manifest, '{')).toThrow(/not valid JSON/);
-    expect(() => localArchivePath(manifest, '{}')).toThrow(/does not name a ZIP archive/);
-    expect(() => localArchivePath(manifest, JSON.stringify({ zipFilename: '../../secret.zip' }))).toThrow(/outside its folder/);
-    expect(() => localArchivePath(manifest, JSON.stringify({ zipFilename: 'https://elsewhere.example/a.zip' }))).toThrow(/outside its folder/);
-    expect(localArchivePath(manifest, JSON.stringify({ zipFilename: 'sources-export-1.zip' }))).toBe('/site/_mw_assets/cust/sources-export/sources-export-1.zip');
+  it('rejects ambiguous filenames, malformed metadata, ZIP manifests and oversized sets', () => {
+    for (const files of [[file, { ...file, path: 'NOTES/A.md' }], [{ ...file, size: -1 }], [{ ...file, size: 2 ** 31 + 1 }], [{ ...file, sha256: 'bad' }]]) {
+      expect(() => validateManifest({ ...manifest, files })).toThrow();
+    }
+    expect(() => validateManifest({ zipFilename: 'bundle.zip' })).toThrow(/enable source files/i);
   });
 });

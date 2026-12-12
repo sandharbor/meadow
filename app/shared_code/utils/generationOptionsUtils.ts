@@ -26,6 +26,7 @@ export interface EffectiveGenerationOptions {
   folderNavigationEnabled: boolean;
   folderNavigationDefaultOpen: boolean;
   sourcesExportEnabled: boolean;
+  sourceFilesEnabled: boolean;
   openKnowledgeFormatEnabled: boolean;
   spacedRepetitionEnabled: boolean;
   spacedRepetitionTags: string[];
@@ -44,7 +45,8 @@ export interface EffectiveGenerationOptions {
  */
 export function resolveEffectiveGenerationOptions(
   appConfig: AppConfig | undefined,
-  bundleConfig: BundleConfig | undefined
+  bundleConfig: BundleConfig | undefined,
+  meadowBundleImport = false,
 ): EffectiveGenerationOptions {
   const breadcrumbsEnabled = (bundleConfig?.generationBreadcrumbsEnabled ?? appConfig?.generationBreadcrumbsEnabled) !== false;
   const backlinksEnabled = (bundleConfig?.generationBacklinksEnabled ?? appConfig?.generationBacklinksEnabled) !== false;
@@ -55,6 +57,7 @@ export function resolveEffectiveGenerationOptions(
   const folderNavigationEnabled = (bundleConfig?.generationFolderNavigationEnabled ?? appConfig?.generationFolderNavigationEnabled) === true;
   const folderNavigationDefaultOpen = (bundleConfig?.generationFolderNavigationDefaultOpen ?? appConfig?.generationFolderNavigationDefaultOpen) !== false;
   const sourcesExportEnabled = (bundleConfig?.generationMarkdownZipEnabled ?? appConfig?.generationMarkdownZipEnabled) === true;
+  const sourceFilesEnabled = meadowBundleImport && (bundleConfig?.generationSourceFilesEnabled ?? appConfig?.generationSourceFilesEnabled) !== false;
   const openKnowledgeFormatEnabled = bundleConfig?.generationOpenKnowledgeFormatEnabled === true;
   const spacedRepetitionEnabled = (bundleConfig?.generationSpacedRepetitionEnabled ?? appConfig?.generationSpacedRepetitionEnabled) === true;
   const spacedRepetitionTags = bundleConfig?.generationSpacedRepetitionTags
@@ -64,5 +67,5 @@ export function resolveEffectiveGenerationOptions(
   const baseStyleCssDisabled = (bundleConfig?.disableBaseStyleCss ?? appConfig?.disableBaseStyleCss) === true;
   const baseJavascriptJsDisabled = (bundleConfig?.disableBaseJavascriptJs ?? appConfig?.disableBaseJavascriptJs) === true;
 
-  return { breadcrumbsEnabled, backlinksEnabled, tagsEnabled, searchEnabled, hoverPreviewEnabled, folderNavigationEnabled, folderNavigationDefaultOpen, sourcesExportEnabled, openKnowledgeFormatEnabled, spacedRepetitionEnabled, spacedRepetitionTags, baseStyleCssDisabled, baseJavascriptJsDisabled };
+  return { breadcrumbsEnabled, backlinksEnabled, tagsEnabled, searchEnabled, hoverPreviewEnabled, folderNavigationEnabled, folderNavigationDefaultOpen, sourcesExportEnabled, sourceFilesEnabled, openKnowledgeFormatEnabled, spacedRepetitionEnabled, spacedRepetitionTags, baseStyleCssDisabled, baseJavascriptJsDisabled };
 }

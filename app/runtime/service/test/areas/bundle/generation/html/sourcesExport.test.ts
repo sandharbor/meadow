@@ -15,6 +15,9 @@ limitations under the License.
 */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { createHash } from 'node:crypto';
+import { acquireMeadowBundle } from '../../../../../src/shared/source-acquisition/meadowBundleAcquisition.js';
+import { updateBundleConfig } from '../../../../../src/shared/utils/bundleConfigUtils.js';
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
@@ -122,6 +125,42 @@ describe('sources export filtering', () => {
     expect(json).toBeTruthy();
     return JSON.parse(json || '{}') as { elements: Array<{ id: string; text?: string; originalText?: string; link?: string | null; hasTextLink?: boolean }> };
   }
+
+  it('defaults to individual files only under the flag, matching the sanitized ZIP and supporting a local import', async () => {
+    const output = getGeneratedBundleTestOutputDirectory(bundlePath);
+    const root = path.join(output, '_mw_assets/cust/source-files');
+    const flags = path.join(process.env.MEADOW_HOME_DIRECTORY_OVERRIDE!, 'feature_flags.yaml');
+    await createPreview();
+    expect(fs.existsSync(root)).toBe(false);
+    fs.writeFileSync(flags, 'meadowBundleImport: true');
+    await createPreview();
+    const json = fs.readFileSync(path.join(root, 'manifest.json'), 'utf8');
+    const manifest = JSON.parse(json);
+    const zip = getSourcesExportZipPath();
+    const paths = manifest.files.map((file: { path: string }) => file.path);
+    expect(paths).toContain('main page.md');
+    expect(paths).not.toContain('blacklisted page.md');
+    expect(paths).not.toContain('orphaned page.md');
+    for (const file of manifest.files) {
+      const bytes = fs.readFileSync(path.join(root, 'files', file.path));
+      expect(bytes).toEqual(execFileSync('unzip', ['-p', zip, manifest.bundleFolderName + '/' + file.path]));
+      expect(file.size).toBe(bytes.length);
+      expect(file.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+    }
+    updateBundleConfig(bundlePath, { generationMarkdownZipEnabled: false });
+    await createPreview();
+    expect(fs.existsSync(path.join(output, '_mw_assets/cust/sources-export'))).toBe(false);
+    expect(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8')).toEqual(json);
+    const result = await acquireMeadowBundle({ input: output, importId: 'localimport1' });
+    expect(result.fileCount).toBe(paths.length);
+    updateBundleConfig(bundlePath, { generationSourceFilesEnabled: false });
+    await createPreview();
+    expect(fs.existsSync(root)).toBe(false);
+    fs.writeFileSync(flags, 'meadowBundleImport: false');
+    updateBundleConfig(bundlePath, { generationSourceFilesEnabled: true });
+    await createPreview();
+    expect(fs.existsSync(root)).toBe(false);
+  });
 
   it('should exclude orphaned pages from the intermediate export directory and ZIP', async () => {
     await createPreview();

@@ -89,7 +89,7 @@ function compareRelativePathsTreeOrder(left: string, right: string): number {
   return leftParts.length - rightParts.length;
 }
 
-function collectSourcesExportEntries(
+export function collectSourcesExportEntries(
   scrubbedContentDir: string,
   linkResolutionMaps?: Map<EncodedBundleNodeKey, Record<string, LinkResolvedInfo>>,
   sourceQualified = false,
@@ -129,49 +129,17 @@ function collectSourcesExportEntries(
   return entries;
 }
 
-/**
- * Prepares sorted in-memory export entries from `scrubbedContentDir` and starts
- * writing them to `exportDir` asynchronously so ZIP compression can begin
- * immediately without waiting for staging disk writes or re-walking `exportDir`.
- */
-export function prepareSourcesExportEntriesAsync(
-  scrubbedContentDir: string,
-  exportDir: string,
-  linkResolutionMaps?: Map<EncodedBundleNodeKey, Record<string, LinkResolvedInfo>>,
-  sourceQualified = false,
-  bundleNodeConfigs: BundleNodeConfig[] = [],
-  options?: PrepareSourcesExportOptions,
-): { entries: SourcesExportEntry[]; diskWritePromise: Promise<void> } {
-  const entries = collectSourcesExportEntries(
-    scrubbedContentDir,
-    linkResolutionMaps,
-    sourceQualified,
-    bundleNodeConfigs,
-    options,
-  );
-
-  const diskWritePromise = (async () => {
-    if (!options?.exportDirAlreadyClean && fs.existsSync(exportDir)) {
-      await fs.promises.rm(exportDir, { recursive: true, force: true });
-    }
-    await fs.promises.mkdir(exportDir, { recursive: true });
-    const dirsToCreate = new Set<string>();
-    for (const entry of entries) {
-      const dir = path.dirname(path.join(exportDir, ...entry.relativePath.split('/')));
-      if (dir !== exportDir) dirsToCreate.add(dir);
-    }
-    if (dirsToCreate.size > 0) {
-      await Promise.all([...dirsToCreate].map(dir => fs.promises.mkdir(dir, { recursive: true })));
-    }
-    await Promise.all(
-      entries.map(entry => fs.promises.writeFile(
-        path.join(exportDir, ...entry.relativePath.split('/')),
-        entry.buffer
-      ))
-    );
-  })();
-
-  return { entries, diskWritePromise };
+export async function writeSourcesExportEntries(entries: SourcesExportEntry[], exportDir: string): Promise<void> {
+  await fs.promises.mkdir(exportDir, { recursive: true });
+  const directories = new Set(entries.map(entry => path.dirname(path.join(exportDir, entry.relativePath))));
+  for (const directory of directories) {
+    if (directory !== exportDir) await fs.promises.mkdir(directory, { recursive: true });
+  }
+  // Limit simultaneous open files on large exports.
+  for (let index = 0; index < entries.length; index += 64) {
+    await Promise.all(entries.slice(index, index + 64).map(entry =>
+      fs.promises.writeFile(path.join(exportDir, entry.relativePath), entry.buffer)));
+  }
 }
 
 /**

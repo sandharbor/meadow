@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test, expect } from '../src/run/test-fixtures.js';
 import { Fixture } from '../src/run/workflows.js';
 import { ActionButton, BundleEditorPage, BundleListPage, CreateAndEditBundleModal, Pill, SelectedPageDetailComponent } from '../src/run/pages/index.js';
-import { MeadowBundleArchive, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
+import { MeadowBundleFiles, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
   scenarioSections, meadowBundleStart, mixedStartingSelections, collectionNode, bundleSource, tracking,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
@@ -16,7 +16,7 @@ test.use({ bundleMode: ['meadow-bundle', 'mixed-starts'] });
 test.use({ fixtureHome: Fixture.MultiSource });
 
 const name = linkedScenarioName(conceptText`A Meadow bundle and a local folder combine as separate sources`);
-const description = linkedScenarioDescription(conceptText`Combine a local folder with a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} imported from its archive URL, then start from a page in one and a folder in the other with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}. Both contain pages with the same names; they stay separate and are curated independently.`);
+const description = linkedScenarioDescription(conceptText`Combine a local folder with a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} imported from its site URL, then start from a page in one and a folder in the other with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}. Both contain pages with the same names; they stay separate and are curated independently.`);
 const sections = scenarioSections({
   registerSources: { type: 'setup', text: conceptText`Under Multiple sources, add a local folder and import a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} as a second ${conceptLink(bundleSource.id, 'Source')}. Its suggested name stays distinct from the local one.` },
   chooseStarts: { type: 'test', text: conceptText`Order the starts: a page from the local folder, then a folder inside the imported bundle, as ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}.` },
@@ -29,8 +29,8 @@ test(name.name, { annotation: [
   { type: 'scenario-id', description: '8b2e64d1-93a7-4f0c-b5d8-71c4e9a3f206' },
   name.annotation, description.annotation, areas.annotation, sections.annotation,
 ] }, async ({ sourceCommand, page, testServer, checkpoint, assertMeadowHomeState }) => {
-  const archive = MeadowBundleArchive.canonical();
-  const site = await MeadowBundleSite.publish(archive, { prefix: '/published/research/', transferMs: 600 });
+  const bundleFiles = MeadowBundleFiles.canonical();
+  const site = await MeadowBundleSite.publish(bundleFiles, { prefix: '/published/research/', transferMs: 600 });
   const slug = 'combined-notes';
   try {
     const { create } = await test.step(sections.steps.registerSources, async () => {
@@ -41,8 +41,8 @@ test(name.name, { annotation: [
       await sourceCommand(() => create.chooseEntryStrategy('Multiple sources'));
       await sourceCommand(() => create.fillBundleHomeTitle('Combined notes'));
       await sourceCommand(() => create.addLocalSource(1, 'notebook', path.join(testServer.sourceGraphsDir, 'field-notebook')));
-      await sourceCommand(() => create.addMeadowBundleSource(2, site.archiveUrl));
-      await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: archive.bundleFolderName, fileCount: 11, folders: ['sources/notes', 'sources/reference', 'sources/research'] }));
+      await sourceCommand(() => create.addMeadowBundleSource(2, site.siteUrl));
+      await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: bundleFiles.bundleFolderName, fileCount: 11, folders: ['sources/notes', 'sources/reference', 'sources/research'] }));
       await sourceCommand(() => create.expectSourceName(2, 'multi-source-mixed'));
       await sourceCommand(() => checkpoint('a local folder and an imported Meadow bundle are registered as two sources', { keyFrames: [meadowBundleStart, bundleSource] }));
       return { create };
@@ -90,7 +90,7 @@ test(name.name, { annotation: [
       await sourceCommand(() => checkpoint('tracking the imported overview leaves the local overview untracked', { keyFrames: [tracking] }));
     });
 
-    expect(site.archiveDownloads).toBe(1);
+    expect(site.manifestRequests).toBe(1);
     await sourceCommand(() => assertMeadowHomeState({
       allowedUntracked: [`bundles/${slug}/raw/folder_scope_snapshot.json`],
     }));

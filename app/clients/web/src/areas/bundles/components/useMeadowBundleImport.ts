@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MeadowBundleImportStatus } from '../../../../../../contracts/types/shared/sourcing/meadowBundleImport.js';
+import { useBundleVersionChoice } from '../../../shared/components/useBundleVersionChoice.js';
 import { apiRequest } from '../../../shared/utils/apiClient';
 
 const POLL_INTERVAL_MS = 150;
 
 /** Acquires a Meadow bundle into managed storage and follows its progress until it is ready or fails. */
 export function useMeadowBundleImport(onReady?: (status: MeadowBundleImportStatus) => void) {
+  const { requestWithChoice, versionDialog } = useBundleVersionChoice('create');
   const [status, setStatus] = useState<MeadowBundleImportStatus | null>(null);
   const [requestError, setRequestError] = useState<string | null>(null);
   const generation = useRef(0);
@@ -20,9 +22,7 @@ export function useMeadowBundleImport(onReady?: (status: MeadowBundleImportStatu
     setRequestError(null);
     setStatus({ importId: '', input, stage: 'locating', receivedBytes: 0 });
     try {
-      const response = await apiRequest('bundles/meadow-bundle-imports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input }) });
-      let value = await response.json() as MeadowBundleImportStatus & { error?: string };
-      if (!response.ok) throw new Error(value.error ?? 'Could not start the import.');
+      let value = await requestWithChoice<MeadowBundleImportStatus>('bundles/meadow-bundle-imports', { input });
       while (current === generation.current) {
         setStatus(value);
         if (value.stage === 'ready') { readyCallback.current?.(value); return; }
@@ -37,9 +37,9 @@ export function useMeadowBundleImport(onReady?: (status: MeadowBundleImportStatu
       setStatus(null);
       setRequestError(error instanceof Error ? error.message : String(error));
     }
-  }, []);
+  }, [requestWithChoice]);
 
   const reset = useCallback(() => { generation.current += 1; setStatus(null); setRequestError(null); }, []);
   const active = Boolean(status && status.stage !== 'ready' && status.stage !== 'failed');
-  return { status, requestError, active, start, reset };
+  return { status, requestError, active, start, reset, versionDialog };
 }

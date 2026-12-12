@@ -38,6 +38,7 @@ export interface AppConfig {
   generationFolderNavigationEnabled?: boolean; // Default for whether to render the generated-bundle folder navigation sidebar (default: false)
   generationFolderNavigationDefaultOpen?: boolean; // Initial sidebar state for new visitors (default: open; bundle value overrides global)
   generationMarkdownZipEnabled?: boolean; // Default for whether to generate a downloadable sources ZIP (default: false)
+  generationSourceFilesEnabled?: boolean; // Default for whether to generate individual Meadow source files when available (default: true)
   generationOpenKnowledgeFormatEnabled?: boolean; // Default for whether to generate an Open Knowledge Format bundle (default: false)
   generationSpacedRepetitionEnabled?: boolean; // Default for whether to render client-side spaced repetition widgets (default: false)
   generationSpacedRepetitionTags?: string[]; // Default tags that identify source pages whose SRS prompts should be processed during generation

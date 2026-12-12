@@ -257,6 +257,7 @@ export function updateGenerationOptions(
     generationFolderNavigationEnabled?: boolean | null;
     generationFolderNavigationDefaultOpen?: boolean | null;
     generationMarkdownZipEnabled?: boolean | null;
+    generationSourceFilesEnabled?: boolean | null;
     generationOpenKnowledgeFormatEnabled?: boolean | null;
     generationSpacedRepetitionEnabled?: boolean | null;
     generationSpacedRepetitionTags?: string[] | null;
@@ -283,6 +284,7 @@ export function updateGenerationOptions(
   setOrDelete('generationFolderNavigationEnabled', updates.generationFolderNavigationEnabled);
   setOrDelete('generationFolderNavigationDefaultOpen', updates.generationFolderNavigationDefaultOpen);
   setOrDelete('generationMarkdownZipEnabled', updates.generationMarkdownZipEnabled);
+  setOrDelete('generationSourceFilesEnabled', updates.generationSourceFilesEnabled);
   setOrDelete('generationOpenKnowledgeFormatEnabled', updates.generationOpenKnowledgeFormatEnabled);
   setOrDelete('generationSpacedRepetitionEnabled', updates.generationSpacedRepetitionEnabled);
   setOrDelete(

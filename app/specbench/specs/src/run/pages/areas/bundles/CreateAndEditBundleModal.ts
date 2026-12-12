@@ -240,13 +240,13 @@ export class CreateAndEditBundleModal {
   }
 
   /** States are done, active, failed, or pending. */
-  async expectImportStage(stage: "Locating bundle" | "Downloading" | "Reading local archive" | "Extracting" | "Preparing sources", state: "done" | "active" | "failed" | "pending") {
+  async expectImportStage(stage: "Locating bundle" | "Downloading" | "Reading local files" | "Preparing sources", state: "done" | "active" | "failed" | "pending") {
     await this.expect(this.importStage(stage)).toHaveAttribute("data-state", state);
   }
 
   /** The transfer has visibly started but not finished, with its total size known. */
   async expectTransferInProgress() {
-    const bar = this.createDialog.getByRole("progressbar", { name: "Archive transfer" });
+    const bar = this.createDialog.getByRole("progressbar", { name: "Source files transfer" });
     await this.expect.poll(async () => {
       const received = Number(await bar.getAttribute("aria-valuenow"));
       const total = Number(await bar.getAttribute("aria-valuemax"));

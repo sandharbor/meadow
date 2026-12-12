@@ -1,14 +1,15 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
 import { test, expect } from '../src/run/test-fixtures.js';
-import { BundleListPage, BundleEditorPage, PreviewPublishModal } from '../src/run/pages/index.js';
-import { GeneratedBundleVersions, GeneratedSourcesExport, MeadowBundleArchive, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
+import { BundleListPage, BundleEditorPage, CustomizeTab, PreviewPublishModal } from '../src/run/pages/index.js';
+import { GeneratedBundleVersions, GeneratedSourcesExport, MeadowBundleFiles, MeadowBundleArchive, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
   scenarioSections, mixedStartingSelections, sourcesExport, bundleSource, meadowBundleStart,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
   bundleGeneration, bundleReview,
 } from '../../../concepts/index.js';
 
+test.use({ featureFlags: { meadowBundleImport: false } });
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
@@ -18,7 +19,7 @@ const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Open a bundle with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}: a page in one source and a folder in another, with tracked material spanning three named sources.` },
   generateSourcesZip: { type: 'test', text: conceptText`Generate and save the bundle with ${conceptLink(sourcesExport.id, 'Sources Export')} enabled, producing a ZIP alongside the rendered output.` },
   inspectSourcesZip: { type: 'test', text: conceptText`Inspect the generated ${conceptLink(sourcesExport.id, 'Sources Export')} ZIP itself. Verify its complete file inventory, distinct same-named pages and assets, portable links, and omission of untracked or unrelated files.` },
-  matchCanonicalBundle: { type: 'test', text: conceptText`Compare the generated ZIP with the checked-in archive that ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} scenarios import. They match byte for byte, so those scenarios consume exactly what Meadow publishes.` },
+  matchCanonicalBundle: { type: 'test', text: conceptText`Compare the generated ZIP with the checked-in archive for the same ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} material. The download remains byte-identical.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleReview]);
 
@@ -55,10 +56,14 @@ test(name.name, { annotation: [
     await sourceCommand(() => editor.clickPreview());
     const modal = new PreviewPublishModal(page, expect);
     await sourceCommand(() => modal.waitForPreviewComplete());
+    await sourceCommand(() => modal.openCustomizeSidebar());
+    await sourceCommand(() => new CustomizeTab(page, expect).generationOptions.expectSourceFilesHidden());
+    await sourceCommand(() => modal.closeCustomizeSidebar());
     await sourceCommand(() => modal.clickSaveChanges());
     await sourceCommand(() => modal.waitForSaveComplete());
     const versions = new GeneratedBundleVersions(page, expect, slug);
     const version = await sourceCommand(() => versions.waitForOnlyVersion());
+    expect(MeadowBundleFiles.generatedOutputs(testServer.configDir, slug, version.versionId)).toEqual({ sourceFiles: false, sourcesZip: true });
     const archive = new GeneratedSourcesExport(testServer.configDir, slug, version.versionId);
     expect(archive.downloadFilename).toBe(`${slug}-sources.zip`);
     await sourceCommand(() => modal.clickStep1Review());

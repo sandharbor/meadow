@@ -40,5 +40,5 @@ export { GeneratedSourcesExport } from "./GeneratedSourcesExport.js";
 export { SourceGraphFiles } from "./SourceGraphFiles.js";
 export { MeadowHomeFiles } from "./MeadowHomeFiles.js";
 export { MeadowHomeProviderSettings } from "./MeadowHomeProviderSettings.js";
-export { MeadowBundleArchive, type MeadowBundleArchiveChanges } from "./MeadowBundleArchive.js";
-export { MeadowBundleSite, type MeadowBundleSiteOptions } from "./MeadowBundleSite.js";
+export { MeadowBundleArchive } from "./MeadowBundleArchive.js";
+export { MeadowBundleFiles, MeadowBundleSite, type MeadowBundleSiteOptions } from "./MeadowBundleSite.js";

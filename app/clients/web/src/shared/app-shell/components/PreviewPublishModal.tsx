@@ -150,6 +150,7 @@ interface PreviewPublishModalProps {
     hoverPreviewEnabled: boolean;
     folderNavigationEnabled: boolean;
     sourcesExportEnabled: boolean;
+    sourceFilesEnabled: boolean;
     openKnowledgeFormatEnabled: boolean;
     spacedRepetitionEnabled: boolean;
   };
@@ -161,13 +162,14 @@ interface PreviewPublishModalProps {
     hoverPreviewSetting: OverrideSetting;
     folderNavigationSetting: OverrideSetting;
     sourcesExportSetting: OverrideSetting;
+    sourceFilesSetting: OverrideSetting;
     openKnowledgeFormatSetting: OverrideSetting;
     spacedRepetitionSetting: OverrideSetting;
   };
   globalSrsTags: string[];
   bundleSrsTagsOverride: string[] | null;
-  onGlobalGenerationOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => Promise<void>;
-  onBundleGenerationOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => Promise<void>;
+  onGlobalGenerationOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => Promise<void>;
+  onBundleGenerationOptionChange: (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => Promise<void>;
   onGlobalSrsTagsChange: (tags: string[]) => Promise<void>;
   onBundleSrsTagsChange: (tags: string[] | null) => Promise<void>;
   onBundleOkfLogSettingsChange: (settings: OpenKnowledgeFormatSettings) => Promise<void>;
@@ -1009,12 +1011,12 @@ const PreviewPublishModal: React.FC<PreviewPublishModalProps> = ({
   }, []);
 
   // Wrappers for option changes that trigger regeneration
-  const handleGlobalOptionChange = useCallback(async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => {
+  const handleGlobalOptionChange = useCallback(async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', enabled: boolean) => {
     await onGlobalGenerationOptionChange(option, enabled);
     await regeneratePreviewAndReload();
   }, [onGlobalGenerationOptionChange, regeneratePreviewAndReload]);
 
-  const handleBundleOptionChange = useCallback(async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => {
+  const handleBundleOptionChange = useCallback(async (option: 'breadcrumbs' | 'backlinks' | 'tags' | 'search' | 'hoverPreview' | 'folderNavigation' | 'sourcesExport' | 'sourceFiles' | 'openKnowledgeFormat' | 'spacedRepetition', setting: OverrideSetting) => {
     await onBundleGenerationOptionChange(option, setting);
     await regeneratePreviewAndReload();
   }, [onBundleGenerationOptionChange, regeneratePreviewAndReload]);

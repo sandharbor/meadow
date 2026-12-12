@@ -32,9 +32,9 @@ export interface BundleSource {
 /** Where an imported Meadow bundle came from and which managed copy holds it. */
 export interface MeadowBundleAcquisition {
   kind: 'meadow-bundle';
-  /** The published-site URL, ZIP URL, published-site directory, or ZIP path the user supplied. */
+  /** The published-site URL or directory the user supplied. */
   input: string;
-  /** Stable managed-copy identity; independent of the archive's content hash. */
+  /** Stable managed-copy identity; independent of the published contents. */
   importId: string;
 }
 
@@ -79,6 +79,7 @@ export interface BundleConfig {
   generationFolderNavigationDefaultOpen?: boolean; // Initial sidebar state for new visitors (default: open; bundle value overrides global)
   allowImagesToExtendToFrontier?: boolean; // Whether images linked from frontier-edge pages should be included (overrides app setting)
   generationMarkdownZipEnabled?: boolean; // Whether to generate a downloadable sources ZIP (default: false)
+  generationSourceFilesEnabled?: boolean; // Whether to generate individual Meadow source files when available (default: true)
   generationOpenKnowledgeFormatEnabled?: boolean; // Whether to generate an Open Knowledge Format bundle (default: false)
   generationOpenKnowledgeFormatIndexMode?: 'generated' | 'trackedPage'; // Bundle-specific OKF index.md source selection
   generationOpenKnowledgeFormatIndexSourcePath?: string; // Source-graph-relative path used when OKF index mode is trackedPage

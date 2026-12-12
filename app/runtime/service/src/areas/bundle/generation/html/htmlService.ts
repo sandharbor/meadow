@@ -89,7 +89,9 @@ import {
   writeSourcesExportManifest
 } from '../../../../shared/utils/zipUtils.js';
 import { backfillSrsGuidsInMarkdownDirectory, prepareSrsRenderSourceDirectory, type PreparedSrsMarkdownResult } from '../render-source/srsMarkdown.js';
-import { prepareSourcesExportEntriesAsync } from '../sources-export/sourcesExport.js';
+import { loadFeatureFlags } from '../../../../../../../shared_code/utils/featureFlags.js';
+import { checksum, MAX_MANIFEST_BYTES, SOURCE_FILES_DIRECTORY, SOURCE_FILES_MANIFEST, validateManifest } from '../../../../shared/sourceFilesManifest.js';
+import { collectSourcesExportEntries, writeSourcesExportEntries } from '../sources-export/sourcesExport.js';
 import {
   cleanupPublishedOpenKnowledgeFormatArtifacts,
   generatePublishedOpenKnowledgeFormatArtifacts
@@ -567,7 +569,7 @@ async function renderBundleHtml(
   let appConfig!: ReturnType<typeof loadAppConfig>;
   const generationOptions = timeSync('bundle.generation.stage', { ...timingLabels, stage: 'resolve_generation_options' }, () => {
     appConfig = loadAppConfig(getConfigDirectory());
-    return resolveEffectiveGenerationOptions(appConfig, bundleConfig);
+    return resolveEffectiveGenerationOptions(appConfig, bundleConfig, loadFeatureFlags(getConfigDirectory()).meadowBundleImport);
   });
 
   let backfillSrsResult: PreparedSrsMarkdownResult | null = null;
@@ -1244,50 +1246,47 @@ async function renderBundleHtml(
   });
   const linksConfigIndex = getBundleNodeConfigIndex(bundleNodeConfigsArrayForLinks);
 
-  // Generate sources export ZIP if enabled. Prepare the export directory now,
-  // then overlap async ZIP compression + manifest writing with page rendering.
+  // Both outputs consume the same sanitized bytes, including portable links and attachments.
+  const sourceFilesDir = path.join(generatedHtmlDirectory, SOURCE_FILES_DIRECTORY);
+  const sourcesExportDir = BundleConfigPaths.getSourcesExportDir(bundleDirectory);
+  const sourcesExportOutputDir = path.join(assetsDirectory, CUSTOMIZATION_ASSETS_DIRECTORY, SOURCES_EXPORT_ASSETS_DIRECTORY);
+  timeSync('bundle.generation.stage', { ...timingLabels, stage: 'sources_export_cleanup' }, () => {
+    for (const dir of [sourceFilesDir, sourcesExportOutputDir, path.join(assetsDirectory, 'md-export'), path.join(bundleDirectory, 'build', 'markdown_export')]) {
+      if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+    }
+    discardDirectory(sourcesExportDir);
+  });
+
   let sourcesExportEnabled = false;
   let sourcesExportZipActive = false;
   let sourcesExportZipPromise: Promise<void> | null = null;
-  if (generationOptions.sourcesExportEnabled) {
+  if (generationOptions.sourcesExportEnabled || generationOptions.sourceFilesEnabled) {
     const sourcesExportStart = performance.now();
-    try {
-      const sourcesExportDir = BundleConfigPaths.getSourcesExportDir(bundleDirectory);
-      const legacySourcesExportDir = path.join(bundleDirectory, 'build', 'markdown_export');
-      const legacySourcesExportOutputDir = path.join(assetsDirectory, 'md-export');
-      discardDirectory(sourcesExportDir);
-      if (fs.existsSync(legacySourcesExportDir)) {
-        fs.rmSync(legacySourcesExportDir, { recursive: true, force: true });
-      }
-      if (fs.existsSync(legacySourcesExportOutputDir)) {
-        fs.rmSync(legacySourcesExportOutputDir, { recursive: true, force: true });
-      }
-      const { entries: exportedEntries, diskWritePromise } = prepareSourcesExportEntriesAsync(
-        scrubbedSourceContentDirectory,
-        sourcesExportDir,
-        allLinkResolutionMaps,
-        Boolean(bundleConfig.sources),
-        bundleNodeConfigsArray,
-        {
-          scrubbedMarkdownByRelPath: scrubResult?.scrubbedMarkdownByRelPath,
-          exportDirAlreadyClean: true,
-        }
-      );
-      diskWritePromise.catch(() => undefined);
+    const exportedEntries = collectSourcesExportEntries(
+      scrubbedSourceContentDirectory, allLinkResolutionMaps, Boolean(bundleConfig.sources),
+      bundleNodeConfigsArray, { scrubbedMarkdownByRelPath: scrubResult?.scrubbedMarkdownByRelPath },
+    );
+    const sourcesExportSlug = getArtifactArchiveSlug(bundleDirectory, bundleConfig);
+    if (generationOptions.sourceFilesEnabled) {
+      const files = exportedEntries.map(({ relativePath, buffer }) => ({
+        path: relativePath, sha256: checksum(buffer), size: buffer.length,
+      })).sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+      const manifest = { version: 1, bundleFolderName: sourcesExportSlug, files };
+      validateManifest(manifest);
+      const json = JSON.stringify(manifest);
+      if (Buffer.byteLength(json) > MAX_MANIFEST_BYTES) throw new Error('The source files manifest exceeds the supported size.');
+      await writeSourcesExportEntries(exportedEntries, path.join(sourceFilesDir, 'files'));
+      await fs.promises.writeFile(path.join(generatedHtmlDirectory, SOURCE_FILES_MANIFEST), json);
+    }
 
-      const sourcesExportOutputDir = path.join(
-        assetsDirectory,
-        CUSTOMIZATION_ASSETS_DIRECTORY,
-        SOURCES_EXPORT_ASSETS_DIRECTORY
-      );
+    if (generationOptions.sourcesExportEnabled) {
       fs.mkdirSync(sourcesExportOutputDir, { recursive: true });
-      const sourcesExportSlug = getArtifactArchiveSlug(bundleDirectory, bundleConfig);
       sourcesExportEnabled = true;
       sourcesExportZipActive = true;
       sourcesExportZipPromise = (async () => {
         try {
           const [, zipResult] = await Promise.all([
-            diskWritePromise,
+            writeSourcesExportEntries(exportedEntries, sourcesExportDir),
             createSourcesExportZip(sourcesExportDir, sourcesExportOutputDir, {
               archiveRootDirectory: sourcesExportSlug,
               preloadedEntries: exportedEntries,
@@ -1308,34 +1307,9 @@ async function renderBundleHtml(
           recordStageTiming('sources_export', sourcesExportStart);
         }
       })();
-    } catch (error) {
-      logger.error(`Error generating sources export ZIP: ${String(error)}`);
+    } else {
       recordStageTiming('sources_export', sourcesExportStart);
     }
-  } else {
-    timeSync('bundle.generation.stage', { ...timingLabels, stage: 'sources_export_cleanup' }, () => {
-      const sourcesExportOutputDir = path.join(
-        assetsDirectory,
-        CUSTOMIZATION_ASSETS_DIRECTORY,
-        SOURCES_EXPORT_ASSETS_DIRECTORY
-      );
-      if (fs.existsSync(sourcesExportOutputDir)) {
-        fs.rmSync(sourcesExportOutputDir, { recursive: true, force: true });
-      }
-      const legacySourcesExportOutputDir = path.join(assetsDirectory, 'md-export');
-      if (fs.existsSync(legacySourcesExportOutputDir)) {
-        fs.rmSync(legacySourcesExportOutputDir, { recursive: true, force: true });
-      }
-      // Clean up intermediate directory if it exists
-      const sourcesExportDir = BundleConfigPaths.getSourcesExportDir(bundleDirectory);
-      if (fs.existsSync(sourcesExportDir)) {
-        fs.rmSync(sourcesExportDir, { recursive: true, force: true });
-      }
-      const legacySourcesExportDir = path.join(bundleDirectory, 'build', 'markdown_export');
-      if (fs.existsSync(legacySourcesExportDir)) {
-        fs.rmSync(legacySourcesExportDir, { recursive: true, force: true });
-      }
-    });
   }
 
   let openKnowledgeFormatEnabled = false;
@@ -2533,9 +2507,9 @@ async function renderBundleHtml(
 
   emitProgress({ stage: 'complete', message: 'HTML render complete', current: renderedOrSkipped, total: totalToRender, percent: 100 });
 
-  // Archives carry every admitted source file; otherwise only rendered nodes are included.
+  // Source exports and archives carry every admitted source file; otherwise only rendered nodes are included.
   const renderedBundleNodeIds = new Set(bundleNodeConfigsArrayForLinks.map(conf => conf.bundleNodeId));
-  const includedBundleNodeIds = sourcesExportEnabled || openKnowledgeFormatEnabled
+  const includedBundleNodeIds = generationOptions.sourceFilesEnabled || sourcesExportEnabled || openKnowledgeFormatEnabled
     ? scrubbedAdmittedBundleNodeIds
     : scrubbedAdmittedBundleNodeIds.filter(bundleNodeId => renderedBundleNodeIds.has(bundleNodeId));
   return {

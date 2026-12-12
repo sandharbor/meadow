@@ -5,8 +5,8 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { MeadowBundleImportResult, MeadowBundleImportStage, MeadowBundleImportStatus } from '../../../../../contracts/types/shared/sourcing/meadowBundleImport.js';
 import { getConfigDirectory } from '../bundle-config/bundleConfigPaths.js';
-import { ArchiveError, extractArchive, inspectArchive } from './zipArchive.js';
-import { LocationError, localArchivePath, remoteArchiveUrl, resolveMeadowBundleLocation, type MeadowBundleArchiveLocation } from './meadowBundleLocation.js';
+import { checksum, SOURCE_FILES_DIRECTORY, type SourceFile } from '../sourceFilesManifest.js';
+import { localFile, readSiteFile, readSourceManifest, resolveMeadowBundleLocation } from './meadowBundleLocation.js';
 
 type ActiveStage = Exclude<MeadowBundleImportStage, 'ready' | 'failed'>;
 
@@ -22,7 +22,6 @@ export interface AcquisitionProgress {
 
 const IMPORT_ID = /^[a-z0-9]{12}$/;
 const MANAGED_FOLDER = 'bundle';
-const REQUEST_TIMEOUT_MS = 60_000;
 
 export function importedSourcesRoot(): string {
   return path.join(getConfigDirectory(), 'imported_sources');
@@ -42,68 +41,44 @@ export function managedImportDirectory(importId: string): string {
 
 function failure(stage: ActiveStage, error: unknown): MeadowBundleAcquisitionError {
   if (error instanceof MeadowBundleAcquisitionError) return error;
-  if (error instanceof LocationError || error instanceof ArchiveError) return new MeadowBundleAcquisitionError(stage, error.message);
   const message = error instanceof Error ? error.message : String(error);
   return new MeadowBundleAcquisitionError(stage, message);
 }
 
-async function fetchChecked(url: URL, what: string): Promise<Response> {
-  let response: Response;
-  try { response = await globalThis.fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }); }
-  catch (error) { throw new LocationError(`Could not reach ${url.href}: ${error instanceof Error ? error.message : String(error)}.`); }
-  if (response.status === 404) throw new LocationError(`${what} was not found at ${url.href}.`);
-  if (!response.ok) throw new LocationError(`${url.href} answered with HTTP ${response.status}.`);
-  return response;
-}
-
-async function locateArchive(input: string): Promise<MeadowBundleArchiveLocation> {
-  const location = resolveMeadowBundleLocation(input);
-  if (location.kind === 'remote-zip') return { kind: 'remote', url: location.archiveUrl };
-  if (location.kind === 'local-zip') return { kind: 'local', path: location.archivePath };
-  if (location.kind === 'remote-site') {
-    const response = await fetchChecked(location.manifestUrl, 'No Sources Export for this site');
-    return { kind: 'remote', url: remoteArchiveUrl(location.manifestUrl, await response.text()) };
-  }
-  if (!fs.existsSync(location.manifestPath)) throw new LocationError(`This folder has no Sources Export. Expected ${location.manifestPath}.`);
-  return { kind: 'local', path: localArchivePath(location.manifestPath, fs.readFileSync(location.manifestPath, 'utf8')) };
-}
-
-async function readRemote(url: URL, progress: AcquisitionProgress): Promise<Buffer> {
-  const response = await fetchChecked(url, 'The bundle archive');
-  const declared = Number(response.headers.get('content-length'));
-  const total = Number.isFinite(declared) && declared > 0 ? declared : undefined;
-  const chunks: Buffer[] = [];
-  let received = 0;
-  progress.bytes(0, total);
-  if (!response.body) throw new Error('The server sent no archive.');
-  const reader = response.body.getReader();
+function reusableBytes(directory: string, file: SourceFile): Buffer | undefined {
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(Buffer.from(value));
-      received += value.byteLength;
-      progress.bytes(received, total);
-    }
-  } catch (error) {
-    throw new Error(`The download was interrupted after ${received} bytes: ${error instanceof Error ? error.message : String(error)}.`);
-  }
-  if (total !== undefined && received !== total) throw new Error(`The download ended after ${received} of ${total} bytes.`);
-  return Buffer.concat(chunks);
+    const previous = localFile(directory, file.path);
+    if (fs.statSync(previous).size !== file.size) return;
+    const bytes = fs.readFileSync(previous);
+    if (checksum(bytes) === file.sha256) return bytes;
+  } catch { /* Missing, replaced or unreadable files are fetched again. */ }
 }
 
-async function readLocal(archivePath: string, progress: AcquisitionProgress): Promise<Buffer> {
-  if (!fs.existsSync(archivePath)) throw new LocationError(`The archive named by the manifest does not exist: ${archivePath}.`);
-  const total = fs.statSync(archivePath).size;
-  const chunks: Buffer[] = [];
+async function stageFiles(root: URL, files: SourceFile[], current: string, staging: string, progress: AcquisitionProgress) {
+  fs.mkdirSync(staging, { recursive: true });
   let received = 0;
-  progress.bytes(0, total);
-  for await (const chunk of fs.createReadStream(archivePath)) {
-    chunks.push(chunk as Buffer);
-    received += (chunk as Buffer).length;
-    progress.bytes(received, total);
+  const pending: SourceFile[] = [];
+  for (const file of files) {
+    const target = path.join(staging, file.path);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const bytes = reusableBytes(current, file);
+    if (bytes) fs.writeFileSync(target, bytes, { flag: 'wx' });
+    else pending.push(file);
   }
-  return Buffer.concat(chunks);
+  const total = pending.reduce((sum, file) => sum + file.size, 0);
+  progress.bytes(0, total);
+  // Bound concurrent requests and wait for all writers before cleaning up a failed batch.
+  for (let start = 0; start < pending.length; start += 6) {
+    const batch = await Promise.allSettled(pending.slice(start, start + 6).map(async file => {
+      const bytes = await readSiteFile(root, SOURCE_FILES_DIRECTORY + '/files/' + file.path, file.size, length => {
+        received += length;
+        progress.bytes(received, total);
+      });
+      if (bytes.length !== file.size || checksum(bytes) !== file.sha256) throw new Error(`Checksum or size mismatch for ${file.path}. Retry after the publisher finishes updating the site.`);
+      await fs.promises.writeFile(path.join(staging, file.path), bytes, { flag: 'wx' });
+    }));
+    for (const result of batch) if (result.status === 'rejected') throw result.reason;
+  }
 }
 
 function describe(importId: string, directory: string, bundleFolderName: string, fileCount: number): MeadowBundleImportResult {
@@ -117,16 +92,19 @@ function describe(importId: string, directory: string, bundleFolderName: string,
 }
 
 /**
- * Swaps a fully extracted copy into the managed location. The previous copy is
+ * Swaps a fully verified copy into the managed location. The previous copy is
  * restored if the swap cannot complete, so a failure never leaves partial material.
  */
-function installManagedCopy(importId: string, staged: string): string {
+async function installManagedCopy(importId: string, staged: string, installed?: () => void | Promise<void>): Promise<string> {
   const destination = managedImportDirectory(importId);
   const previous = path.join(path.dirname(destination), `.previous-${newImportId()}`);
   const hadPrevious = fs.existsSync(destination);
   if (hadPrevious) fs.renameSync(destination, previous);
-  try { fs.renameSync(staged, destination); }
-  catch (error) {
+  try {
+    fs.renameSync(staged, destination);
+    try { await installed?.(); }
+    catch (error) { fs.renameSync(destination, staged); throw error; }
+  } catch (error) {
     if (hadPrevious) fs.renameSync(previous, destination);
     throw error;
   }
@@ -138,29 +116,29 @@ export interface AcquireOptions {
   input: string;
   importId: string;
   progress?: AcquisitionProgress;
+  /** Save an approved location change inside the same rollback boundary. */
+  installed?: () => void | Promise<void>;
   /** Runs around the managed-copy replacement, for example to hold the sourcing lock. */
-  replace?: <T>(action: () => T) => Promise<T>;
+  replace?: <T>(action: () => Promise<T>) => Promise<T>;
 }
 
-/** Locate, read, and extract into staging; only a validated copy replaces the managed one. */
-export async function acquireMeadowBundle({ input, importId, progress = { stage: () => {}, bytes: () => {} }, replace = action => Promise.resolve(action()) }: AcquireOptions): Promise<MeadowBundleImportResult> {
-  managedImportDirectory(importId);
+/** Locate, read, and verify into staging; only a validated copy replaces the managed one. */
+export async function acquireMeadowBundle({ input, importId, installed, progress = { stage: () => {}, bytes: () => {} }, replace = action => action() }: AcquireOptions): Promise<MeadowBundleImportResult> {
+  const current = managedImportDirectory(importId);
   let stage: ActiveStage = 'locating';
   const enter = (next: ActiveStage) => { stage = next; progress.stage(next); };
   const workspace = path.join(importedSourcesRoot(), importId);
   const staging = path.join(workspace, `.staging-${newImportId()}`);
   try {
     enter('locating');
-    const archiveLocation = await locateArchive(input);
-    enter(archiveLocation.kind === 'remote' ? 'downloading' : 'reading');
-    const archive = archiveLocation.kind === 'remote' ? await readRemote(archiveLocation.url, progress) : await readLocal(archiveLocation.path, progress);
-    enter('extracting');
-    const inspected = inspectArchive(archive);
-    fs.mkdirSync(workspace, { recursive: true });
-    extractArchive(inspected, staging);
+    const root = resolveMeadowBundleLocation(input);
+    const manifest = await readSourceManifest(root);
+    enter(root.protocol === 'file:' ? 'reading' : 'downloading');
+    await stageFiles(root, manifest.files, current, staging, progress);
     enter('preparing');
-    const directory = await replace(() => installManagedCopy(importId, staging));
-    return describe(importId, directory, inspected.bundleFolderName, inspected.files.length);
+    const result = describe(importId, staging, manifest.bundleFolderName, manifest.files.length);
+    const directory = await replace(() => installManagedCopy(importId, staging, installed));
+    return { ...result, directory };
   } catch (error) {
     throw failure(stage, error);
   } finally {
@@ -172,13 +150,13 @@ const statuses = new Map<string, MeadowBundleImportStatus & { updatedAt: number 
 const STATUS_RETENTION_MS = 30 * 60_000;
 
 /** Starts acquisition for the creation form and exposes progress for polling. */
-export function startMeadowBundleImport(input: string): MeadowBundleImportStatus {
+export function startMeadowBundleImport(input: string, installed?: (id: string) => void): MeadowBundleImportStatus {
   for (const [id, status] of statuses) if (Date.now() - status.updatedAt > STATUS_RETENTION_MS) statuses.delete(id);
   const importId = newImportId();
   const status = { importId, input, stage: 'locating' as MeadowBundleImportStage, receivedBytes: 0, updatedAt: Date.now() };
   statuses.set(importId, status);
   const update = (changes: Partial<MeadowBundleImportStatus>) => Object.assign(status, changes, { updatedAt: Date.now() });
-  void acquireMeadowBundle({ input, importId, progress: {
+  void acquireMeadowBundle({ input, importId, installed: () => installed?.(importId), progress: {
     stage: stage => update({ stage }),
     bytes: (receivedBytes, totalBytes) => update({ receivedBytes, totalBytes }),
   } }).then(result => update({ stage: 'ready', result }), (error: MeadowBundleAcquisitionError) => {

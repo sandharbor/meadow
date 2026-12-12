@@ -4,6 +4,7 @@ import type { PlaceOwnerDefinition } from '../../types.js';
 
 export const sourcingPlaces: PlaceOwnerDefinition = {
   owner: 'sourcing',
+  transients: [{ dialogName: 'Use the newer Meadow bundle?', reason: 'Choose a linked publication during import or a manual source refresh.' }],
   surfaces: [
     { surface: 'source-diff', page: 'bundle', title: 'Changes', dialogName: 'Changes', history: false,
       parameters: [{ name: 'node', description: 'Source locator of the page the dialog describes', required: true }] },

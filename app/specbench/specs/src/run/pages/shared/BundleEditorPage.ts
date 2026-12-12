@@ -617,6 +617,27 @@ export class BundleEditorPage {
     await this.expect(this.page.getByTestId('missing-source-callout')).toHaveCount(0);
   }
 
+  async openBundleVersionChoice(current: string, newer: string, fromReminder = false) {
+    await this.waitForSourceCheck();
+    const name = fromReminder ? 'Newer bundle available' : 'Refresh sources';
+    await this.page.getByTestId('sourcing-status').getByRole('button', { name, exact: true }).click();
+    const dialog = this.page.getByRole('dialog', { name: 'Use the newer Meadow bundle?' });
+    await this.expect(dialog).toContainText(current);
+    await this.expect(dialog).toContainText(newer);
+  }
+
+  async chooseBundleVersion(accept: boolean) {
+    const dialog = this.page.getByRole('dialog', { name: 'Use the newer Meadow bundle?' });
+    await dialog.getByRole('button', { name: accept ? 'Use newer version' : 'Keep current version' }).click();
+    await this.waitForSourceCheck();
+    await this.expectBundleVersionReminder(!accept);
+  }
+
+  async expectBundleVersionReminder(visible: boolean) {
+    const reminder = this.page.getByTestId('sourcing-status').getByRole('button', { name: 'Newer bundle available' });
+    await this.expect(reminder).toHaveCount(visible ? 1 : 0);
+  }
+
   async checkSourceChanges() {
     await this.waitForSourceCheck();
     await this.page.getByTestId('sourcing-status').getByRole('button', { name: 'Refresh sources', exact: true }).click();

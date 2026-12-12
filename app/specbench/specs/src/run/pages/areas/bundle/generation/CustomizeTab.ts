@@ -207,6 +207,17 @@ class GenerationOptionsSection {
     await this.selectHoverOption("Hover Preview", "On");
   }
 
+  async expectSourceFilesHidden() {
+    await this.expect(this.page.getByText('Sources ZIP', { exact: true })).toBeVisible();
+    await this.expect(this.page.getByText('Source files', { exact: true })).toHaveCount(0);
+  }
+
+  async expectSourceFilesDefault() {
+    const choices = this.settingRow('Source files').locator('[role="combobox"]');
+    await this.expect(choices.first()).toHaveText('On');
+    await this.expect(choices.last()).toHaveText('—');
+  }
+
   /** Set the Sources ZIP bundle-level setting to "On" (enabled). */
   async enableSourcesExport() {
     // Observe the request before waiting for idle; a fast render can finish

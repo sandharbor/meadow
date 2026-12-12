@@ -28,6 +28,7 @@ describe('GenerationOptionsPanel', () => {
       hoverPreviewEnabled: false,
       folderNavigationEnabled: false,
       sourcesExportEnabled: false,
+      sourceFilesEnabled: true,
       openKnowledgeFormatEnabled: false,
       spacedRepetitionEnabled: false,
     },
@@ -39,6 +40,7 @@ describe('GenerationOptionsPanel', () => {
       hoverPreviewSetting: 'inherit' as const,
       folderNavigationSetting: 'inherit' as const,
       sourcesExportSetting: 'inherit' as const,
+      sourceFilesSetting: 'inherit' as const,
       openKnowledgeFormatSetting: 'inherit' as const,
       spacedRepetitionSetting: 'inherit' as const,
     },
@@ -93,6 +95,18 @@ describe('GenerationOptionsPanel', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('keeps Source files behind the import flag, independently of Sources ZIP', async () => {
+    const props = buildProps();
+    const first = render(<GenerationOptionsPanel {...props} />);
+    expect(screen.getByText('Sources ZIP')).toBeVisible();
+    expect(screen.queryByText('Source files')).toBeNull();
+    first.unmount();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ meadowBundleImport: true }) }));
+    render(<GenerationOptionsPanel {...props} />);
+    const label = await screen.findByText('Source files');
+    expect(within(label.parentElement!.parentElement!).getByText('On')).toBeVisible();
   });
 
   it('offers folder navigation settings only while navigation is enabled for this bundle', () => {

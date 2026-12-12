@@ -45,6 +45,7 @@ export const publicationRevision = define({
   mechanics: [
     text`Changing either the generated version or the publish slug creates a revision. It records its predecessor, reader connection, retention choice, remote state, and immutable provider identity.`,
     text`A retained prior publication keeps its old URLs usable. Where the provider supports connected revisions, Open the newer version maps a page’s durable bundle-node ID through the successor route index, including after source rename or multi-source layout adoption. It is a reader navigation choice, not an automatic HTTP redirect.`,
+    text`The same successor manifest directs a ${link(id.meadowBundleStart, "Meadow Bundle")} to the latest connected site. Meadow looks for its source files there and asks before switching. A disconnected revision offers no update.`,
     text`The provider's returned URL is the authoritative address to relay unchanged, including revision suffixes and encoded paths. It cannot be reconstructed from the bundle slug alone.`,
   ],
   interplay: text`${link(id.publishing, "Publishing")} creates and manages revisions independently for each provider, while ${link(id.versioning, "Generated Bundle Version")} remains provider-neutral.`,

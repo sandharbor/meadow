@@ -23,6 +23,7 @@ import {
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join, relative } from 'path';
 import mime from 'mime-types';
+import { SOURCE_FILES_MANIFEST } from '../../../../../../../runtime/service/src/shared/sourceFilesManifest.js';
 
 /**
  * Minimal upload + delete helpers for the S3PublishingProvider. Deliberately
@@ -45,6 +46,7 @@ function getContentType(filePath: string): string {
 }
 
 function uploadPriority(relativePath: string): number {
+  if (relativePath === SOURCE_FILES_MANIFEST) return 4;
   if (relativePath.startsWith('_mw_assets/versioning/')) return 0;
   if (relativePath.startsWith('_mw_assets/')) return 1;
   if (relativePath.toLowerCase().endsWith('.html')) return 3;

@@ -815,6 +815,7 @@ router.patch('/bundles/:slug/generation/options', (req, res, next) => {
     generationFolderNavigationEnabled,
     generationFolderNavigationDefaultOpen,
     generationMarkdownZipEnabled,
+    generationSourceFilesEnabled,
     generationOpenKnowledgeFormatEnabled,
     generationOpenKnowledgeFormatIndexMode,
     generationOpenKnowledgeFormatIndexSourcePath,
@@ -831,6 +832,7 @@ router.patch('/bundles/:slug/generation/options', (req, res, next) => {
     generationFolderNavigationEnabled?: boolean | null;
     generationFolderNavigationDefaultOpen?: boolean | null;
     generationMarkdownZipEnabled?: boolean | null;
+    generationSourceFilesEnabled?: boolean | null;
     generationOpenKnowledgeFormatEnabled?: boolean | null;
     generationOpenKnowledgeFormatIndexMode?: 'generated' | 'trackedPage' | null;
     generationOpenKnowledgeFormatIndexSourcePath?: string | null;
@@ -869,6 +871,7 @@ router.patch('/bundles/:slug/generation/options', (req, res, next) => {
       !validateBoolOrNullOrUndef(generationFolderNavigationEnabled) ||
       !validateBoolOrNullOrUndef(generationFolderNavigationDefaultOpen) ||
       !validateBoolOrNullOrUndef(generationMarkdownZipEnabled) ||
+      !validateBoolOrNullOrUndef(generationSourceFilesEnabled) ||
       !validateBoolOrNullOrUndef(generationOpenKnowledgeFormatEnabled) ||
       !validateOkfIndexModeOrNullOrUndef(generationOpenKnowledgeFormatIndexMode) ||
       !validateStringOrNullOrUndef(generationOpenKnowledgeFormatIndexSourcePath) ||
@@ -900,7 +903,7 @@ router.patch('/bundles/:slug/generation/options', (req, res, next) => {
     const existingConfig = YAML.parse(yamlContent) as BundleConfig;
     const updatedConfig: BundleConfig = { ...existingConfig, bundleUpdatedAt: new Date().toISOString() };
 
-    const setOrDelete = <K extends 'generationBreadcrumbsEnabled' | 'generationBacklinksEnabled' | 'generationTagsEnabled' | 'generationSearchEnabled' | 'generationHoverPreviewEnabled' | 'generationFolderNavigationEnabled' | 'generationFolderNavigationDefaultOpen' | 'generationMarkdownZipEnabled' | 'generationOpenKnowledgeFormatEnabled' | 'generationOpenKnowledgeFormatIndexMode' | 'generationOpenKnowledgeFormatIndexSourcePath' | 'generationOpenKnowledgeFormatLogMode' | 'generationOpenKnowledgeFormatLogSourcePath' | 'generationSpacedRepetitionEnabled' | 'generationSpacedRepetitionTags'>(
+    const setOrDelete = <K extends 'generationBreadcrumbsEnabled' | 'generationBacklinksEnabled' | 'generationTagsEnabled' | 'generationSearchEnabled' | 'generationHoverPreviewEnabled' | 'generationFolderNavigationEnabled' | 'generationFolderNavigationDefaultOpen' | 'generationMarkdownZipEnabled' | 'generationSourceFilesEnabled' | 'generationOpenKnowledgeFormatEnabled' | 'generationOpenKnowledgeFormatIndexMode' | 'generationOpenKnowledgeFormatIndexSourcePath' | 'generationOpenKnowledgeFormatLogMode' | 'generationOpenKnowledgeFormatLogSourcePath' | 'generationSpacedRepetitionEnabled' | 'generationSpacedRepetitionTags'>(
       key: K,
       value: BundleConfig[K] | null | undefined
     ) => {
@@ -920,6 +923,7 @@ router.patch('/bundles/:slug/generation/options', (req, res, next) => {
     setOrDelete('generationFolderNavigationEnabled', generationFolderNavigationEnabled);
     setOrDelete('generationFolderNavigationDefaultOpen', generationFolderNavigationDefaultOpen);
     setOrDelete('generationMarkdownZipEnabled', generationMarkdownZipEnabled);
+    setOrDelete('generationSourceFilesEnabled', generationSourceFilesEnabled);
     setOrDelete('generationOpenKnowledgeFormatEnabled', generationOpenKnowledgeFormatEnabled);
     setOrDelete('generationOpenKnowledgeFormatIndexMode', generationOpenKnowledgeFormatIndexMode);
     setOrDelete(

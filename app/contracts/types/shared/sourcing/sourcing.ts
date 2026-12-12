@@ -93,6 +93,7 @@ export interface SourcingReview {
   pendingProposal?: boolean;
   /** Some sources are imported Meadow bundles, which only a manual refresh acquires again. */
   importedSources?: boolean;
+  availableVersions?: import('./meadowBundleImport.js').BundleVersionOffer[];
   reviewToken: string;
 }
 

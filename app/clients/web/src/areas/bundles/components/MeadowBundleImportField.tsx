@@ -15,8 +15,7 @@ type VisibleStage = Exclude<MeadowBundleImportStage, 'ready' | 'failed'>;
 const STAGE_LABELS: Record<VisibleStage, string> = {
   locating: 'Locating bundle',
   downloading: 'Downloading',
-  reading: 'Reading local archive',
-  extracting: 'Extracting',
+  reading: 'Reading local files',
   preparing: 'Preparing sources',
 };
 
@@ -27,7 +26,7 @@ function formatBytes(bytes: number): string {
 }
 
 function stagesFor(input: string): VisibleStage[] {
-  return ['locating', /^https?:\/\//i.test(input.trim()) ? 'downloading' : 'reading', 'extracting', 'preparing'];
+  return ['locating', /^https?:\/\//i.test(input.trim()) ? 'downloading' : 'reading', 'preparing'];
 }
 
 function ImportProgress({ status }: { status: MeadowBundleImportStatus }) {
@@ -46,7 +45,7 @@ function ImportProgress({ status }: { status: MeadowBundleImportStatus }) {
       })}
     </ol>
     {transferring && status.stage !== 'failed' && <div className="space-y-1">
-      {status.totalBytes ? <div role="progressbar" aria-label="Archive transfer" aria-valuemin={0} aria-valuemax={status.totalBytes} aria-valuenow={status.receivedBytes} className="h-2 overflow-hidden rounded bg-gray-200">
+      {status.totalBytes ? <div role="progressbar" aria-label="Source files transfer" aria-valuemin={0} aria-valuemax={status.totalBytes} aria-valuenow={status.receivedBytes} className="h-2 overflow-hidden rounded bg-gray-200">
         <div className="h-full bg-blue-500 transition-[width]" style={{ width: `${Math.min(100, (status.receivedBytes / status.totalBytes) * 100)}%` }} />
       </div> : null}
       <p className="text-xs text-gray-500" data-testid="meadow-bundle-transfer">{status.totalBytes ? `${formatBytes(status.receivedBytes)} of ${formatBytes(status.totalBytes)}` : `${formatBytes(status.receivedBytes)} received`}</p>
@@ -70,12 +69,12 @@ export function ImportedMeadowBundleSummary({ imported, sourceName, onChange }: 
   </div>;
 }
 
-/** One field for a published-site URL, ZIP URL, published-site folder, or ZIP path. */
+/** One field for a published-site URL or local site folder. */
 export function MeadowBundleImportField({ label = 'Meadow bundle URL or path', initialInput = '', onImported }: {
   label?: string; initialInput?: string; onImported: (imported: ImportedMeadowBundle) => void;
 }) {
   const [input, setInput] = useState(initialInput);
-  const { status, requestError, active, start } = useMeadowBundleImport(value => {
+  const { status, requestError, active, start, versionDialog } = useMeadowBundleImport(value => {
     if (value.result) onImported({ input: value.input, result: value.result });
   });
   const failed = status?.stage === 'failed';
@@ -87,7 +86,7 @@ export function MeadowBundleImportField({ label = 'Meadow bundle URL or path', i
           type="text"
           aria-label={label}
           className="min-w-0 flex-1 rounded-md border border-gray-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500"
-          placeholder="https://example.com/my-bundle/ or /path/to/bundle.zip"
+          placeholder="https://example.com/my-bundle/ or /path/to/site/"
           value={input}
           disabled={active}
           onChange={event => setInput(event.target.value)}
@@ -98,7 +97,8 @@ export function MeadowBundleImportField({ label = 'Meadow bundle URL or path', i
         </button>
       </div>
     </div>
-    <p className="text-xs text-gray-500">A published Meadow site, a Sources Export ZIP URL, a published site folder, or a ZIP file. Meadow keeps its own copy and refreshes it only when you ask.</p>
+    <p className="text-xs text-gray-500">Use a published site URL or a local site folder with Source files enabled. Meadow keeps its own copy and refreshes it only when you ask.</p>
+    {versionDialog}
     {status && <ImportProgress status={status} />}
     {failed && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{failedLabel ? `${failedLabel} failed: ` : ''}{status.error}</p>}
     {requestError && <p role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{requestError}</p>}

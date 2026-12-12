@@ -12,7 +12,7 @@ import type { SourceSnapshotAcceptance } from '../../../../../../../contracts/ty
 import type { SourceSnapshotAcceptanceResult } from '../../../../../../../contracts/types/areas/bundle/sourcing/sourcing.js';
 import { directory, handle } from './routeUtils.js';
 import { createProposalRoutes } from './proposalRoutes.js';
-import { bundleHasImportedSources, refreshBundleImportedSources } from '../services/importedSourceRefresh.js';
+import { importedSourceStatus, refreshBundleImportedSources } from '../services/importedSourceRefresh.js';
 
 export function createSourcingRoutes(workflow: {
   accept: (directory: string, request: SourceSnapshotAcceptance) => Promise<SourceSnapshotAcceptanceResult>;
@@ -40,11 +40,14 @@ export function createSourcingRoutes(workflow: {
   }));
   router.get('/bundles/:bundleSlug/sourcing/history', handle(req => sourceSnapshotHistory(directory(req))));
   router.post('/bundles/:bundleSlug/sourcing/scan', handle(async req => {
-    const body = req.body as { replaceCandidate?: unknown; rebuildIndex?: unknown; refreshImportedSources?: unknown } | undefined;
+    const body = req.body as { replaceCandidate?: unknown; rebuildIndex?: unknown; refreshImportedSources?: unknown; versionChoices?: unknown } | undefined;
     // Only an explicit refresh acquires imported bundles again; background checks read the managed copy.
-    if (body?.refreshImportedSources === true) await refreshBundleImportedSources(directory(req));
+    if (body?.refreshImportedSources === true) {
+      const versionOffers = await refreshBundleImportedSources(directory(req), body.versionChoices);
+      if (versionOffers.length) return { versionOffers };
+    }
     const review = await scanWithTrackingAssessment(directory(req), body?.replaceCandidate === true, body?.rebuildIndex === true);
-    return bundleHasImportedSources(directory(req)) ? { ...review, importedSources: true } : review;
+    return { ...review, ...importedSourceStatus(directory(req)) };
   }));
   router.post('/bundles/:bundleSlug/sourcing/accept', handle(req => {
     const body = (req.body ?? {}) as Partial<SourceSnapshotAcceptance>;

@@ -110,6 +110,7 @@ router.post('/generation/options', asyncHandler((req, res) => {
     generationFolderNavigationEnabled,
     generationFolderNavigationDefaultOpen,
     generationMarkdownZipEnabled,
+    generationSourceFilesEnabled,
     generationOpenKnowledgeFormatEnabled,
     generationSpacedRepetitionEnabled,
     generationSpacedRepetitionTags,
@@ -122,6 +123,7 @@ router.post('/generation/options', asyncHandler((req, res) => {
     generationFolderNavigationEnabled?: boolean | null;
     generationFolderNavigationDefaultOpen?: boolean | null;
     generationMarkdownZipEnabled?: boolean | null;
+    generationSourceFilesEnabled?: boolean | null;
     generationOpenKnowledgeFormatEnabled?: boolean | null;
     generationSpacedRepetitionEnabled?: boolean | null;
     generationSpacedRepetitionTags?: string[] | null;
@@ -141,6 +143,7 @@ router.post('/generation/options', asyncHandler((req, res) => {
     !validateBoolOrNullOrUndef(generationFolderNavigationEnabled) ||
     !validateBoolOrNullOrUndef(generationFolderNavigationDefaultOpen) ||
     !validateBoolOrNullOrUndef(generationMarkdownZipEnabled) ||
+    !validateBoolOrNullOrUndef(generationSourceFilesEnabled) ||
     !validateBoolOrNullOrUndef(generationOpenKnowledgeFormatEnabled) ||
     !validateBoolOrNullOrUndef(generationSpacedRepetitionEnabled) ||
     !validateStringArrayOrNullOrUndef(generationSpacedRepetitionTags)
@@ -159,6 +162,7 @@ router.post('/generation/options', asyncHandler((req, res) => {
       generationFolderNavigationEnabled,
       generationFolderNavigationDefaultOpen,
       generationMarkdownZipEnabled,
+      generationSourceFilesEnabled,
       generationOpenKnowledgeFormatEnabled,
       generationSpacedRepetitionEnabled,
       generationSpacedRepetitionTags,

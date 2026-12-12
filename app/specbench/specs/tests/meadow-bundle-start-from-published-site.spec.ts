@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, expect } from '../src/run/test-fixtures.js';
 import { Fixture } from '../src/run/workflows.js';
 import { ActionButton, BundleEditorPage, BundleListPage, CreateAndEditBundleModal, Pill, SelectedPageDetailComponent } from '../src/run/pages/index.js';
-import { MeadowBundleArchive, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
+import { MeadowBundleFiles, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
   scenarioSections, meadowBundleStart, sourcesExport, bundleSource, tracking,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
@@ -30,8 +30,8 @@ test(name.name, { annotation: [
   { type: 'scenario-id', description: 'c3f1a8e2-5d47-4b9e-9a61-2e8d7f04b6c1' },
   name.annotation, description.annotation, areas.annotation, sections.annotation,
 ] }, async ({ sourceCommand, page, testServer, checkpoint, assertMeadowHomeState }) => {
-  const archive = MeadowBundleArchive.canonical();
-  const site = await MeadowBundleSite.publish(archive, { prefix: '/teams/research/notes/', transferMs: 1500, pauseMidTransfer: true });
+  const bundleFiles = MeadowBundleFiles.canonical();
+  const site = await MeadowBundleSite.publish(bundleFiles, { prefix: '/teams/research/notes/', transferMs: 1500, pauseMidTransfer: true });
   try {
     const { create } = await test.step(sections.steps.locateAndDownload, async () => {
       const list = new BundleListPage(page, expect);
@@ -43,7 +43,7 @@ test(name.name, { annotation: [
       await sourceCommand(() => site.transferPaused());
       await sourceCommand(() => create.expectImportStage('Locating bundle', 'done'));
       await sourceCommand(() => create.expectImportStage('Downloading', 'active'));
-      await sourceCommand(() => create.expectImportStage('Extracting', 'pending'));
+      await sourceCommand(() => create.expectImportStage('Preparing sources', 'pending'));
       await sourceCommand(() => create.expectTransferInProgress());
       await sourceCommand(() => checkpoint('the published site is located and its export is partway downloaded', { keyFrames: [meadowBundleStart] }));
       site.resumeTransfer();
@@ -52,23 +52,24 @@ test(name.name, { annotation: [
 
     await test.step(sections.steps.confirmImport, async () => {
       await sourceCommand(() => create.expectImportedBundle({
-        bundleFolderName: archive.bundleFolderName,
+        bundleFolderName: bundleFiles.bundleFolderName,
         fileCount: 11,
         folders: ['sources/notes', 'sources/reference', 'sources/research'],
         sourceName: 'multi-source-mixed',
       }));
-      expect(site.archiveDownloads).toBe(1);
+      expect(site.manifestRequests).toBe(1);
+      expect(site.downloads).toHaveLength(11);
       await sourceCommand(() => create.fillImportedSourceName('field-notes'));
-      await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: archive.bundleFolderName, fileCount: 11, sourceName: 'field-notes' }));
+      await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: bundleFiles.bundleFolderName, fileCount: 11, sourceName: 'field-notes' }));
       await sourceCommand(() => checkpoint('the imported bundle is summarized and named before anything is created', { keyFrames: [bundleSource] }));
     });
 
     const { editor, sourceId } = await test.step(sections.steps.createBundle, async () => {
       await sourceCommand(() => create.clickCreateBundle());
       const editor = new BundleEditorPage(page, expect);
-      await sourceCommand(() => editor.waitForLoad(archive.bundleFolderName));
+      await sourceCommand(() => editor.waitForLoad(bundleFiles.bundleFolderName));
       await sourceCommand(() => editor.waitForSourceCheck());
-      const bundleConfig = new MeadowHomeBundleConfig(testServer.configDir, archive.bundleFolderName, expect);
+      const bundleConfig = new MeadowHomeBundleConfig(testServer.configDir, bundleFiles.bundleFolderName, expect);
       const config = bundleConfig.read();
       expect(config.sources).toHaveLength(1);
       const [source] = config.sources!;
@@ -107,9 +108,9 @@ test(name.name, { annotation: [
       await sourceCommand(() => checkpoint('chosen imported pages are tracked and links between the original source folders resolve', { keyFrames: [tracking] }));
     });
 
-    expect(site.archiveDownloads).toBe(1);
+    expect(site.manifestRequests).toBe(1);
     await sourceCommand(() => assertMeadowHomeState({
-      allowedUntracked: [`bundles/${archive.bundleFolderName}/raw/folder_scope_snapshot.json`],
+      allowedUntracked: [`bundles/${bundleFiles.bundleFolderName}/raw/folder_scope_snapshot.json`],
     }));
   } finally {
     await site.close();

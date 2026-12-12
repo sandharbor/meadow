@@ -55,6 +55,7 @@ const APP_BOOLEAN_FIELDS = [
   'generationFolderNavigationEnabled',
   'generationFolderNavigationDefaultOpen',
   'generationMarkdownZipEnabled',
+  'generationSourceFilesEnabled',
   'generationOpenKnowledgeFormatEnabled',
   'generationSpacedRepetitionEnabled',
   'appAutoUpdateCheckEnabled',

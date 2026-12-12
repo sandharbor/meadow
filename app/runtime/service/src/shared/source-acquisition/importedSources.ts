@@ -1,11 +1,13 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
+import { checkVersion, rememberOffer } from './bundleVersionOffers.js';
+import type { BundleVersionOffer } from '../../../../../contracts/types/shared/sourcing/meadowBundleImport.js';
 import fs from 'node:fs';
 import type { BundleSource } from '../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import { acquireMeadowBundle, managedImportDirectory, MeadowBundleAcquisitionError } from './meadowBundleAcquisition.js';
 
 const STAGE_LABELS: Record<MeadowBundleAcquisitionError['stage'], string> = {
-  locating: 'locating the bundle', downloading: 'downloading', reading: 'reading the local archive', extracting: 'extracting', preparing: 'preparing sources',
+  locating: 'locating the bundle', downloading: 'downloading', reading: 'reading local files', preparing: 'preparing sources',
 };
 
 function realpath(directory: string): string {
@@ -32,18 +34,39 @@ export function validateImportedSources(sources: readonly BundleSource[], previo
   }
 }
 
-/**
- * Explicit refresh re-acquires every imported source from its recorded input.
- * Background checks never call this. A failure leaves every managed copy as it was.
- */
-export async function refreshImportedSources(sources: readonly BundleSource[], replace: <T>(action: () => T) => Promise<T>): Promise<void> {
+/** Resolve all choices before changing any managed copy. */
+export async function refreshImportedSources(
+  sources: readonly BundleSource[],
+  replace: <T>(action: () => Promise<T>) => Promise<T>,
+  choices?: unknown,
+  saveLocation?: (source: BundleSource, input: string) => void | Promise<void>,
+): Promise<BundleVersionOffer[]> {
+  const plans = [];
+  const offers = new Map<string, BundleVersionOffer>();
   for (const source of sources) {
     if (!source.acquisition) continue;
+    const { input, importId } = source.acquisition;
+    const checked = await checkVersion(input, choices);
+    if (checked.offer) {
+      rememberOffer(importId, checked.offer);
+      if (checked.needsChoice) offers.set(input, checked.offer);
+    }
+    plans.push({ source, importId, checked });
+  }
+  if (offers.size) return [...offers.values()];
+  for (const { source, importId, checked } of plans) {
     try {
-      await acquireMeadowBundle({ input: source.acquisition.input, importId: source.acquisition.importId, replace });
+      await acquireMeadowBundle({ input: checked.input, importId, replace, installed: () => {
+        if (checked.input !== source.acquisition!.input) {
+          if (!saveLocation) throw new Error('Cannot save the updated source location.');
+          return saveLocation(source, checked.input);
+        }
+      } });
+      if (!checked.offer) rememberOffer(importId);
     } catch (error) {
       if (!(error instanceof MeadowBundleAcquisitionError)) throw error;
       throw new Error(`Could not refresh ${source.name} while ${STAGE_LABELS[error.stage]}: ${error.message} The previous copy is still in use.`);
     }
   }
+  return [];
 }
