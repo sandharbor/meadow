@@ -7,7 +7,7 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import { captureRunSource, withRunSource } from '../../../specs/src/artifacts/sourceSnapshot.ts';
 
-it('pins working bytes and bound Rust source without changing HEAD, branch or index', () => {
+it('pins working bytes and bound Rust source without changing HEAD, branch or index', async () => {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'run-source-test-'));
   const root = path.join(temp, 'repo');
   const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -64,6 +64,13 @@ it('pins working bytes and bound Rust source without changing HEAD, branch or in
       expect(existsSync(path.join(directory, 'ignored'))).toBe(false);
       throw new Error('failed build');
     }, root)).toThrow('failed build');
+    expect(existsSync(disposable)).toBe(false);
+    await expect(withRunSource(capture.sourceCommit, async directory => {
+      disposable = directory;
+      await Promise.resolve();
+      expect(readFileSync(path.join(directory, 'app.ts'), 'utf8')).toBe('working');
+      throw new Error('async failure');
+    }, root)).rejects.toThrow('async failure');
     expect(existsSync(disposable)).toBe(false);
     expect(index()).toEqual(before);
   } finally { rmSync(temp, { recursive: true, force: true }); }

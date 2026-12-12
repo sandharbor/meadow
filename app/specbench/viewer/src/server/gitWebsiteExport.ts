@@ -8,6 +8,7 @@ interface BlobEntry { file: string; oid: string; size: number }
 
 /** Git is needed only while exporting. The published files use plain JSON/text. */
 export class GitWebsiteExport {
+  readonly written: string[] = [];
   private blobs = new Set<string>();
   private trees = new Map<string, { file: string; paths: string[] }>();
   constructor(private directory: string) { mkdirSync(path.join(directory, 'git'), { recursive: true }); }
@@ -36,6 +37,7 @@ export class GitWebsiteExport {
     const content = JSON.stringify(Object.fromEntries(entries.map(entry => [entry.file, `git/${entry.oid}.txt`])));
     const file = `git/tree-${createHash('sha256').update(content).digest('hex')}.json`;
     writeFileSync(path.join(this.directory, file), content);
+    this.written.push(file);
     const tree = { file, paths };
     this.trees.set(revision, tree);
     return tree;
@@ -62,6 +64,7 @@ export class GitWebsiteExport {
       const start = endHeader + 1, end = start + entry.size;
       if (end >= output.length || output[end] !== 10) throw new Error(`Incomplete Git blob ${entry.oid}`);
       writeFileSync(path.join(this.directory, 'git', `${entry.oid}.txt`), output.subarray(start, end));
+      this.written.push(`git/${entry.oid}.txt`);
       this.blobs.add(entry.oid);
       offset = end + 1;
     }

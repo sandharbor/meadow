@@ -7,15 +7,8 @@ import type { RecordedCheckpoint } from '../../specs/src/artifacts/scenarioCheck
 import { testSourceDisplay } from './testSourceDisplay.ts';
 import { checkpointSourceBlocks, testSourceLocations, type CheckpointSourceBlock, type TestSourceLocations } from './testSourceLocations.ts';
 
-/**
- * The simplified Test Code representation that reviewers read. The ordinary
- * scenario viewer and Change Set comparisons both consume this projection, so
- * a comparison never drifts from what a reviewer normally sees.
- *
- * Bump the schema whenever a change alters what is displayed; cached
- * comparisons are keyed by it.
- */
-export const REVIEW_PROJECTION_SCHEMA = 2;
+import { REVIEW_PROJECTION_SCHEMA } from './comparisonSchemas.ts';
+export { REVIEW_PROJECTION_SCHEMA } from './comparisonSchemas.ts';
 
 export interface ReviewProjectionInput {
   /** The complete captured spec source. */

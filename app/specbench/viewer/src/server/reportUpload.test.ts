@@ -4,13 +4,23 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import express from 'express';
+import { gunzipSync } from 'node:zlib';
 import { loadToolingConfig, toolingChildEnvironment } from '../../../../shared_code/shared_dev/toolingConfig.ts';
-import { exportWebsite } from './websiteExport.ts';
+import type { reportStorage } from './reportStorage.ts';
+import type { exportReport, PublicationProgress } from './reportPublication.ts';
 import { deletablePublication, deletePublication, planPublication, publishReport, readPublication, removePublicationRecord, updatePublicationDescription } from './reportPublication.ts';
-vi.mock('./websiteExport.ts', () => ({ exportWebsite: vi.fn(async (_app: unknown, options: { output: string }) => {
-  mkdirSync(options.output, { recursive: true }); writeFileSync(path.join(options.output, 'index.html'), 'captured report');
-}) }));
+function fakeStorage() {
+  const put = vi.fn<ReturnType<typeof reportStorage>['put']>().mockResolvedValue('etag');
+  const copy = vi.fn<ReturnType<typeof reportStorage>['copy']>().mockResolvedValue('copy-etag');
+  const factory = vi.fn(() => ({ put, copy, close: vi.fn() }));
+  return { factory, put, copy };
+}
+const assemble: typeof exportReport = async (options, emit) => {
+  emit({ task: 'Report viewer', done: 1, total: 1 });
+  emit({ task: 'Scenario evidence', done: 1, total: 1 });
+  mkdirSync(options.output, { recursive: true });
+  writeFileSync(path.join(options.output, 'index.html'), 'captured report');
+};
 const roots: string[] = [];
 afterEach(() => { vi.unstubAllGlobals(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture() {
@@ -24,56 +34,84 @@ function fixture() {
   const plan = planPublication(['run'], 'meadow', config, 'snapshot'); return { config, plan };
 }
 it('a reserved snapshot cannot be overwritten and does not acquire a success receipt', async () => {
-  const { config, plan } = fixture(); const commands: string[][] = [];
-  await expect(publishReport(express(), plan, () => {}, config, async args => { commands.push(args); if (args[0] === 's3api') throw new Error('Snapshot already reserved'); })).rejects.toThrow('reserved');
-  const uploads = commands.filter(args => args[0] !== 'sts');
-  expect(uploads).toHaveLength(1); expect(uploads[0]).toContain('--if-none-match');
+  const { config, plan } = fixture();
+  const { factory, put } = fakeStorage();
+  put.mockRejectedValueOnce(new Error('Snapshot already reserved'));
+  await expect(publishReport(plan, () => {}, { config, storageFactory: factory, assemble })).rejects.toThrow('reserved');
+  expect(put).toHaveBeenCalledTimes(1);
+  expect(put.mock.calls[0][0]).toMatchObject({ IfNoneMatch: '*', Key: plan.prefix + '/__reserved' });
   expect(existsSync(path.join(config.stateDirectory, 'publications', plan.id + '.json'))).toBe(false);
-  expect(existsSync(path.join(config.stateDirectory, 'exports', plan.id))).toBe(false);
 });
 it('a verified publication uses its explicit profile and its history survives artifact cleanup', async () => {
-  const { config, plan } = fixture(); const commands: string[][] = [];
+  const { config, plan } = fixture();
+  const { factory, put } = fakeStorage();
   vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
-  await publishReport(express(), plan, () => {}, config, async args => { commands.push(args); });
-  expect(commands.every(args => args.slice(-2).join(' ') === '--profile explicit-profile')).toBe(true);
-  expect(commands.at(-1)?.join(' ')).toContain('index.html');
+  await publishReport(plan, () => {}, { config, storageFactory: factory, assemble });
+  expect(factory).toHaveBeenCalledWith('explicit-profile');
+  expect(put.mock.calls.at(-1)![0].Key).toBe(plan.prefix + '/index.html');
   rmSync(config.artifactsRoot, { recursive: true });
   expect(JSON.parse(readFileSync(path.join(config.stateDirectory, 'publications/snapshot.json'), 'utf8')).url).toBe(plan.url);
 });
-it('uploads nested workers and WASM with explicit content types before the viewer entry page', async () => {
+it('uploads completed assets once while evidence is exporting and publishes the root index last', async () => {
   const { config, plan } = fixture();
-  const commands: string[][] = [];
+  const { factory, put } = fakeStorage();
+  const steps: PublicationProgress[] = [];
   vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
-  vi.mocked(exportWebsite).mockImplementationOnce(async (_app, options) => {
+  await publishReport(plan, () => {}, { config, storageFactory: factory, onProgress: progress => steps.push(progress), assemble: async (options, emit) => {
     expect(options.includeBrowserApp).toBe(true);
+    await assemble(options, emit);
+    emit({ task: 'Scenario evidence', done: 1, total: 5 });
     for (const version of ['before', 'after']) {
       const app = path.join(options.output, 'browser-app', version);
       mkdirSync(app, { recursive: true });
       for (const file of ['index.html', 'sw.js', 'graph.wasm']) writeFileSync(path.join(app, file), version);
+      emit({ folder: 'browser-app/' + version });
     }
-    writeFileSync(path.join(options.output, 'index.html'), 'captured report');
-    return { version: 1, runIds: options.runIds, exportedAt: '', viewerRevision: '', viewerUncommitted: false, resources: {} };
-  });
-  await publishReport(express(), plan, () => {}, config, async args => { commands.push(args); });
-  const uploads = commands.filter(args => args[0] === 's3').map(args => args.join(' '));
-  expect(uploads[0]).toContain('--exclude browser-app/*.wasm --exclude browser-app/*/sw.js');
-  expect(uploads[1]).toContain('--include *.wasm --content-type application/wasm');
-  expect(uploads[2]).toContain('--include */sw.js --content-type text/javascript');
-  expect(uploads[3]).toContain('/snapshot/index.html');
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(7));
+    expect(steps.some(step => step.tasks?.some(task => task.name === 'S3 uploads' && task.done > 0)
+      && step.tasks.some(task => task.name === 'Scenario evidence' && task.done === 1))).toBe(true);
+    emit({ task: 'Scenario evidence', done: 5, total: 5 });
+  } });
+  const uploads = put.mock.calls.map(([input]) => input);
+  expect(uploads).toHaveLength(9);
+  expect(uploads.filter(input => input.ContentType === 'application/wasm')).toHaveLength(2);
+  expect(uploads.filter(input => input.ContentType === 'text/javascript; charset=utf-8')).toHaveLength(2);
+  expect(uploads.at(-1)?.Key).toBe(plan.prefix + '/index.html');
+  expect(steps.at(-1)?.tasks?.every(task => task.complete)).toBe(true);
 });
-
-it('reports each step, counting uploads even when an upload line spans output chunks', async () => {
-  const { config, plan } = fixture(); const steps: string[] = [];
+it('rebuilds content before conditional copy and falls back to fresh gzip bytes if the source disappeared', async () => {
+  const { config } = fixture();
+  const { factory, put, copy } = fakeStorage();
   vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
-  await publishReport(express(), plan, () => {}, config, async (args, log) => {
-    if (args[1] === 'sync') { log('upload: publication.json to s3://report-bucket/e2e'); log('/meadow/snapshot/publication.json\n'); }
-  }, undefined, progress => steps.push(`${progress.stepNumber}/${progress.stepCount} ${progress.step}${progress.total === undefined ? '' : ` ${progress.done}/${progress.total}`}`));
-  // The mocked export writes index.html; publication.json joins it before the upload.
-  expect(steps).toEqual(['1/4 Checking AWS access', '2/4 Capturing scenarios', '3/4 Uploading files 0/2', '3/4 Uploading files 1/2', '3/4 Uploading files 2/2', '4/4 Verifying the public URL']);
+  const content = 'large file'.repeat(2000);
+  const share = (id: string, bytes: string) => publishReport(planPublication(['run'], 'meadow', config, id), () => {},
+    { config, storageFactory: factory, assemble: async (options, emit) => {
+      await assemble(options, emit);
+      writeFileSync(path.join(options.output, 'file.txt'), bytes);
+    } });
+  await share('first', content);
+  await share('second', content);
+  expect(copy).toHaveBeenCalledWith('report-bucket', 'e2e/meadow/second/file.txt', 'e2e/meadow/first/file.txt', 'etag', undefined);
+  copy.mockRejectedValueOnce(new Error('NoSuchKey'));
+  await share('third', content);
+  await share('fourth', content + 'changed');
+  expect(copy).toHaveBeenCalledTimes(2);
+  const uploaded = put.mock.calls.map(([input]) => input).filter(input => input.Key?.endsWith('/file.txt'));
+  expect(uploaded).toHaveLength(3);
+  expect(uploaded[1].ContentEncoding).toBe('gzip');
+  expect(gunzipSync(uploaded[1].Body as Buffer).toString()).toBe(content);
+});
+it('a failed asset never exposes an entry page or a receipt', async () => {
+  const { config, plan } = fixture();
+  const { factory, put } = fakeStorage();
+  put.mockResolvedValueOnce('reserved').mockRejectedValueOnce(new Error('denied'));
+  await expect(publishReport(plan, () => {}, { config, storageFactory: factory, assemble })).rejects.toThrow('denied');
+  expect(put.mock.calls.some(([input]) => input.Key?.endsWith('index.html'))).toBe(false);
+  expect(() => readPublication('meadow', plan.id, config)).toThrow('no longer recorded');
 });
 it('a wrong CDN response leaves the publication unsuccessful', async () => {
   const { config, plan } = fixture(); vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('different website')));
-  await expect(publishReport(express(), plan, () => {}, config, async () => {})).rejects.toThrow('does not serve');
+  await expect(publishReport(plan, () => {}, { config, storageFactory: fakeStorage().factory, assemble })).rejects.toThrow('does not serve');
   expect(existsSync(path.join(config.stateDirectory, 'publications/snapshot.json'))).toBe(false);
 });
 it('background tools use the active Node toolchain and do not inherit package-view resolver flags', () => {
@@ -88,7 +126,7 @@ it('keeps a publication receipt with the selected source when shared from anothe
     publication: { ...source.publication!, prefix: 'e2e/extended', publicBaseUrl: 'https://reports.example/extended/' }, sources: [source] };
   const plan = planPublication(['meadow--run'], 'meadow', config, original.id);
   vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
-  await publishReport(express(), plan, () => {}, config, async () => {});
+  await publishReport(plan, () => {}, { config, storageFactory: fakeStorage().factory, assemble });
   expect(existsSync(path.join(source.stateDirectory, 'publications/snapshot.json'))).toBe(true);
   expect(existsSync(path.join(config.stateDirectory, 'publications/snapshot.json'))).toBe(false);
 });
@@ -96,13 +134,18 @@ it('keeps a publication receipt with the selected source when shared from anothe
 async function published(description?: string) {
   const { config, plan } = fixture(); let uploaded: Record<string, unknown> = {};
   vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
-  await publishReport(express(), { ...plan, description }, () => {}, config, async args => {
-    if (args[1] === 'sync') uploaded = JSON.parse(readFileSync(path.join(args[2], 'publication.json'), 'utf8'));
-  });
+  const { factory, put } = fakeStorage();
+  await publishReport({ ...plan, description }, () => {}, { config, storageFactory: factory, assemble });
+  uploaded = JSON.parse(String(put.mock.calls.find(([input]) => input.Key?.endsWith('/publication.json'))![0].Body));
   return { config, plan, uploaded };
 }
 it('keeps a description in the local record only, and edits or clears it there', async () => {
   const { config, plan, uploaded } = await published('Before the release');
+  expect(uploaded).not.toHaveProperty('timing');
+  const timing = readPublication('meadow', plan.id, config).timing!;
+  expect(timing.elapsedMs).toBeGreaterThanOrEqual(0);
+  expect(timing.tasks.at(-1)).toMatchObject({ name: 'Public URL', complete: true });
+  expect(timing.tasks.every(row => row.startMs! <= row.endMs! && row.endMs! <= timing.elapsedMs)).toBe(true);
   expect(uploaded.id).toBe(plan.id); expect(uploaded).not.toHaveProperty('description');
   expect(readPublication('meadow', plan.id, config).description).toBe('Before the release');
   expect(updatePublicationDescription('meadow', plan.id, '  After review  ', config).description).toBe('After review');

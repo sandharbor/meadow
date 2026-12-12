@@ -1,5 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { useEffect, useId, useRef, useState } from 'react';
+import type { PublicationTiming } from '../../server/reportPublication.ts';
 import { ReportLink as Link } from '../ReportLink.tsx';
 import { useRuns } from './RunsList.tsx';
 import { RunTabs } from './RunTabs.tsx';
@@ -19,6 +20,51 @@ function jobLabel(job: ReportJob): string {
   const active = isActiveJob(job);
   if (job.kind === 'unpublish') return `${active ? 'Deleting' : job.state === 'failed' ? 'Deletion failed:' : 'Deletion cancelled:'} ${publicationSubject(job.plan)}`;
   return `${active ? 'Publishing' : job.state === 'failed' ? 'Publication failed:' : 'Publication cancelled:'} ${job.plan ? `${contents(job.plan)} to ${job.plan.label}` : '0 run(s)'}`;
+}
+
+function duration(ms: number) {
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(2)}s`;
+  const seconds = Math.floor(ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  return `${hours ? hours + 'h ' : ''}${Math.floor(seconds / 60) % 60}m ${seconds % 60}s`;
+}
+
+const timingButton = 'text-xs font-medium tabular-nums text-brand-700 underline decoration-brand-300 underline-offset-2 hover:text-brand-900';
+
+function TimingDialog({ timing, live, onClose }: { timing?: PublicationTiming; live: boolean; onClose: () => void }) {
+  return <Modal open={Boolean(timing)} onClose={onClose} labelledBy="sharing-time-title">
+    {timing && <>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 id="sharing-time-title" className="text-lg font-bold">Time to share</h2>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-brand-800">{duration(timing.elapsedMs)}
+            {live && <span className="ml-2 text-sm font-normal">so far</span>}
+          </p>
+        </div>
+        <button className={buttonClass} onClick={onClose}>Close</button>
+      </div>
+      <p className="mt-2 text-sm text-neutral-600">From starting the job through public URL verification. Tasks run in parallel and can overlap.</p>
+      <ol aria-label="Sharing timeline" className="mt-5 space-y-3">
+        {timing.tasks.map(({ name, startMs, endMs, total, complete }) => {
+          const scale = Math.max(1, timing.elapsedMs);
+          const elapsed = startMs === undefined ? 0 : Math.max(0, (endMs ?? timing.elapsedMs) - startMs);
+          return <li key={name}>
+            <div className="mb-1 flex flex-wrap justify-between gap-x-2 text-sm">
+              <span>{name}{complete && total > 1 && <span className="ml-2 text-xs text-neutral-500">× {total.toLocaleString()}</span>}</span>
+              <span className="font-medium tabular-nums">{startMs === undefined ? 'Waiting' : duration(elapsed)}</span>
+            </div>
+            <div className="relative h-2 overflow-hidden rounded-full bg-neutral-100" aria-hidden="true">
+              {startMs !== undefined && <div className={`absolute h-full min-w-[2px] rounded-full ${complete ? 'bg-brand-600' : 'animate-pulse bg-brand-400'}`}
+                style={{ left: `${100 * startMs / scale}%`, width: `${100 * elapsed / scale}%` }} />}
+            </div>
+          </li>;
+        })}
+      </ol>
+      <div className="mt-2 flex justify-between text-xs tabular-nums text-neutral-500"><span>0s</span><span>{duration(timing.elapsedMs)}</span></div>
+      {Boolean(timing.copied) && <p className="mt-4 border-t pt-3 text-xs text-neutral-600">S3 copied {timing.copied!.toLocaleString()} unchanged files directly from a previous share.</p>}
+    </>}
+  </Modal>;
 }
 
 /** The per-publication "…" menu. */
@@ -104,6 +150,7 @@ export default function SharedReports() {
   const { isDismissed, dismiss } = useDismissedJobs();
   const [sharing, setSharing] = useState(false);
   const [logJob, setLogJob] = useState<ReportJob | null>(null);
+  const [timingKey, setTimingKey] = useState('');
   const [copied, setCopied] = useState('');
   const [editing, setEditing] = useState<PublicationPlan | null>(null);
   const [deleting, setDeleting] = useState<PublicationPlan | null>(null);
@@ -114,6 +161,9 @@ export default function SharedReports() {
   const localChangeSets = new Map((changeSets ?? []).map(changeSet => [changeSet.id, changeSet]));
   const jobs = (state?.jobs ?? []).filter(job => job.kind !== 'e2e' && (isActiveJob(job) || (job.state !== 'complete' && !job.retriedAs && !isDismissed(job.id))));
   const publications = state?.publications ?? [];
+  const live = jobs.find(job => job.kind === 'publish' && isActiveJob(job) && job.plan && publicationKey(job.plan) === timingKey);
+  const timing = publications.find(item => publicationKey(item) === timingKey)?.timing
+    ?? (live?.progress?.tasks && { elapsedMs: live.elapsedMs ?? 0, tasks: live.progress.tasks });
   const multiSource = Boolean(state && state.sources.length > 1);
   const copy = (url: string) => { void navigator.clipboard.writeText(url).then(() => { setCopied(url); setTimeout(() => setCopied(value => value === url ? '' : value), 1500); }); };
 
@@ -136,15 +186,21 @@ export default function SharedReports() {
       onDismiss={() => dismiss(job.id)}
       onRetry={() => { void tooling.mutate('retry/' + job.id, {}); }}
       retryDisabled={tooling.busy}
-    />)}</div>}
+    >
+      {job.kind === 'publish' && isActiveJob(job) && job.plan && job.progress?.tasks && job.elapsedMs !== undefined &&
+        <button className={timingButton} aria-haspopup="dialog" onClick={() => setTimingKey(publicationKey(job.plan!))}>{duration(job.elapsedMs)} elapsed</button>}
+    </JobRow>)}</div>}
     {state && publications.length === 0 && <div className="rounded-lg border border-dashed border-neutral-300 bg-white p-8 text-center text-sm text-neutral-500">
       Nothing has been shared yet. Choose <strong className="font-medium text-neutral-700">Share…</strong> to publish selected completed runs as a static website.
     </div>}
     {publications.length > 0 && <ul className="space-y-1.5" aria-label="Publication history">
       {publications.map(item => <li key={publicationKey(item)} className="rounded-lg border border-neutral-200 bg-white px-4 py-3 text-sm md:grid md:grid-cols-[9rem_minmax(0,1fr)_auto] md:items-start md:gap-x-4">
-        <div className="mb-1 flex items-center gap-2 md:mb-0 md:block">
+        <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 md:mb-0 md:block">
           <div className="font-medium text-neutral-800" title={new Date(item.createdAt).toLocaleString()}>{timeAgo(item.createdAt)}</div>
           <div className="text-xs text-neutral-500">{new Date(item.createdAt).toLocaleDateString()}{multiSource && <> · {item.label}</>}</div>
+          {item.timing && <button className={timingButton} aria-haspopup="dialog" onClick={() => setTimingKey(publicationKey(item))}>
+            Shared in {duration(item.timing.elapsedMs)}
+          </button>}
         </div>
         <div className="min-w-0">
           {item.description && <p className="mb-1.5 whitespace-pre-line text-neutral-800 [overflow-wrap:anywhere]">{item.description}</p>}
@@ -168,6 +224,7 @@ export default function SharedReports() {
         </div>
       </li>)}
     </ul>}
+    <TimingDialog timing={timing} live={Boolean(live)} onClose={() => setTimingKey('')} />
     <ShareDialog open={sharing} onClose={() => setSharing(false)} runs={runs} state={state} busy={tooling.busy} error={tooling.error} mutate={tooling.mutate} />
     <JobLogDialog job={logJob} onClose={() => setLogJob(null)} />
     <EditDescriptionDialog item={editing} onClose={() => setEditing(null)} pending={tooling.pending} error={tooling.error} mutate={tooling.mutate} />

@@ -47,8 +47,10 @@ try {
     if (job.kind === 'unpublish') await deletePublication(job.plan!, Boolean(job.removeLocal), log, undefined, undefined, cancellation.signal, recordProgress);
     else {
       process.env.REPORT_VIEWER_EXPORT = '1'; process.env.REPORT_VIEWER_CAPTURED_ONLY = '1';
-      const { app } = await import('./index.ts');
-      await publishReport(app, job.plan!, log, undefined, undefined, cancellation.signal, recordProgress);
+      const receipt = await publishReport(job.plan!, log, {
+        signal: cancellation.signal, onProgress: recordProgress, startedAt: Date.parse(job.createdAt),
+      });
+      job.elapsedMs = receipt.timing?.elapsedMs;
     }
   }
   saveJob({ ...job, pid: process.pid, state: cancelled ? 'cancelled' : 'complete' });

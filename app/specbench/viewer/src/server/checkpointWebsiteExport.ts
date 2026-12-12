@@ -44,8 +44,9 @@ interface SnapshotGitRecord {
 export class CheckpointWebsiteExport {
   private blobs = new Set<string>();
   private blobsDirectory: string;
+  private written: string[] = [];
 
-  constructor(private exportRoot: string) {
+  constructor(private exportRoot: string, private ready?: (files: string[]) => void) {
     this.blobsDirectory = path.join(exportRoot, 'checkpoints', 'blobs');
     mkdirSync(this.blobsDirectory, { recursive: true });
   }
@@ -70,7 +71,7 @@ export class CheckpointWebsiteExport {
       try {
         extractCheckpointHomeForTarget({
           repo,
-          index: summary.index,
+          checkpoint: summary,
           extractDirectory: extractDir,
           targetHomeDirectory: BROWSER_VIRTUAL_HOME,
         });
@@ -100,6 +101,8 @@ export class CheckpointWebsiteExport {
         };
         const packetRelPath = `checkpoints/${runId}/${slug}/${summary.index}.json`;
         writeFileSync(path.join(this.exportRoot, packetRelPath), JSON.stringify(packet));
+        this.written.push(packetRelPath);
+        this.ready?.(this.written.splice(0));
         entries[packetId] = {
           packet: packetRelPath,
           ...(summary.metadata.place ? { place: summary.metadata.place } : {}),
@@ -116,7 +119,13 @@ export class CheckpointWebsiteExport {
   private storeBlob(bytes: Buffer): string {
     const digest = createHash('sha256').update(bytes).digest('hex');
     if (!this.blobs.has(digest)) {
-      writeFileSync(path.join(this.blobsDirectory, digest), bytes);
+      // Only the worker that finishes writing a shared blob announces it for upload.
+      try {
+        writeFileSync(path.join(this.blobsDirectory, digest), bytes, { flag: 'wx' });
+        this.written.push(`checkpoints/blobs/${digest}`);
+      } catch (error) {
+        if ((error as { code?: string }).code !== 'EEXIST') throw error;
+      }
       this.blobs.add(digest);
     }
     return digest;

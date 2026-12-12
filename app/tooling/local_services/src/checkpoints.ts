@@ -608,12 +608,11 @@ export async function restoreCheckpoint(options: RestoreCheckpointOptions): Prom
  */
 export function extractCheckpointHomeForTarget(options: {
   repo: string;
-  index: number;
+  checkpoint: CheckpointSummary;
   extractDirectory: string;
   targetHomeDirectory: string;
 }): CheckpointSummary {
-  const checkpoint = listCheckpoints(options.repo).find(candidate => candidate.index === options.index);
-  if (!checkpoint) throw new Error(`Checkpoint ${options.index} not found in ${options.repo}`);
+  const { checkpoint } = options;
   const compatibility = checkpointCompatibility(checkpoint.metadata);
   if (!compatibility.openable) throw new Error(compatibility.reason);
   if (fs.existsSync(options.extractDirectory)) throw new Error(`Extract destination already exists: ${options.extractDirectory}`);

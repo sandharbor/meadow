@@ -9,7 +9,7 @@ import { loadToolingConfig, configuredArtifactSources, toolingProjectRoot } from
 import { activeToolingOperation } from '../../../../shared_code/shared_dev/toolingOperation.ts';
 import { cleanDescription, deletablePublication, planPublication, type PublicationPlan, type PublicationProgress } from './reportPublication.ts';
 export type ReportJobKind = 'e2e' | 'publish' | 'unpublish';
-export interface ReportJob { id: string; kind: ReportJobKind; state: 'starting' | 'running' | 'complete' | 'failed' | 'cancelled'; createdAt: string; pid?: number; runId?: string; plan?: PublicationPlan; progress?: PublicationProgress; error?: string;
+export interface ReportJob { id: string; kind: ReportJobKind; state: 'starting' | 'running' | 'complete' | 'failed' | 'cancelled'; createdAt: string; elapsedMs?: number; pid?: number; runId?: string; plan?: PublicationPlan; progress?: PublicationProgress; error?: string;
   /** For `unpublish`: also forget the publication locally once its files are deleted. */
   removeLocal?: boolean;
   /** The job that retried this failed or cancelled one; the retry supersedes it. */
@@ -31,6 +31,7 @@ export function readJobs(): ReportJob[] {
     if (['running', 'starting'].includes(job.state) && !ownsReportJob(job) && Date.now() - Date.parse(job.createdAt) > 10_000) {
       job.state = existsSync(path.join(jobDirectory(), job.id + '.cancel')) ? 'cancelled' : 'failed'; job.error = job.state === 'cancelled' ? undefined : 'The background process stopped before recording a result.'; saveJob(job);
     }
+    if (job.kind === 'publish' && ['starting', 'running'].includes(job.state)) job.elapsedMs = Date.now() - Date.parse(job.createdAt);
     return job;
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
@@ -88,7 +89,8 @@ function launchReportJob(job: ReportJob): ReportJob {
   saveJob(job);
   const log = openSync(path.join(jobDirectory(), job.id + '.log'), 'a');
   try {
-    const child = spawn(process.execPath, ['--import', path.join(toolingProjectRoot, 'app/specbench/viewer/node_modules/tsx/dist/loader.mjs'), worker, job.id], { detached: true, stdio: ['ignore', log, log], env: process.env });
+    const env = job.kind === 'publish' ? { ...process.env, NODE_COMPILE_CACHE: path.join(loadToolingConfig().stateDirectory, 'build-cache', 'node') } : process.env;
+    const child = spawn(process.execPath, ['--import', path.join(toolingProjectRoot, 'app/specbench/viewer/node_modules/tsx/dist/loader.mjs'), worker, job.id], { detached: true, stdio: ['ignore', log, log], env });
     child.on('error', error => saveJob({ ...job, state: 'failed', error: error.message }));
     job.pid = child.pid; saveJob(job); child.unref(); return job;
   } finally { closeSync(log); }

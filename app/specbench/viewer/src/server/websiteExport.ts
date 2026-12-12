@@ -2,7 +2,7 @@ import { loadToolingConfig, resolveArtifactRun } from '../../../../shared_code/s
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { createHash } from 'node:crypto';
 import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, fork } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Readable } from 'node:stream';
@@ -10,12 +10,10 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import type { Express } from 'express';
 import type { Config as TailwindConfig } from 'tailwindcss';
-import { exportResourceKey, type SpecRunExport, type BrowserAppCheckpointEntry } from '../staticExport.ts';
+import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
 import type { ReviewData } from '../scenarioReviews.ts';
 import { GitWebsiteExport } from './gitWebsiteExport.ts';
-import { readRunOrigin } from './runOrigin.ts';
-import { buildBrowserApp } from './browserBuild.ts';
-import { CheckpointWebsiteExport } from './checkpointWebsiteExport.ts';
+import { interactiveExport, type ExportRun } from './interactiveExport.ts';
 import type { ChangeSetSummary, ChangeSetView } from './changeSets.ts';
 import { changeSetName } from '../changeSetName.ts';
 
@@ -24,6 +22,11 @@ export interface ExportOptions { runIds: string[];
   changeSetIds?: string[]; output: string; artifactsRoot: string; callouts?: boolean; refreshFrom?: string; capturedOnly?: boolean;
   /** Publication always sets this explicitly. A prebuilt app is only for local exports of legacy runs. */
   includeBrowserApp?: boolean;
+  onFilesReady?: (root: string, files: string[]) => void;
+  onDirectoryReady?: (root: string, folder: string) => void;
+  onTask?: (name: string, done: number, total: number) => void;
+  /** The publication worker owns a private, temporary output until all uploads finish. */
+  privateOutput?: boolean;
   browserApp?: string; onProgress?: (message: string) => void;
   /** Called before the first scenario and after each captured scenario, across all selected runs. */
   onScenarioCaptured?: (done: number, total: number) => void }
@@ -73,12 +76,13 @@ export function parseExportArguments(args: string[], defaultArtifactsRoot: strin
 export const exportWebsiteHelp = HELP;
 
 /** Resolve all browsing APIs with the real viewer's readers, once, at export time. */
-export async function exportWebsite(app: Express, options: ExportOptions, buildClient?: (directory: string) => Promise<void>): Promise<SpecRunExport> {
+export async function exportWebsite(app: Express | undefined, options: ExportOptions, buildClient?: (directory: string) => Promise<void>): Promise<SpecRunExport> {
   const changeSetIds = [...new Set(options.changeSetIds ?? [])];
   if (!options.runIds.length && !changeSetIds.length) throw new Error('Select at least one run or Change Set.');
   const config = { ...loadToolingConfig(), artifactsRoot: options.artifactsRoot };
   const runDirectory = (id: string) => resolveArtifactRun(id, config)?.directory ?? path.join(options.artifactsRoot, 'current', id);
   if (existsSync(options.output)) throw new Error(`Output already exists: ${options.output}`);
+  const runsToExport: ExportRun[] = [];
   let scenarioTotal = 0;
   for (const runId of options.runIds) {
     if (!/^[A-Za-z0-9_-]+$/.test(runId)) throw new Error(`Invalid run ID: ${runId}`);
@@ -86,44 +90,58 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
     if (!existsSync(directory) || !statSync(directory).isDirectory()) throw new Error(`Run not found: ${runId}`);
     const scenarios = readdirSync(directory).filter(name => !name.startsWith('__') && statSync(path.join(directory, name)).isDirectory());
     if (!scenarios.length || scenarios.some(slug => !existsSync(path.join(directory, slug, 'manifest.json')))) throw new Error(`Run has no complete assembled evidence: ${runId}`);
+    runsToExport.push({ runId, directory, scenarios });
     scenarioTotal += scenarios.length;
   }
   mkdirSync(path.dirname(options.output), { recursive: true });
-  const staging = mkdtempSync(path.join(path.dirname(options.output), '.meadow-export-'));
+  const staging = options.privateOutput ? options.output : mkdtempSync(path.join(path.dirname(options.output), '.meadow-export-'));
+  if (options.privateOutput) mkdirSync(staging);
   const bundle: SpecRunExport = { version: 1, ...(options.callouts ? { features: { callouts: true } } : {}), runIds: [...options.runIds], ...(changeSetIds.length ? { changeSetIds } : {}), exportedAt: new Date().toISOString(), viewerRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim(), viewerUncommitted: Boolean(execFileSync('git', ['status', '--porcelain'], { cwd: VIEWER_ROOT, encoding: 'utf8' }).trim()), resources: {} };
-  const server = app.listen(0, '127.0.0.1');
-  await new Promise<void>((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Could not open export reader.');
-  const origin = `http://127.0.0.1:${address.port}`;
-  mkdirSync(path.join(staging, 'data'));
-  const gitWebsite = new GitWebsiteExport(staging);
-  const save = (url: string, body: unknown) => {
-    const key = exportResourceKey(url);
-    const file = `data/${createHash('sha256').update(key).digest('hex')}.json`;
-    writeFileSync(path.join(staging, file), JSON.stringify(body));
-    bundle.resources[key] = { file, status: 200, contentType: 'application/json' };
-  };
-  const capture = async <T = unknown>(url: string, required = true): Promise<T | undefined> => {
-    const key = exportResourceKey(url);
-    if (!bundle.resources[key]) {
-      const response = await fetch(origin + url);
-      if (response.status >= 500 || (required && !response.ok)) throw new Error(`Cannot export ${url}: HTTP ${response.status} ${await response.text()}`);
-      const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
-      const extension = contentType.includes('video/') ? 'webm' : contentType.includes('image/png') ? 'png' : 'json';
-      const file = `data/${createHash('sha256').update(key).digest('hex')}.${extension}`;
-      if (response.body) await pipeline(Readable.fromWeb(response.body as NodeReadableStream), createWriteStream(path.join(staging, file)));
-      else writeFileSync(path.join(staging, file), '');
-      bundle.resources[key] = { file, status: response.status, contentType };
-    }
-    const resource = bundle.resources[key];
-    return resource.status === 200 && resource.contentType.includes('application/json')
-      ? JSON.parse(readFileSync(path.join(staging, resource.file), 'utf8')) as T : undefined;
-  };
-  const encode = encodeURIComponent;
-  interface Commit { commitHash: string }
-  interface BranchData { branches: string[]; revisions: { commitHash: string; parentHash?: string }[] }
+  const background: Promise<void>[] = [];
+  let failure: unknown;
+  const start = (work: Promise<void>) => background.push(work.catch(error => { failure ??= error; }));
+  let server: ReturnType<Express['listen']> | undefined;
   try {
+    start(interactiveExport(options, staging, runsToExport).then(browserApp => {
+      if (browserApp) bundle.browserApp = browserApp;
+    }));
+    options.onScenarioCaptured?.(0, scenarioTotal);
+    const reader = app ?? (await import('./index.ts')).app;
+    server = reader.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve, reject) => { server!.once('listening', resolve); server!.once('error', reject); });
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('Could not open export reader.');
+    const origin = `http://127.0.0.1:${address.port}`;
+    mkdirSync(path.join(staging, 'data'));
+    const gitWebsite = new GitWebsiteExport(staging);
+    const pending = new Set<string>();
+    const save = (url: string, body: unknown) => {
+      const key = exportResourceKey(url);
+      const file = `data/${createHash('sha256').update(key).digest('hex')}.json`;
+      writeFileSync(path.join(staging, file), JSON.stringify(body));
+      pending.add(file);
+      bundle.resources[key] = { file, status: 200, contentType: 'application/json' };
+    };
+    const capture = async <T = unknown>(url: string, required = true): Promise<T | undefined> => {
+      const key = exportResourceKey(url);
+      if (!bundle.resources[key]) {
+        const response = await fetch(origin + url);
+        if (response.status >= 500 || (required && !response.ok)) throw new Error(`Cannot export ${url}: HTTP ${response.status} ${await response.text()}`);
+        const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
+        const extension = contentType.includes('video/') ? 'webm' : contentType.includes('image/png') ? 'png' : 'json';
+        const file = `data/${createHash('sha256').update(key).digest('hex')}.${extension}`;
+        if (response.body) await pipeline(Readable.fromWeb(response.body as NodeReadableStream), createWriteStream(path.join(staging, file)));
+        else writeFileSync(path.join(staging, file), '');
+        pending.add(file);
+        bundle.resources[key] = { file, status: response.status, contentType };
+      }
+      const resource = bundle.resources[key];
+      return resource.status === 200 && resource.contentType.includes('application/json')
+        ? JSON.parse(readFileSync(path.join(staging, resource.file), 'utf8')) as T : undefined;
+    };
+    const encode = encodeURIComponent;
+    interface Commit { commitHash: string }
+    interface BranchData { branches: string[]; revisions: { commitHash: string; parentHash?: string }[] }
     // Validate Change Set dependencies before capturing any evidence.
     const savedChangeSets = changeSetIds.length ? (await (await fetch(origin + '/api/change-sets')).json() as { changeSets: ChangeSetSummary[] }).changeSets : [];
     const changeSets = changeSetIds.map(id => {
@@ -133,31 +151,43 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
       for (const runId of [changeSet.beforeRunId, changeSet.afterRunId]) if (!options.runIds.includes(runId)) throw new Error(`Change Set "${changeSetName(changeSet)}" requires run ${runId}; include it.`);
       return changeSet;
     });
-    const runs = await capture<{ runId: string }[]>('/api/runs');
-    const selectedRuns = runs!.filter(run => options.runIds.includes(run.runId));
+    const list = await fetch(origin + '/api/runs?selected=' + options.runIds.join(','));
+    if (!list.ok) throw new Error(`Cannot export /api/runs: HTTP ${list.status}`);
+    const runs = await list.json() as { runId: string }[];
+    const selectedRuns = runs.filter(run => options.runIds.includes(run.runId));
     if (selectedRuns.length !== options.runIds.length) throw new Error('Selected runs are not visible to the export reader.');
+    options.onTask?.('Report viewer', 0, 1);
+    const viewer = options.privateOutput ? buildViewerInWorker(staging) : buildWebsiteClient(staging, buildClient);
+    start(viewer.then(() => {
+      if (existsSync(path.join(staging, 'assets'))) options.onDirectoryReady?.(staging, 'assets');
+      options.onTask?.('Report viewer', 1, 1);
+    }));
     save('/api/runs', selectedRuns);
     save('/api/tools', { tools: [] });
     save('/api/agent-runs', []);
     save('/api/scenario-reviews', { version: 1, reviews: [], events: [] });
     const boundaries = options.capturedOnly ? { entries: [] } : await capture<{ entries: { id: string }[] }>('/api/boundaries');
     if (options.capturedOnly) save('/api/boundaries', boundaries);
+    const alias = (url: string, captured: string) => {
+      bundle.resources[exportResourceKey(url)] = { ...bundle.resources[exportResourceKey(captured)], contentType: 'application/json' };
+    };
     const captureDocuments = async (runId?: string) => {
       const selectedRun = runId || (options.capturedOnly ? options.runIds[0] : undefined);
       const query = selectedRun ? `?run=${encode(selectedRun)}` : '';
       const catalog = await capture<{ documents: { id: string }[]; provenance?: string }>(`/api/documents${query}`);
       if (options.capturedOnly && catalog?.provenance !== 'captured') throw new Error('Captured documentation is required for publication.');
-      if (!runId && options.capturedOnly) save('/api/documents', catalog);
+      if (!runId && options.capturedOnly) alias('/api/documents', `/api/documents${query}`);
       for (const endpoint of ['concepts', 'bundle-docs', 'app-areas']) {
-        const data = await capture(`/api/${endpoint}${query}`);
-        if (!runId && options.capturedOnly) save(`/api/${endpoint}`, data);
+        await capture(`/api/${endpoint}${query}`);
+        if (!runId && options.capturedOnly) alias(`/api/${endpoint}`, `/api/${endpoint}${query}`);
       }
-      const allConcepts = await capture(`/api/concepts?all=true${selectedRun ? `&run=${encode(selectedRun)}` : ''}`);
-      if (!runId && options.capturedOnly) save('/api/concepts?all=true', allConcepts);
+      const allConcepts = `/api/concepts?all=true${selectedRun ? `&run=${encode(selectedRun)}` : ''}`;
+      await capture(allConcepts);
+      if (!runId && options.capturedOnly) alias('/api/concepts?all=true', allConcepts);
       for (const doc of [...catalog!.documents, ...boundaries!.entries]) {
         const url = `/api/concepts/${encode(doc.id)}${query}`;
         const detail = await capture<{ code?: unknown; implementations?: { file: string; line: number; role: string }[] }>(url);
-        if (options.capturedOnly && detail) { delete detail.code; detail.implementations = []; save(url, detail); if (!runId) save(`/api/concepts/${encode(doc.id)}`, detail); }
+        if (options.capturedOnly && detail) { delete detail.code; detail.implementations = []; save(url, detail); if (!runId) alias(`/api/concepts/${encode(doc.id)}`, url); }
         for (const entry of detail?.implementations ?? []) {
           const query = new URLSearchParams({ file: entry.file, line: String(entry.line), role: entry.role });
           await capture(`/api/concepts/${encode(doc.id)}/implementation?${query}`);
@@ -165,15 +195,23 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
       }
     };
     await captureDocuments();
+    // Wait for the selected run list and stripped concept details before releasing any API responses.
+    const reviewFile = bundle.resources['/api/scenario-reviews'].file;
+    pending.delete(reviewFile);
+    const flush = () => {
+      options.onFilesReady?.(staging, [...pending, ...gitWebsite.written.splice(0)]);
+      pending.clear();
+    };
+    flush();
     let scenariosCaptured = 0;
-    options.onScenarioCaptured?.(0, scenarioTotal);
     for (const runId of options.runIds) {
       options.onProgress?.(`Capturing run ${runId}`);
       const scenarios = await capture<{ scenarios: { slug: string }[] }>(`/api/runs/${encode(runId)}`);
       await capture(`/api/runs/${encode(runId)}/health`);
       await capture(`/api/${encode(runId)}/notes`, false);
-      await captureDocuments(runId);
+      if (!options.capturedOnly || runId !== options.runIds[0]) await captureDocuments(runId);
       for (const { slug } of scenarios!.scenarios) {
+        if (failure) throw failure;
         options.onProgress?.(`Capturing ${slug}`);
         const api = `/api/${encode(runId)}/${encode(slug)}`;
         const manifest = await capture<{ keyFrames?: { filename: string }[] }>(`${api}/manifest`);
@@ -206,12 +244,15 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
           gitWebsite.revisionContents(path.join(runDirectory(runId), slug, 'minio-state-repo'), revision.commitHash, 'objects/'));
         const uncommitted = await capture<{ path: string }[]>(`${api}/uncommitted`);
         for (const entry of uncommitted ?? []) await capture(`${api}/uncommitted-file/${encode(entry.path)}`, false);
+        flush();
         scenariosCaptured++;
         options.onScenarioCaptured?.(scenariosCaptured, Math.max(scenarioTotal, scenariosCaptured));
       }
     }
     // Comparisons are generated now with the current reporting code, then frozen in the website.
     save('/api/change-sets', { changeSets });
+    let compared = 0;
+    if (changeSets.length) options.onTask?.('Change Set comparisons', 0, changeSets.length);
     for (const changeSet of changeSets) {
       options.onProgress?.(`Comparing ${changeSetName(changeSet)}`);
       const view = await capture<ChangeSetView>(`/api/change-sets/${encode(changeSet.id)}`);
@@ -219,63 +260,41 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
       for (const item of view.comparison.items) {
         if (['added', 'removed', 'modified'].includes(item.status) && (item.before?.viewable || item.after?.viewable)) await capture(`/api/change-sets/${encode(changeSet.id)}/items/${encode(item.changeId)}`);
       }
+      flush();
+      options.onTask?.('Change Set comparisons', ++compared, changeSets.length);
     }
     // Review history is scoped to the exported runs, never the whole workstation.
     const reviews = await fetch(origin + '/api/scenario-reviews').then(response => response.json()) as ReviewData;
     const events = reviews.events.filter(event => options.runIds.includes(event.runId));
     const reviewIds = new Set(events.map(event => event.reviewId));
     save('/api/scenario-reviews', { ...reviews, events, reviews: reviews.reviews.filter(review => reviewIds.has(review.id)) });
-    const legacyApp = options.includeBrowserApp === undefined ? options.browserApp ?? process.env.MEADOW_BROWSER_APP_DIR : undefined;
-    if (options.includeBrowserApp || legacyApp) {
-      const exporter = new CheckpointWebsiteExport(staging);
-      const checkpoints: Record<string, BrowserAppCheckpointEntry> = {};
-      const entriesByRun: Record<string, string> = {};
-      const built = new Set<string>();
-      for (const runId of options.runIds) {
-        const dir = runDirectory(runId);
-        const commit = readRunOrigin(dir)?.sourceCommit;
-        if (!commit && !legacyApp) {
-          options.onProgress?.(`Run ${runId} predates source capture. Sharing evidence without browser launch.`);
-          continue;
-        }
-        const packets: Record<string, BrowserAppCheckpointEntry> = {};
-        for (const slug of readdirSync(dir)) {
-          if (slug.startsWith('__') || !statSync(path.join(dir, slug)).isDirectory()) continue;
-          Object.assign(packets, exporter.exportScenario(runId, slug, path.join(dir, slug)));
-        }
-        if (!Object.keys(packets).length) continue;
-        const folder = `browser-app/${commit ?? 'legacy'}`;
-        if (!built.has(folder)) {
-          const destination = path.join(staging, folder);
-          if (commit) {
-            options.onProgress?.(`Building the browser app for ${runId} from ${commit}`);
-            try { buildBrowserApp(commit, destination); }
-            catch (error) { throw new Error(`Cannot build ${runId} from snapshot ${commit}. ${error instanceof Error ? error.message : error}`); }
-          } else if (legacyApp) {
-            if (!existsSync(path.join(legacyApp, 'sw.js'))) throw new Error(`Browser app directory does not contain a built sw.js: ${legacyApp}`);
-            cpSync(legacyApp, destination, { recursive: true });
-          }
-          built.add(folder);
-        }
-        entriesByRun[runId] = `${folder}/index.html`;
-        Object.assign(checkpoints, packets);
-      }
-      if (built.size) bundle.browserApp = { entriesByRun, checkpoints };
-    }
-    await buildWebsiteClient(staging, buildClient);
+    flush();
+    await Promise.all(background);
+    if (failure) throw failure;
     const indexPath = path.join(staging, 'index.html');
     const serialized = JSON.stringify(bundle).replace(/</g, '\\u003c');
     writeFileSync(indexPath, readFileSync(indexPath, 'utf8').replace('<head>', `<head><script>window.__MEADOW_SPEC_RUN_EXPORT__=${serialized};</script>`));
     writeFileSync(path.join(staging, 'export-manifest.json'), JSON.stringify(bundle, null, 2));
-    renameSync(staging, options.output);
+    if (!options.privateOutput) renameSync(staging, options.output);
     return bundle;
   } finally {
-    await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); });
-    if (existsSync(staging)) rmSync(staging, { recursive: true, force: true });
+    await Promise.all(background);
+    if (server) await new Promise<void>(resolve => { server!.close(() => resolve()); server!.closeAllConnections(); });
+    if (!options.privateOutput && existsSync(staging)) rmSync(staging, { recursive: true, force: true });
   }
 }
 
-async function buildWebsiteClient(staging: string, buildClient?: (directory: string) => Promise<void>) {
+function buildViewerInWorker(staging: string) {
+  return new Promise<void>((resolve, reject) => {
+    const child = fork(path.join(import.meta.dirname, 'viewerBuildWorker.ts'), [staging], {
+      execArgv: ['--import', path.resolve(VIEWER_ROOT, 'node_modules/tsx/dist/loader.mjs')],
+    });
+    child.on('error', reject);
+    child.on('exit', code => code === 0 ? resolve() : reject(new Error(`Report viewer build failed (${code}). See the operation log.`)));
+  });
+}
+
+export async function buildWebsiteClient(staging: string, buildClient?: (directory: string) => Promise<void>) {
     if (buildClient) await buildClient(staging);
     else {
       const [{ build }, { default: tailwind }, { default: autoprefixer }] = await Promise.all([

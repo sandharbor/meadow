@@ -1,13 +1,14 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { spawn } from 'node:child_process';
+import { fork, spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Express } from 'express';
+import type { ExportEvent } from './reportExportWorker.ts';
 import { configuredArtifactSources, loadToolingConfig, resolveArtifactRun, type ArtifactSource, type ToolingConfig } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { publicationEligibility, readRunOrigin } from './runOrigin.ts';
-import { changeSetCaptureFingerprint, listedRunId, readChangeSet } from './changeSets.ts';
-import { exportWebsite } from './websiteExport.ts';
+import { changeSetCaptureFingerprint, listedRunId, readChangeSet } from './changeSetInputs.ts';
+import { ReportUploads, reportStorage } from './reportStorage.ts';
+import type { ExportOptions } from './websiteExport.ts';
 export interface PublicationPlan { id: string; sourceId: string; label: string;
   /** Every included run (listed, source-qualified IDs): explicit selections plus those Change Sets require. */
   runIds: string[]; captures: Record<string, string>;
@@ -19,6 +20,8 @@ export interface PublicationPlan { id: string; sourceId: string; label: string;
   includeBrowserApp?: boolean;
   /** A local note shown in the Shared list; never uploaded, so editing it cannot leave a stale remote copy. */
   description?: string;
+  /** Recorded locally after public verification, absent on older receipts. */
+  timing?: PublicationTiming;
   /** Set when the published files were deleted from S3 but the local record was kept. */
   remoteDeletedAt?: string }
 export const MAX_DESCRIPTION_LENGTH = 2000;
@@ -31,8 +34,14 @@ export function cleanDescription(value: unknown): string | undefined {
   return text || undefined;
 }
 /** Where a running publication is: its step, and a count when the step has countable work. */
-export interface PublicationProgress { step: string; stepNumber: number; stepCount: number; done?: number; total?: number }
-const PUBLICATION_STEPS = ['Checking AWS access', 'Capturing scenarios', 'Uploading files', 'Verifying the public URL'] as const;
+export interface PublicationTask {
+  name: string; done: number; total: number; complete: boolean;
+  /** Milliseconds since job creation. Waiting tasks have no start offset. */
+  startMs?: number; endMs?: number;
+}
+export interface PublicationTiming { elapsedMs: number; tasks: PublicationTask[]; copied?: number }
+export interface PublicationProgress { step: string; stepNumber: number; stepCount: number; done?: number; total?: number; tasks?: PublicationTask[] }
+const PUBLICATION_STEPS = ['Preparing reports', 'Uploading files', 'Verifying the public URL'] as const;
 const DELETION_STEPS = ['Checking AWS access', 'Counting published files', 'Deleting files'] as const;
 function progressReporter<Steps extends readonly string[]>(steps: Steps, onProgress?: (progress: PublicationProgress) => void) {
   return (step: Steps[number], done?: number, total?: number) =>
@@ -107,53 +116,128 @@ export function awsCommand(args: string[], log: (message: string) => void): Prom
     child.on('close', code => code === 0 ? resolve() : reject(new Error(awsFailureMessage(code, stderr, profile))));
   });
 }
-export async function publishReport(app: Express, plan: PublicationPlan, log: (message: string) => void, config: ToolingConfig = loadToolingConfig(), command = awsCommand, signal?: globalThis.AbortSignal, onProgress?: (progress: PublicationProgress) => void): Promise<PublicationPlan> {
-  const progress = progressReporter(PUBLICATION_STEPS, onProgress);
+/** Synchronous Git readers in the export must not stall the S3 connection pool. */
+export function exportReport(options: ExportOptions, receive: (event: ExportEvent) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const worker = fork(path.join(import.meta.dirname, 'reportExportWorker.ts'), {
+      execArgv: ['--preserve-symlinks', '--import', path.resolve(import.meta.dirname, '../../node_modules/tsx/dist/loader.mjs')],
+    });
+    let failure: unknown;
+    worker.on('message', (event: ExportEvent) => {
+      if (failure) return;
+      if ('error' in event) failure = new Error(event.error);
+      else try { receive(event); } catch (error) { failure = error; }
+    });
+    worker.on('error', reject);
+    worker.on('exit', code => {
+      if (failure) reject(failure);
+      else if (code !== 0) reject(new Error(`Report export stopped (${code}). See the operation log.`));
+      else resolve();
+    });
+    worker.send(options);
+  });
+}
+
+interface PublicationOptions {
+  config?: ToolingConfig;
+  storageFactory?: typeof reportStorage;
+  signal?: globalThis.AbortSignal;
+  onProgress?: (progress: PublicationProgress) => void;
+  assemble?: typeof exportReport;
+  startedAt?: number;
+}
+
+export async function publishReport(plan: PublicationPlan, log: (message: string) => void, options: PublicationOptions = {}): Promise<PublicationPlan> {
+  const { config = loadToolingConfig(), storageFactory = reportStorage, signal, onProgress, assemble = exportReport, startedAt = Date.now() } = options;
+  const elapsed = () => Math.max(0, Date.now() - startedAt);
   const validated = planPublication(plan.runIds, plan.sourceId, config, plan.id, plan.changeSetIds ?? [], plan.includeBrowserApp ?? false);
   if (JSON.stringify(validated.captures) !== JSON.stringify(plan.captures) || JSON.stringify(validated.changeSetCaptures ?? {}) !== JSON.stringify(plan.changeSetCaptures ?? {})) throw new Error('The selected captures or Change Sets changed; review the publication again.');
   if (validated.awsProfile !== plan.awsProfile || validated.bucket !== plan.bucket || validated.prefix !== plan.prefix || validated.url !== plan.url) throw new Error('Publication configuration changed; review the destination again.');
-  const source = configuredArtifactSources(config).find(item => item.id === plan.sourceId)!;
-  const directory = path.join(config.stateDirectory, 'exports', plan.id);
-  mkdirSync(path.dirname(directory), { recursive: true });
-  const profile = ['--profile', source.publication!.awsProfile];
-  const run = (args: string[], output = log) => { signal?.throwIfAborted(); return command([...args, ...profile], output); };
+  const exports = path.join(config.stateDirectory, 'exports');
+  mkdirSync(exports, { recursive: true });
+  const temporary = mkdtempSync(path.join(exports, 'publication-'));
+  const directory = path.join(temporary, 'site');
+  const tasks = new Map<string, PublicationTask>();
+  let step: typeof PUBLICATION_STEPS[number] = 'Preparing reports';
+  const startup = elapsed();
+  tasks.set('Startup', { name: 'Startup', done: 1, total: 1, complete: true, startMs: 0, endMs: startup });
+  for (const name of ['AWS reservation', 'Scenario evidence', 'Report viewer', ...(plan.includeBrowserApp ? ['Browser app', 'Checkpoint scenarios'] : []),
+    ...(plan.changeSetIds?.length ? ['Change Set comparisons'] : []), 'S3 uploads', 'Public URL']) {
+    tasks.set(name, { name, done: 0, total: 0, complete: false });
+  }
+  const task = (name: string, done: number, total: number, complete = done === total) => {
+    const now = elapsed();
+    tasks.set(name, { name, done, total, complete, startMs: tasks.get(name)?.startMs ?? now, ...(complete && { endMs: now }) });
+    const rows = [...tasks.values()];
+    onProgress?.({ step, stepNumber: PUBLICATION_STEPS.indexOf(step) + 1, stepCount: PUBLICATION_STEPS.length,
+      done: rows.filter(row => row.complete).length, total: rows.length, tasks: rows });
+  };
+  const storage = storageFactory(plan.awsProfile);
+  const uploads = new ReportUploads(plan, storage, signal, (done, total) => task('S3 uploads', done, total + 1, false), config.stateDirectory);
+  const publication = JSON.stringify({ ...plan, description: undefined, timing: undefined }, null, 2);
+  const files = (root: string, folder = '') => readdirSync(path.join(root, folder), { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile()).map(entry => path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join('/'));
   try {
     signal?.throwIfAborted();
-    progress('Checking AWS access');
-    log(`Checking AWS profile ${plan.awsProfile}…\n`);
-    await run(['sts', 'get-caller-identity', '--output', 'json']);
-    log('Assembling the selected reports…\n');
-    progress('Capturing scenarios');
-    await exportWebsite(app, { runIds: plan.runIds, changeSetIds: plan.changeSetIds, artifactsRoot: config.artifactsRoot, output: directory, capturedOnly: true, callouts: true,
-      includeBrowserApp: plan.includeBrowserApp ?? false,
-      onProgress: message => log(message + '\n'), onScenarioCaptured: (done, total) => progress('Capturing scenarios', done, total) });
-    writeFileSync(path.join(directory, 'publication.json'), JSON.stringify({ ...plan, description: undefined }, null, 2));
-    // An exclusive marker reserves the fresh prefix before any report bytes upload.
-    await run(['s3api', 'put-object', '--bucket', plan.bucket, '--key', `${plan.prefix}/__reserved`, '--body', path.join(directory, 'publication.json'), '--if-none-match', '*']);
-    log('Uploading report files…\n');
-    // The AWS CLI prints one `upload:` line per file, which counts the sync against the files on disk.
-    const fileCount = readdirSync(directory, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).length;
-    let uploaded = 0;
-    progress('Uploading files', 0, fileCount);
-    const countUploads = countLines('upload: ', log, finished => { uploaded = Math.min(fileCount - 1, uploaded + finished); progress('Uploading files', uploaded, fileCount); });
-    const hasBrowserApp = existsSync(path.join(directory, 'browser-app'));
-    await run(['s3', 'sync', directory, `s3://${plan.bucket}/${plan.prefix}/`, '--exclude', 'index.html', ...(hasBrowserApp ? ['--exclude', 'browser-app/*.wasm', '--exclude', 'browser-app/*/sw.js'] : []), '--cache-control', 'public,max-age=31536000,immutable', '--no-progress'], countUploads);
-    if (hasBrowserApp) {
-      await run(['s3', 'sync', path.join(directory, 'browser-app'), `s3://${plan.bucket}/${plan.prefix}/browser-app/`, '--exclude', '*', '--include', '*.wasm', '--content-type', 'application/wasm', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress'], countUploads);
-      await run(['s3', 'sync', path.join(directory, 'browser-app'), `s3://${plan.bucket}/${plan.prefix}/browser-app/`, '--exclude', '*', '--include', '*/sw.js', '--content-type', 'text/javascript; charset=utf-8', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress'], countUploads);
+    task('AWS reservation', 0, 1);
+    log(`Reserving the destination with AWS profile ${plan.awsProfile}…\n`);
+    // Gate all uploads on the exclusive reservation while the local export starts.
+    const waiting: string[] = [];
+    let reserved = false, failure: unknown;
+    const reservation = storage.put({ Bucket: plan.bucket, Key: plan.prefix + '/__reserved', IfNoneMatch: '*',
+      Body: publication, ContentType: 'application/json' }, signal).then(() => {
+      reserved = true;
+      task('AWS reservation', 1, 1);
+      if (waiting.length) uploads.enqueue(directory, waiting);
+    }).catch(error => {
+      const message = error instanceof Error ? error.message : String(error);
+      failure = /SSO|token has expired/i.test(message)
+        ? new Error(`AWS sign-in failed. Run \`aws sso login --profile ${plan.awsProfile}\`, then try again. ${message}`)
+        : error;
+    });
+    try {
+      await assemble({ runIds: plan.runIds, changeSetIds: plan.changeSetIds, artifactsRoot: config.artifactsRoot, output: directory,
+        capturedOnly: true, callouts: true, privateOutput: true, includeBrowserApp: plan.includeBrowserApp ?? false }, event => {
+        if (failure) throw failure;
+        if ('error' in event) throw new Error(event.error);
+        if ('task' in event) return task(event.task, event.done, event.total);
+        const names = 'files' in event ? event.files : files(directory, event.folder);
+        if (reserved) uploads.enqueue(directory, names);
+        else waiting.push(...names);
+      });
+    } finally { await reservation; }
+    if (failure) throw failure;
+    // Evidence-only legacy runs may have no compatible checkpoints.
+    for (const [name, row] of tasks) {
+      if (row.startMs === undefined && ['Browser app', 'Checkpoint scenarios'].includes(name)) tasks.delete(name);
     }
-    await run(['s3', 'cp', path.join(directory, 'index.html'), `s3://${plan.bucket}/${plan.prefix}/index.html`, '--content-type', 'text/html; charset=utf-8', '--cache-control', 'public,max-age=31536000,immutable', '--no-progress']);
-    progress('Uploading files', fileCount, fileCount);
-    progress('Verifying the public URL');
+    step = 'Uploading files';
+    writeFileSync(path.join(directory, 'publication.json'), publication);
+    uploads.enqueue(directory, files(directory));
+    await uploads.finish();
+    // Publish the entry page only after all producers and their uploads succeeded.
+    await uploads.upload(directory, 'index.html');
+    const total = tasks.get('S3 uploads')!.total;
+    task('S3 uploads', total, total);
+    step = 'Verifying the public URL';
+    task('Public URL', 0, 1);
     log('Verifying the public URL…\n');
     const response = await fetch(plan.url + 'index.html', { signal: signal ? globalThis.AbortSignal.any([signal, globalThis.AbortSignal.timeout(30_000)]) : globalThis.AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`Public verification failed: HTTP ${response.status}. Check the configured URL and CDN routing.`);
     const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
     if (digest(new Uint8Array(await response.arrayBuffer())) !== digest(readFileSync(path.join(directory, 'index.html')))) throw new Error('The public URL does not serve the uploaded report.');
-    writePublication(plan, config);
+    task('Public URL', 1, 1);
+    const receipt: PublicationPlan = { ...plan, timing: { elapsedMs: elapsed(), tasks: [...tasks.values()], copied: uploads.copied } };
+    writePublication(receipt, config);
+    log(`Published ${total} files, including ${uploads.copied} server-side copies.\n`);
+    try { uploads.remember(); } catch { log('Could not save the local upload cache.\n'); }
     log(`Published ${plan.url}\n`);
-    return plan;
-  } finally { rmSync(directory, { recursive: true, force: true }); }
+    return receipt;
+  } finally {
+    await uploads.finish().catch(() => {});
+    storage.close();
+    rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 /** The local record of one publication, kept with the source it was shared from. */

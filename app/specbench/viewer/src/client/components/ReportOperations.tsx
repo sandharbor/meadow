@@ -103,18 +103,36 @@ export function JobLogDialog({ job, onClose }: { job: ReportJob | null; onClose:
 
 /** The running job's current step, with a filling bar when the step has countable work. */
 function JobProgress({ progress }: { progress: NonNullable<ReportJob['progress']> }) {
-  const { step, stepNumber, stepCount, done, total } = progress;
+  const { step, stepNumber, stepCount, done, total, tasks } = progress;
   const counted = done !== undefined && total !== undefined && total > 0;
   const percent = counted ? Math.min(100, Math.floor((done / total) * 100)) : 0;
   return <div className="basis-full">
     <div className="mb-1 flex flex-wrap justify-between gap-x-3 text-xs text-neutral-600">
-      <span>Step {stepNumber} of {stepCount}: {step}</span>
-      {counted && <span className="tabular-nums">{done.toLocaleString()} / {total.toLocaleString()} · {percent}%</span>}
+      {tasks ? <span className="font-medium">{step}</span> : <span>Step {stepNumber} of {stepCount}: {step}</span>}
+      {counted && <span className="tabular-nums">{tasks ? `${done} of ${total} tasks complete` : `${done.toLocaleString()} / ${total.toLocaleString()} · ${percent}%`}</span>}
     </div>
     <div role="progressbar" aria-label={step} aria-valuemin={0} aria-valuemax={counted ? total : undefined} aria-valuenow={counted ? done : undefined}
       className="h-1.5 overflow-hidden rounded-full bg-brand-100">
       <div className={`h-full rounded-full bg-brand-500 ${counted ? 'transition-[width] duration-500' : 'w-full animate-pulse opacity-40'}`} style={counted ? { width: `${percent}%` } : undefined} />
     </div>
+    {tasks && <details className="mt-2 text-xs text-neutral-700">
+      <summary className="w-fit cursor-pointer select-none font-medium text-brand-800 hover:underline">Sharing details</summary>
+      <ul className="mt-2 divide-y divide-neutral-200 rounded-md border border-neutral-200 bg-white px-3">
+        {tasks.map(task => {
+          const waiting = !task.complete && task.total === 0;
+          const counts = task.total > 1 ? `${task.done.toLocaleString()} / ${task.total.toLocaleString()}` : '';
+          return <li key={task.name} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+            <span className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className={`h-2 w-2 rounded-full ${task.complete ? 'bg-green-600' : waiting ? 'bg-neutral-300' : 'animate-pulse bg-brand-500'}`} />
+              {task.name}
+            </span>
+            <span className="tabular-nums text-neutral-600">
+              {task.complete ? (counts ? `${counts} · Done` : 'Done') : waiting ? 'Waiting' : counts || 'In progress'}
+            </span>
+          </li>;
+        })}
+      </ul>
+    </details>}
   </div>;
 }
 

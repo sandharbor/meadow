@@ -102,6 +102,62 @@ test('a running publication shows its step and how far it has counted', async ({
   await expect(page.getByRole('progressbar', { name: 'Uploading files' })).toHaveAttribute('aria-valuenow', '3750');
 });
 
+test('sharing details expand and collapse while several tasks make progress', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const plan = { id: 'snapshot', sourceId: 'meadow', label: 'Meadow', runIds: ['run-b'] };
+  const tasks = [
+    { name: 'Scenario evidence', done: 2, total: 5, complete: false },
+    { name: 'Browser app', done: 0, total: 1, complete: false },
+    { name: 'S3 uploads', done: 300, total: 840, complete: false },
+  ];
+  const job = { id: 'publishing', kind: 'publish', state: 'running', createdAt: new Date().toISOString(), plan,
+    progress: { step: 'Preparing reports', stepNumber: 1, stepCount: 3, done: 0, total: 3, tasks } };
+  await page.route('**/api/tooling-profile', route => route.fulfill({ json: { label: 'Meadow' } }));
+  await page.route('**/api/runs', route => route.fulfill({ json: [] }));
+  await page.route('**/api/report-tooling', route => route.fulfill({ json: { profile: { id: 'meadow', label: 'Meadow' }, sources: [], jobs: [job], publications: [], operation: null } }));
+  await page.goto('/shared');
+  const toggle = page.getByText('Sharing details');
+  await expect(page.getByText('Browser app')).toBeHidden();
+  await toggle.click();
+  await expect(page.getByText('Browser app')).toBeVisible();
+  await expect(page.getByText('300 / 840')).toBeVisible();
+  tasks[2].done = 400;
+  await expect(page.getByText('400 / 840')).toBeVisible();
+  expect(await page.locator('html').evaluate(element => element.scrollWidth)).toBeLessThanOrEqual(390);
+  await toggle.click();
+  await expect(page.getByText('400 / 840')).toBeHidden();
+  await expect(page.getByRole('progressbar', { name: 'Preparing reports' })).toBeVisible();
+});
+
+test('a live timing dialog follows the share through verification and reopens from history', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const plan = { id: 'snapshot', sourceId: 'meadow', label: 'Meadow', runIds: ['run-b'], createdAt: new Date().toISOString(), url: 'https://reports.example/snapshot/' };
+  const tasks = [
+    { name: 'Browser app', done: 1, total: 1, complete: true, startMs: 500, endMs: 6500 },
+    { name: 'S3 uploads', done: 30, total: 30, complete: true, startMs: 2000, endMs: 8000 },
+  ];
+  let complete = false;
+  const job = { id: 'share', kind: 'publish', state: 'running', createdAt: plan.createdAt, plan, elapsedMs: 8100,
+    progress: { step: 'Verifying the public URL', stepNumber: 3, stepCount: 3, done: 2, total: 3, tasks } };
+  await page.route('**/api/tooling-profile', route => route.fulfill({ json: { label: 'Meadow' } }));
+  await page.route('**/api/runs', route => route.fulfill({ json: [] }));
+  await page.route('**/api/report-tooling', route => route.fulfill({ json: { profile: { id: 'meadow', label: 'Meadow' }, sources: [],
+    jobs: complete ? [] : [job], publications: complete ? [{ ...plan, timing: { elapsedMs: 9000, tasks, copied: 10 } }] : [], operation: null } }));
+  await page.goto('/shared');
+  await page.getByRole('button', { name: '8.10s elapsed' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Time to share' });
+  await expect(dialog.getByText('so far')).toBeVisible();
+  complete = true;
+  await expect(dialog.getByText(/S3 copied 10/)).toBeVisible();
+  await expect(dialog.getByText('6.00s')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Shared in 9.00s' }).click();
+  await expect(dialog.getByRole('list', { name: 'Sharing timeline' })).toBeVisible();
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
+
 test('shares carry a description that can be edited, and deletion offers remote and local', async ({ page }) => {
   const runs = [{ runId: 'run-a', sourceId: 'meadow', sourceLabel: 'Meadow', publicationBlockedReason: null, scenarioCount: 1, status: 'passed', scenarios: [{ slug: 'scenario', status: 'passed', hasIssues: false }] }];
   const destination = { awsProfile: 'profile', bucket: 'bucket', prefix: 'reports/meadow', publicBaseUrl: 'https://reports.example/meadow/' };

@@ -5,14 +5,8 @@ import { renderConceptText } from '../../../concepts/types.js';
 import type { MeadowDocument } from '../../../concepts/documents.js';
 import { REVIEW_PROJECTION_SCHEMA, reviewRowKey, scenarioReviewRows, type ReviewRow, type ScenarioReviewProjection } from './reviewProjection.ts';
 
-/**
- * A Change Set's comparison: a pure, deterministic calculation over two
- * captured runs. No current checkout, clock, or model participates, so the
- * same inputs always produce the same changes, ordering, and anchors.
- *
- * Bump the schema whenever matching, classification, or row content changes.
- */
-export const COMPARISON_SCHEMA = 1;
+import { COMPARISON_SCHEMA } from './comparisonSchemas.ts';
+export { COMPARISON_SCHEMA } from './comparisonSchemas.ts';
 
 /** How much of a run's declared specification was captured. */
 export type InventoryBasis =

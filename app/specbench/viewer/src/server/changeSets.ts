@@ -1,31 +1,26 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Express, RequestHandler } from 'express';
-import { configuredArtifactSources, loadToolingConfig, resolveArtifactRun, type ArtifactSource, type ToolingConfig } from '../../../../shared_code/shared_dev/toolingConfig.ts';
+import { loadToolingConfig, resolveArtifactRun, type ToolingConfig } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { renderConceptText, type ConceptText } from '../../../../concepts/types.js';
 import type { ScenarioSection } from '../../../../concepts/acceptance.js';
 import type { RecordedCheckpoint } from '../../../specs/src/artifacts/scenarioCheckpoints.js';
 import { readDocumentSnapshot } from '../../../specs/src/artifacts/documentSnapshot.js';
-import { readReviewSnapshot, REVIEW_SNAPSHOT_FILE } from '../../../specs/src/artifacts/reviewSnapshot.js';
+import { readReviewSnapshot } from '../../../specs/src/artifacts/reviewSnapshot.js';
 import { REVIEW_PROJECTION_SCHEMA, scenarioReviewProjection } from '../reviewProjection.ts';
 import { COMPARISON_SCHEMA, compareRuns, type ChangeDetail, type Comparison, type InventoryScenario, type RunInventory } from '../changeSetComparison.ts';
 
-/** A source-qualified run reference. Local run IDs alone are not unique across sources. */
-export interface ChangeSetRunRef { sourceId: string; runId: string }
-/** The saved review artifact: an explicit, ordered Before/After pair plus the author's description. */
-export interface ChangeSetRecord {
-  version: 1;
-  id: string;
-  label: string;
-  /** Markdown, rendered without raw HTML. */
-  description?: string;
-  createdAt: string;
-  updatedAt?: string;
-  before: ChangeSetRunRef;
-  after: ChangeSetRunRef;
-}
+import {
+  changeSetDirectory, recordPath, readChangeSet, listedRunId, resolveRunRef, readText, readJson,
+  executedScenarios, runInputFingerprint, type ChangeSetRunRef, type ChangeSetRecord, type ExecutedCapture,
+} from './changeSetInputs.ts';
+export {
+  readChangeSet, listedRunId, resolveRunRef, runInputFingerprint, changeSetCaptureFingerprint,
+  type ChangeSetRunRef, type ChangeSetRecord,
+} from './changeSetInputs.ts';
+
 export interface ChangeSetSummary extends ChangeSetRecord {
   /** Listed (URL) run identities for the two inputs. */
   beforeRunId: string;
@@ -38,28 +33,6 @@ export interface ChangeSetView { changeSet: ChangeSetSummary; inputs?: { before:
 
 export const MAX_CHANGE_SET_DESCRIPTION = 20_000;
 export const MAX_CHANGE_SET_LABEL = 200;
-const ID_PATTERN = /^cs-[A-Za-z0-9_-]+$/;
-
-function changeSetDirectory(config: ToolingConfig): string { return path.join(config.stateDirectory, 'change-sets'); }
-function recordPath(id: string, config: ToolingConfig): string {
-  if (!ID_PATTERN.test(id)) throw new Error('Invalid Change Set ID.');
-  return path.join(changeSetDirectory(config), `${id}.json`);
-}
-
-/** The listed identity a run has in the viewer's URLs: secondary sources carry a `source--` prefix. */
-export function listedRunId(ref: ChangeSetRunRef, config: ToolingConfig): string {
-  const index = configuredArtifactSources(config).findIndex(source => source.id === ref.sourceId);
-  if (index < 0) throw new Error(`Artifact source ${ref.sourceId} is no longer configured.`);
-  return index ? `${ref.sourceId}--${ref.runId}` : ref.runId;
-}
-export function resolveRunRef(ref: ChangeSetRunRef, config: ToolingConfig): { source: ArtifactSource; directory: string } {
-  const source = configuredArtifactSources(config).find(item => item.id === ref.sourceId);
-  if (!source) throw new Error(`Artifact source ${ref.sourceId} is no longer configured.`);
-  if (!/^[A-Za-z0-9_-]+$/.test(ref.runId)) throw new Error('Invalid run ID.');
-  const directory = path.join(source.artifactsRoot, 'current', ref.runId);
-  if (!existsSync(directory) || !statSync(directory).isDirectory()) throw new Error(`Run ${ref.runId} is no longer in ${source.label}'s current artifacts.`);
-  return { source, directory };
-}
 function runRefFromListed(listed: unknown, config: ToolingConfig): ChangeSetRunRef {
   if (typeof listed !== 'string') throw new Error('Choose a Before run and an After run.');
   const run = resolveArtifactRun(listed, config);
@@ -86,13 +59,6 @@ function cleanMarkdown(value: unknown): string | undefined {
 function writeRecord(record: ChangeSetRecord, config: ToolingConfig): void {
   const file = recordPath(record.id, config); mkdirSync(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.tmp`; writeFileSync(temporary, JSON.stringify(record, null, 2)); renameSync(temporary, file);
-}
-export function readChangeSet(id: string, config: ToolingConfig = loadToolingConfig()): ChangeSetRecord {
-  const file = recordPath(id, config);
-  if (!existsSync(file)) throw new Error('This Change Set is not recorded.');
-  const record = JSON.parse(readFileSync(file, 'utf8')) as ChangeSetRecord;
-  if (record.version !== 1 || record.id !== id || !record.before?.runId || !record.after?.runId) throw new Error('Invalid Change Set record.');
-  return record;
 }
 export function listChangeSets(config: ToolingConfig = loadToolingConfig()): ChangeSetSummary[] {
   const directory = changeSetDirectory(config);
@@ -133,26 +99,6 @@ export function deleteChangeSet(id: string, config: ToolingConfig = loadToolingC
   readChangeSet(id, config); rmSync(recordPath(id, config), { force: true });
 }
 
-const readJson = <T>(file: string): T | undefined => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as T : undefined;
-const readText = (file: string): string | undefined => existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-
-interface ExecutedCapture { slug: string; status: string; scenarioId?: string; testName: string; directory: string }
-function executedScenarios(directory: string): ExecutedCapture[] {
-  return readdirSync(directory).filter(name => !name.startsWith('__') && statSync(path.join(directory, name)).isDirectory()).sort().map(slug => {
-    const scenarioDirectory = path.join(directory, slug);
-    const meta = readJson<{ scenarioInfo?: { scenarioId?: string; testName?: string } }>(path.join(scenarioDirectory, 'report-meta.json'));
-    const identity = readJson<{ scenarioId?: string }>(path.join(scenarioDirectory, 'scenario-identity.json'));
-    const testName = meta?.scenarioInfo?.testName ?? slug;
-    // Identity comes from what this run captured, never from today's checkout.
-    let scenarioId = meta?.scenarioInfo?.scenarioId ?? identity?.scenarioId;
-    if (!scenarioId) scenarioId = scenarioIdFromCapturedSource(readText(path.join(scenarioDirectory, 'test-source.ts')) ?? '');
-    return { slug, status: readText(path.join(scenarioDirectory, 'status.txt'))?.trim() || 'unknown', ...(scenarioId ? { scenarioId } : {}), testName, directory: scenarioDirectory };
-  });
-}
-/** Only the captured source counts; today's checkout never repairs historical identity. */
-function scenarioIdFromCapturedSource(source: string): string | undefined {
-  return source.match(/type:\s*['"]scenario-id['"],\s*description:\s*['"]([^'"]+)['"]/)?.[1];
-}
 /** A scenario's specification as executed by a run that predates review snapshots. */
 function executedProjection(capture: ExecutedCapture) {
   const directory = capture.directory;
@@ -207,24 +153,6 @@ export function readRunInventory(ref: ChangeSetRunRef, config: ToolingConfig = l
   }) };
 }
 
-/** Identity of a run's captured comparison inputs. Changes whenever those captures change. */
-export function runInputFingerprint(ref: ChangeSetRunRef, config: ToolingConfig = loadToolingConfig()): string {
-  const { directory } = resolveRunRef(ref, config);
-  const hash = createHash('sha256').update(`${ref.sourceId}\0${ref.runId}\0`);
-  for (const file of [REVIEW_SNAPSHOT_FILE, 'documents.json', 'run-origin.json']) {
-    const full = path.join(directory, file);
-    hash.update(file).update('\0').update(existsSync(full) ? readFileSync(full) : 'absent').update('\0');
-  }
-  for (const capture of executedScenarios(directory)) {
-    hash.update(`${capture.slug}\0${capture.status}\0${capture.scenarioId ?? ''}\0`);
-    if (!existsSync(path.join(directory, REVIEW_SNAPSHOT_FILE))) for (const file of ['test-source.ts', 'sections.json', 'name-text.json', 'description-text.json', 'checkpoints.json', 'manifest.json']) {
-      const full = path.join(capture.directory, file);
-      if (existsSync(full)) { const stat = statSync(full); hash.update(`${file}:${stat.size}:${stat.mtimeMs}\0`); }
-    }
-  }
-  return hash.digest('hex');
-}
-
 const cache = new Map<string, { comparison: Comparison; details: Map<string, ChangeDetail> }>();
 /** Compute through the current reporting code. Cache identity is the ordered inputs plus schema versions, never the Change Set ID. */
 export function computeChangeSet(id: string, config: ToolingConfig = loadToolingConfig()): ChangeSetView & { details?: Map<string, ChangeDetail> } {
@@ -246,13 +174,6 @@ export function computeChangeSet(id: string, config: ToolingConfig = loadTooling
   } catch (error) {
     return { changeSet, error: error instanceof Error ? error.message : String(error) };
   }
-}
-
-/** Publication fingerprint: the saved definition (including its description) and both captured inputs. */
-export function changeSetCaptureFingerprint(id: string, config: ToolingConfig = loadToolingConfig()): string {
-  const record = readChangeSet(id, config);
-  return createHash('sha256').update(JSON.stringify({ ...record, updatedAt: undefined })).update(runInputFingerprint(record.before, config)).update(runInputFingerprint(record.after, config))
-    .update(`${COMPARISON_SCHEMA}:${REVIEW_PROJECTION_SCHEMA}`).digest('hex');
 }
 
 /** Descriptions can exceed the viewer's default JSON body limit; install before the general parser. */

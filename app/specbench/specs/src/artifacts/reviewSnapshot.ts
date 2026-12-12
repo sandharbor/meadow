@@ -8,6 +8,9 @@ import { renderConceptText } from '../../../../concepts/types.js';
 import type { ScenarioSection } from '../../../../concepts/acceptance.js';
 import { specFiles } from './documentSnapshot.js';
 
+import { REVIEW_SNAPSHOT_FILE, REVIEW_SNAPSHOT_VERSION } from './reviewSnapshotFormat.js';
+export { REVIEW_SNAPSHOT_FILE, REVIEW_SNAPSHOT_VERSION } from './reviewSnapshotFormat.js';
+
 /**
  * The review snapshot records every declared scenario's complete authored
  * specification at run start, whether or not this run executes it. It sits
@@ -15,9 +18,6 @@ import { specFiles } from './documentSnapshot.js';
  * associations; this file captures the reader-facing scenario specification a
  * Change Set compares. Both are written once and never rewritten.
  */
-export const REVIEW_SNAPSHOT_FILE = 'review-snapshot.json';
-export const REVIEW_SNAPSHOT_VERSION = 1;
-
 export interface StaticCheckpoint { line: number; message: string; text?: ConceptText }
 export interface DeclaredScenarioReview {
   /** Path relative to the declared tests directory. Navigation only, never identity. */

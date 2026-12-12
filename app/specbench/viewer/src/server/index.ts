@@ -411,9 +411,12 @@ app.use(
 );
 
 // Document APIs retain the established concept URLs for saved links.
+// The short-lived publication worker can reuse each immutable catalog across all its concept requests.
+const exportCatalogs = new Map<string, ReturnType<typeof readDocumentSnapshot>>();
 function reportDocuments(runId: unknown) {
   const directory = typeof runId === 'string' ? safeRunDir(runId) : null;
-  const snapshot = directory ? readDocumentSnapshot(directory) : undefined;
+  const snapshot = directory ? exportCatalogs.get(directory) ?? readDocumentSnapshot(directory) : undefined;
+  if (directory && snapshot && process.env.REPORT_VIEWER_CAPTURED_ONLY === '1') exportCatalogs.set(directory, snapshot);
   return {
     documents: snapshot?.documents ?? documentRegistry.documents,
     acceptanceIds: snapshot?.acceptanceIds ?? documentRegistry.acceptanceConcepts.map(concept => concept.id),
@@ -663,11 +666,14 @@ function scenarioSummaryHasIssues(scenarioDir: string): boolean {
 }
 
 // GET /api/runs — list all runs with scenario statuses
-app.get("/api/runs", (_req, res) => {
+app.get("/api/runs", (req, res) => {
+  const selected = typeof req.query.selected === 'string' ? new Set(req.query.selected.split(',')) : undefined;
   const runs = configuredArtifactSources(toolingConfig).flatMap((source, sourceIndex) => {
     const current = path.join(source.artifactsRoot, 'current');
     if (!existsSync(current)) return [];
-    return runsNewestFirst(current).map(({ runId: localId, createdAt }) => {
+    return runsNewestFirst(current)
+      .filter(({ runId }) => !selected || selected.has(sourceIndex ? `${source.id}--${runId}` : runId))
+      .map(({ runId: localId, createdAt }) => {
     const runId = sourceIndex ? `${source.id}--${localId}` : localId;
     const runDir = path.join(current, localId);
     // Try to read pre-computed run-level report meta

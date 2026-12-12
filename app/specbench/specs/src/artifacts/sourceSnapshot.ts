@@ -11,14 +11,21 @@ const snapshotRef = (commit: string) => `refs/specbench/snapshots/${commit}`;
 /** Git plumbing only. Neither capture nor materialization writes to the checkout's index or HEAD. */
 function withPrivateIndex<T>(root: string, operation: (git: (args: string[], cwd?: string) => string, temp: string) => T): T {
   const temp = mkdtempSync(path.join(os.tmpdir(), 'specbench-source-'));
+  let asynchronous = false;
+  const cleanup = () => rmSync(temp, { recursive: true, force: true });
   try {
     const env: NodeJS.ProcessEnv = { ...process.env, GIT_INDEX_FILE: path.join(temp, 'index') };
     const git = (args: string[], cwd = root) => execFileSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], {
       cwd, env, encoding: 'utf8',
     }).trim();
-    return operation(git, temp);
+    const result = operation(git, temp);
+    if (result instanceof Promise) {
+      asynchronous = true;
+      return result.finally(cleanup) as T;
+    }
+    return result;
   } finally {
-    rmSync(temp, { recursive: true, force: true });
+    if (!asynchronous) cleanup();
   }
 }
 
@@ -76,7 +83,7 @@ export function withRunSource<T>(commit: string, use: (directory: string) => T, 
   return withPrivateIndex(root, (git, temp) => {
     const directory = path.join(temp, 'source');
     git(['read-tree', commit]);
-    git(['checkout-index', '--all', `--prefix=${directory}/`]);
+    git(['-c', 'checkout.workers=6', 'checkout-index', '--all', `--prefix=${directory}/`]);
     return use(directory);
   });
 }
