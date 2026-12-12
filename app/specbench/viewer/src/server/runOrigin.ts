@@ -2,12 +2,12 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { ArtifactSource } from '../../../../shared_code/shared_dev/toolingConfig.ts';
-export interface RunOrigin { version: 1; sourceId: string; label: string; extensions: string[]; codeRevision: string; state: 'running' | 'complete'; startedAt: string; completedAt?: string }
+export interface RunOrigin { version: 1; sourceId: string; label: string; extensions: string[]; codeRevision: string; sourceCommit?: string; state: 'running' | 'complete'; startedAt: string; completedAt?: string }
 export function readRunOrigin(directory: string): RunOrigin | null {
   const file = path.join(directory, 'run-origin.json');
   if (!existsSync(file)) return null;
   const value = JSON.parse(readFileSync(file, 'utf8')) as RunOrigin;
-  if (value.version !== 1 || typeof value.sourceId !== 'string' || !Array.isArray(value.extensions) || !value.extensions.every(item => typeof item === 'string') || !/^[a-f0-9]{40}$/.test(value.codeRevision) || !['running', 'complete'].includes(value.state)) throw new Error('Invalid run origin record.');
+  if (value.version !== 1 || typeof value.sourceId !== 'string' || !Array.isArray(value.extensions) || !value.extensions.every(item => typeof item === 'string') || !/^[a-f0-9]{40}$/.test(value.codeRevision) || (value.sourceCommit !== undefined && (typeof value.sourceCommit !== 'string' || !/^[a-f0-9]{40}$/.test(value.sourceCommit))) || !['running', 'complete'].includes(value.state)) throw new Error('Invalid run origin record.');
   return value;
 }
 export function publicationEligibility(directory: string, source: ArtifactSource): string | null {

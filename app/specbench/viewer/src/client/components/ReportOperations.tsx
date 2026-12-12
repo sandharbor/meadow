@@ -201,7 +201,7 @@ export function ShareDialog({ open, onClose, runs, state, busy, error, mutate }:
       <input type="checkbox" className="mt-0.5" checked={includeBrowserApp} disabled={busy} onChange={event => setIncludeBrowserApp(event.target.checked)} />
       <span>
         <span className="block font-medium text-neutral-800">Include interactive browser app</span>
-        <span className="mt-0.5 block text-xs text-neutral-500">Packages the static browser build of Meadow and precompiled checkpoint packets so viewers can click Open in Browser on any checkpoint.</span>
+        <span className="mt-0.5 block text-xs text-neutral-500">Open in Browser uses the source saved with each run. Older runs without a source snapshot include evidence only.</span>
       </span>
     </label>
     {source?.publication

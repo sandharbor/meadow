@@ -10,9 +10,11 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import type { Express } from 'express';
 import type { Config as TailwindConfig } from 'tailwindcss';
-import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
+import { exportResourceKey, type SpecRunExport, type BrowserAppCheckpointEntry } from '../staticExport.ts';
 import type { ReviewData } from '../scenarioReviews.ts';
 import { GitWebsiteExport } from './gitWebsiteExport.ts';
+import { readRunOrigin } from './runOrigin.ts';
+import { buildBrowserApp } from './browserBuild.ts';
 import { CheckpointWebsiteExport } from './checkpointWebsiteExport.ts';
 import type { ChangeSetSummary, ChangeSetView } from './changeSets.ts';
 import { changeSetName } from '../changeSetName.ts';
@@ -20,7 +22,8 @@ import { changeSetName } from '../changeSetName.ts';
 export interface ExportOptions { runIds: string[];
   /** Saved Change Sets to package; each one's Before and After runs must be among runIds. */
   changeSetIds?: string[]; output: string; artifactsRoot: string; callouts?: boolean; refreshFrom?: string; capturedOnly?: boolean;
-  /** Optional built static browser app directory; when provided, checkpoints are precompiled for in-browser launch. */
+  /** Publication always sets this explicitly. A prebuilt app is only for local exports of legacy runs. */
+  includeBrowserApp?: boolean;
   browserApp?: string; onProgress?: (message: string) => void;
   /** Called before the first scenario and after each captured scenario, across all selected runs. */
   onScenarioCaptured?: (done: number, total: number) => void }
@@ -35,6 +38,8 @@ Usage: npm run export:website -- --run RUN_ID [--run RUN_ID ...] [--change-set I
 --change-set       A saved Change Set; its Before and After runs are included automatically.
 --out              A new output directory. Existing directories are never overwritten.
 --artifacts-root   Defaults to the configured artifact root.
+--include-browser-app  Build each run's captured app for its checkpoints.
+--browser-app      Prebuilt directory for local exports of runs without source snapshots.
 --callouts         Enable URL-only annotation tools in this exported demonstration.
 --refresh-viewer   Rebuild an existing export's viewer, preserving its captured evidence.
 
@@ -46,6 +51,7 @@ export function parseExportArguments(args: string[], defaultArtifactsRoot: strin
   const options: ExportOptions = { runIds: [], output: '', artifactsRoot: defaultArtifactsRoot };
   for (let i = 0; i < args.length; i++) {
     const flag = args[i];
+    if (flag === '--include-browser-app') { options.includeBrowserApp = true; continue; }
     if (flag === '--callouts') { options.callouts = true; continue; }
     if (!['--run', '--change-set', '--out', '--artifacts-root', '--refresh-viewer', '--browser-app'].includes(flag)) throw new Error(`Unknown argument: ${flag}`);
     const value = args[++i];
@@ -92,13 +98,6 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
   const origin = `http://127.0.0.1:${address.port}`;
   mkdirSync(path.join(staging, 'data'));
   const gitWebsite = new GitWebsiteExport(staging);
-  const browserAppSource = options.browserApp ?? (process.env.MEADOW_BROWSER_APP_DIR ? path.resolve(process.env.MEADOW_BROWSER_APP_DIR) : undefined);
-  if (browserAppSource && !existsSync(path.join(browserAppSource, 'sw.js'))) {
-    throw new Error(`Browser app directory does not contain a built sw.js: ${browserAppSource}`);
-  }
-  const checkpointExport = browserAppSource ? new CheckpointWebsiteExport(staging) : undefined;
-  const browserCheckpoints: Record<string, { packet: string; place?: string; message: string; hasServiceState: boolean }> = {};
-
   const save = (url: string, body: unknown) => {
     const key = exportResourceKey(url);
     const file = `data/${createHash('sha256').update(key).digest('hex')}.json`;
@@ -226,18 +225,42 @@ export async function exportWebsite(app: Express, options: ExportOptions, buildC
     const events = reviews.events.filter(event => options.runIds.includes(event.runId));
     const reviewIds = new Set(events.map(event => event.reviewId));
     save('/api/scenario-reviews', { ...reviews, events, reviews: reviews.reviews.filter(review => reviewIds.has(review.id)) });
-    if (browserAppSource && checkpointExport) {
+    const legacyApp = options.includeBrowserApp === undefined ? options.browserApp ?? process.env.MEADOW_BROWSER_APP_DIR : undefined;
+    if (options.includeBrowserApp || legacyApp) {
+      const exporter = new CheckpointWebsiteExport(staging);
+      const checkpoints: Record<string, BrowserAppCheckpointEntry> = {};
+      const entriesByRun: Record<string, string> = {};
+      const built = new Set<string>();
       for (const runId of options.runIds) {
         const dir = runDirectory(runId);
-        const slugs = readdirSync(dir).filter(name => !name.startsWith('__') && statSync(path.join(dir, name)).isDirectory());
-        for (const slug of slugs) {
-          Object.assign(browserCheckpoints, checkpointExport.exportScenario(runId, slug, path.join(dir, slug)));
+        const commit = readRunOrigin(dir)?.sourceCommit;
+        if (!commit && !legacyApp) {
+          options.onProgress?.(`Run ${runId} predates source capture. Sharing evidence without browser launch.`);
+          continue;
         }
+        const packets: Record<string, BrowserAppCheckpointEntry> = {};
+        for (const slug of readdirSync(dir)) {
+          if (slug.startsWith('__') || !statSync(path.join(dir, slug)).isDirectory()) continue;
+          Object.assign(packets, exporter.exportScenario(runId, slug, path.join(dir, slug)));
+        }
+        if (!Object.keys(packets).length) continue;
+        const folder = `browser-app/${commit ?? 'legacy'}`;
+        if (!built.has(folder)) {
+          const destination = path.join(staging, folder);
+          if (commit) {
+            options.onProgress?.(`Building the browser app for ${runId} from ${commit}`);
+            try { buildBrowserApp(commit, destination); }
+            catch (error) { throw new Error(`Cannot build ${runId} from snapshot ${commit}. ${error instanceof Error ? error.message : error}`); }
+          } else if (legacyApp) {
+            if (!existsSync(path.join(legacyApp, 'sw.js'))) throw new Error(`Browser app directory does not contain a built sw.js: ${legacyApp}`);
+            cpSync(legacyApp, destination, { recursive: true });
+          }
+          built.add(folder);
+        }
+        entriesByRun[runId] = `${folder}/index.html`;
+        Object.assign(checkpoints, packets);
       }
-      if (Object.keys(browserCheckpoints).length > 0) {
-        cpSync(browserAppSource, path.join(staging, 'browser-app'), { recursive: true });
-        bundle.browserApp = { entry: 'browser-app/', checkpoints: browserCheckpoints };
-      }
+      if (built.size) bundle.browserApp = { entriesByRun, checkpoints };
     }
     await buildWebsiteClient(staging, buildClient);
     const indexPath = path.join(staging, 'index.html');

@@ -1,6 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { installExportDataSource, isStaticExport, reportAssetUrl } from './staticExport.ts';
+import { browserAppCheckpointUrl, installExportDataSource, isStaticExport, reportAssetUrl } from './staticExport.ts';
 
 const originalFetch = window.fetch;
 afterEach(() => { window.fetch = originalFetch; delete window.__MEADOW_SPEC_RUN_EXPORT__; });
@@ -17,6 +17,26 @@ function install() {
 }
 
 describe('published website data source', () => {
+  it('opens each side with its own app and packet, and still reads single-build exports', () => {
+    install();
+    const checkpoints = Object.fromEntries(['before', 'other--after'].map(id => [`${id}/example/1`, {
+      packet: `checkpoints/${id}/example/1.json`, message: 'Open', hasServiceState: false,
+    }]));
+    const bundle = window.__MEADOW_SPEC_RUN_EXPORT__!;
+    const entriesByRun = { before: 'browser-app/one/index.html', 'other--after': 'browser-app/two/index.html' };
+    bundle.browserApp = { entriesByRun, checkpoints };
+    for (const [id, entry] of Object.entries(entriesByRun)) {
+      const url = new URL(browserAppCheckpointUrl(id, 'example', 1)!.url);
+      expect(url.pathname).toBe(new URL(entry, document.baseURI).pathname);
+      expect(url.searchParams.get('checkpoint')).toBe(new URL(checkpoints[`${id}/example/1`].packet, document.baseURI).pathname);
+      expect(url.searchParams.get('from')).toContain(`#/${id}/example`);
+    }
+    bundle.browserApp = { entriesByRun: {}, checkpoints };
+    expect(browserAppCheckpointUrl('before', 'example', 1)).toBeNull();
+    bundle.browserApp = { entry: 'browser-app/', checkpoints };
+    expect(browserAppCheckpointUrl('before', 'example', 1)?.url).toContain('browser-app/?checkpoint=');
+  });
+
   it('leaves the live viewer data source unchanged', () => {
     const fetch = vi.fn();
     window.fetch = fetch;

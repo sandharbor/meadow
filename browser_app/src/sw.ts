@@ -25,7 +25,12 @@ interface CheckpointPacket {
 
 let fixture: { files: Record<string, string> };
 let home: string;
-let sessionKey = 'session';
+// Service workers have separate scopes but IndexedDB is shared across the origin.
+// Keep each published build's example and checkpoint data in its own scope.
+const scopePath = new URL(self.registration.scope).pathname;
+const sessionPrefix = scopePath === '/' ? '' : scopePath;
+const exampleKey = `${sessionPrefix}session`;
+let sessionKey = exampleKey;
 let activeCheckpoint: { packet: CheckpointPacket; packetUrl: string } | null = null;
 
 function initVirtualSystem(targetHome: string) {
@@ -48,7 +53,7 @@ function materializeStaticAssets() {
 function seedExample() {
   // A new namespace prevents module-level caches from seeing a previous home.
   initVirtualSystem(`/homes/${crypto.randomUUID()}`);
-  sessionKey = 'session';
+  sessionKey = exampleKey;
   activeCheckpoint = null;
   materialize(Object.fromEntries(Object.entries(fixture.files).map(([name, value]) => [name.replace('__HOME__', home), value])));
   const configPath = `${home}/bundles/example-bundle/config/bundle_config.yaml`;
@@ -70,7 +75,7 @@ async function seedCheckpointPacket(packetUrl: string, forceReset = false) {
     throw new Error('Invalid checkpoint packet format.');
   }
 
-  const key = `checkpoint:${packet.id}`;
+  const key = `${sessionPrefix}checkpoint:${packet.id}`;
   sessionKey = key;
   activeCheckpoint = { packet, packetUrl: resolved.href };
 
@@ -115,7 +120,7 @@ const ready = (async () => {
   await initializeWasm(new URL('./working_graph.wasm', self.registration.scope).href);
   await initializeWasm(new URL('./source_page_search_by_title.wasm', self.registration.scope).href, 'source_page_search_by_title_bin');
   seedExample();
-  const saved = await loadSession('session');
+  const saved = await loadSession(exampleKey);
   if (saved) {
     fs.rmSync(home, { recursive: true, force: true });
     home = saved.home;
@@ -123,7 +128,7 @@ const ready = (async () => {
     materialize(saved.files);
   }
   await runtime.initializeApplication(home, false);
-  await persistSession(home, 'session');
+  await persistSession(home, exampleKey);
 })();
 
 function statusPayload() {
@@ -147,7 +152,6 @@ function statusPayload() {
 }
 
 function normalizeScopedApiRequest(request: Request): Request {
-  const scopePath = new URL(self.registration.scope).pathname;
   const url = new URL(request.url);
   if (scopePath !== '/' && url.pathname.startsWith(`${scopePath}api/`)) {
     const rewritten = new URL(`/${url.pathname.slice(scopePath.length)}${url.search}`, url.origin);
@@ -202,7 +206,6 @@ self.addEventListener('activate', event => { event.waitUntil(self.clients.claim(
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
-  const scopePath = new URL(self.registration.scope).pathname;
   const isApi = url.pathname.startsWith('/api/') || (scopePath !== '/' && url.pathname.startsWith(`${scopePath}api/`));
   const isLab = url.pathname.includes('/__lab/');
   if (!isApi && !isLab) return;

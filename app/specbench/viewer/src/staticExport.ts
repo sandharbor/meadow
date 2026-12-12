@@ -7,8 +7,10 @@ export interface BrowserAppCheckpointEntry {
   hasServiceState: boolean;
 }
 export interface BrowserAppExport {
-  /** Relative path to the bundled static browser application (e.g. 'browser-app/'). */
-  entry: string;
+  /** Older exports have one entry for every run. */
+  entry?: string;
+  /** Each source revision has its own asset directory and service worker scope. */
+  entriesByRun?: Record<string, string>;
   /** Map of `${runId}/${scenario}/${index}` -> exported checkpoint packet metadata. */
   checkpoints: Record<string, BrowserAppCheckpointEntry>;
 }

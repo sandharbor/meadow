@@ -6,10 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import { loadToolingConfig, toolingChildEnvironment } from '../../../../shared_code/shared_dev/toolingConfig.ts';
+import { exportWebsite } from './websiteExport.ts';
 import { deletablePublication, deletePublication, planPublication, publishReport, readPublication, removePublicationRecord, updatePublicationDescription } from './reportPublication.ts';
-vi.mock('./websiteExport.ts', () => ({ exportWebsite: async (_app: unknown, options: { output: string }) => {
+vi.mock('./websiteExport.ts', () => ({ exportWebsite: vi.fn(async (_app: unknown, options: { output: string }) => {
   mkdirSync(options.output, { recursive: true }); writeFileSync(path.join(options.output, 'index.html'), 'captured report');
-} }));
+}) }));
 const roots: string[] = [];
 afterEach(() => { vi.unstubAllGlobals(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function fixture() {
@@ -39,6 +40,28 @@ it('a verified publication uses its explicit profile and its history survives ar
   rmSync(config.artifactsRoot, { recursive: true });
   expect(JSON.parse(readFileSync(path.join(config.stateDirectory, 'publications/snapshot.json'), 'utf8')).url).toBe(plan.url);
 });
+it('uploads nested workers and WASM with explicit content types before the viewer entry page', async () => {
+  const { config, plan } = fixture();
+  const commands: string[][] = [];
+  vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
+  vi.mocked(exportWebsite).mockImplementationOnce(async (_app, options) => {
+    expect(options.includeBrowserApp).toBe(true);
+    for (const version of ['before', 'after']) {
+      const app = path.join(options.output, 'browser-app', version);
+      mkdirSync(app, { recursive: true });
+      for (const file of ['index.html', 'sw.js', 'graph.wasm']) writeFileSync(path.join(app, file), version);
+    }
+    writeFileSync(path.join(options.output, 'index.html'), 'captured report');
+    return { version: 1, runIds: options.runIds, exportedAt: '', viewerRevision: '', viewerUncommitted: false, resources: {} };
+  });
+  await publishReport(express(), plan, () => {}, config, async args => { commands.push(args); });
+  const uploads = commands.filter(args => args[0] === 's3').map(args => args.join(' '));
+  expect(uploads[0]).toContain('--exclude browser-app/*.wasm --exclude browser-app/*/sw.js');
+  expect(uploads[1]).toContain('--include *.wasm --content-type application/wasm');
+  expect(uploads[2]).toContain('--include */sw.js --content-type text/javascript');
+  expect(uploads[3]).toContain('/snapshot/index.html');
+});
+
 it('reports each step, counting uploads even when an upload line spans output chunks', async () => {
   const { config, plan } = fixture(); const steps: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));

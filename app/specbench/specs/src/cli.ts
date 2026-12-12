@@ -17,7 +17,8 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { spawn, execFileSync } from "child_process";
+import { spawn } from "child_process";
+import { captureRunSource } from "./artifacts/sourceSnapshot.ts";
 import { existsSync, readFileSync, readdirSync, renameSync, statSync, writeFileSync, mkdirSync, rmSync } from "fs";
 import os from "os";
 import path from "path";
@@ -653,13 +654,16 @@ if (!captureConfig.allowExtensions && capturedExtensions.length) throw new Error
 if (!/^[A-Za-z0-9_-]+$/.test(runId)) throw new Error('Invalid run ID.');
 const captureDirectory = path.join(ARTIFACTS_BASE, runId);
 const originFile = path.join(captureDirectory, 'run-origin.json');
+let previousCommit: string | undefined;
 if (existsSync(captureDirectory)) {
   if (!existsSync(originFile)) throw new Error('Cannot append results to a run whose origin is unknown.');
   const previous = JSON.parse(readFileSync(originFile, 'utf8'));
   if (previous.sourceId !== captureConfig.id || JSON.stringify(previous.extensions) !== JSON.stringify(capturedExtensions)) throw new Error('Cannot mix application configurations in one run.');
+  if (!previous.sourceCommit) throw new Error('This run predates source capture. Start a new SpecBench run.');
+  previousCommit = previous.sourceCommit;
 }
 const origin = { version: 1, sourceId: captureConfig.id, label: captureConfig.label, extensions: capturedExtensions,
-  codeRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: E2E_DIR, encoding: 'utf8' }).trim(),
+  ...captureRunSource(previousCommit),
   state: 'running', startedAt: new Date().toISOString() };
 mkdirSync(captureDirectory, { recursive: true });
 writeFileSync(originFile, JSON.stringify(origin));

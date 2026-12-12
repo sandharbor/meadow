@@ -12,8 +12,9 @@ export function browserAppCheckpointUrl(runId: string, scenario: string, index: 
   const browserApp = window.__MEADOW_SPEC_RUN_EXPORT__?.browserApp;
   if (!browserApp) return null;
   const entry = browserApp.checkpoints[`${runId}/${scenario}/${index}`];
-  if (!entry) return null;
-  const appUrl = new URL(browserApp.entry, document.baseURI);
+  const appEntry = browserApp.entriesByRun ? browserApp.entriesByRun[runId] : browserApp.entry;
+  if (!entry || !appEntry) return null;
+  const appUrl = new URL(appEntry, document.baseURI);
   const packetUrl = new URL(entry.packet, document.baseURI);
   appUrl.searchParams.set('checkpoint', packetUrl.pathname);
   // The browser app links back to the scenario it was opened from.

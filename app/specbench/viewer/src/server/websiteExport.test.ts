@@ -1,6 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 // @vitest-environment node
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -8,8 +8,16 @@ import path from 'node:path';
 import { exportWebsite, refreshWebsite, parseExportArguments, type ExportOptions } from './websiteExport.ts';
 import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
 
+import { captureCheckpoint, CHECKPOINT_REPO_DIRECTORY } from '../../../../tooling/local_services/src/checkpoints.ts';
+import { buildBrowserApp } from './browserBuild.ts';
+
+vi.mock('./browserBuild.ts', () => ({ buildBrowserApp: vi.fn((commit: string, directory: string) => {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(directory, 'index.html'), commit);
+}) }));
+
 const temporary: string[] = [];
-afterEach(() => { for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true }); });
+afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); for (const directory of temporary.splice(0)) rmSync(directory, { recursive: true, force: true }); });
 
 function fixture(captured = true) {
   const root = mkdtempSync(path.join(os.tmpdir(), 'website-export-test-'));
@@ -61,6 +69,50 @@ describe('spec run website export', () => {
     expect(both.runIds).toEqual(['chosen', 'other']);
     expect(counts).toEqual([[0, 2], [1, 2], [2, 2]]);
     expect(both.resources['/api/other/example/manifest']).toBeDefined();
+  });
+
+  it('builds and refreshes the captured app for each side, even with identical checkpoint names', async () => {
+    const f = fixture();
+    const runIds = ['chosen', 'other'];
+    const options = { ...f.options, runIds, includeBrowserApp: true };
+    const homeDirectory = path.join(f.root, 'home');
+    mkdirSync(homeDirectory);
+    vi.stubEnv('MEADOW_BROWSER_APP_DIR', path.join(f.root, 'stale'));
+    const origin = (id: string, sourceCommit?: string) => writeFileSync(path.join(options.artifactsRoot, 'current', id, 'run-origin.json'),
+      JSON.stringify({ version: 1, sourceId: 'meadow', extensions: [], codeRevision: 'a'.repeat(40), sourceCommit, state: 'complete' }));
+    for (const [index, id] of runIds.entries()) {
+      origin(id, (index ? 'c' : 'b').repeat(40));
+      writeFileSync(path.join(homeDirectory, 'state'), id);
+      await captureCheckpoint({
+        repo: path.join(options.artifactsRoot, 'current', id, 'example', CHECKPOINT_REPO_DIRECTORY),
+        homeDirectory, parts: [], containers: {}, ports: {}, message: id, partition: 'test', fixtureHome: '', scenario: 'example',
+        codeRevision: 'a'.repeat(40), uncommittedCode: true, place: '/' + id,
+      });
+    }
+    const bundle = await exportWebsite(f.app, options, f.build);
+    expect(buildBrowserApp).toHaveBeenCalledTimes(2);
+    const refreshed = path.join(f.root, 'refreshed');
+    await refreshWebsite({ ...options, refreshFrom: options.output, output: refreshed }, f.build);
+    for (const [index, id] of runIds.entries()) {
+      const entry = bundle.browserApp!.entriesByRun![id];
+      expect(readFileSync(path.join(refreshed, entry), 'utf8')).toBe((index ? 'c' : 'b').repeat(40));
+      const packet = bundle.browserApp!.checkpoints[`${id}/example/1`];
+      expect(JSON.parse(readFileSync(path.join(refreshed, packet.packet), 'utf8'))).toMatchObject({ runId: id, initialPath: '/' + id });
+    }
+    origin('other', 'b'.repeat(40));
+    const shared = await exportWebsite(f.app, { ...options, output: path.join(f.root, 'same') }, f.build);
+    expect(buildBrowserApp).toHaveBeenCalledTimes(3);
+    expect(shared.browserApp?.entriesByRun?.chosen).toBe(shared.browserApp?.entriesByRun?.other);
+    origin('other');
+    const mixed = await exportWebsite(f.app, { ...options, output: path.join(f.root, 'mixed') }, f.build);
+    expect(Object.keys(mixed.browserApp!.entriesByRun!)).toEqual(['chosen']);
+    expect(Object.keys(mixed.browserApp!.checkpoints)).toEqual(['chosen/example/1']);
+    const disabled = await exportWebsite(f.app, { ...options, includeBrowserApp: false, output: path.join(f.root, 'disabled') }, f.build);
+    expect(disabled.browserApp).toBeUndefined();
+    vi.mocked(buildBrowserApp).mockImplementationOnce(() => { throw new Error('missing snapshot'); });
+    const output = path.join(f.root, 'failed');
+    await expect(exportWebsite(f.app, { ...options, output }, f.build)).rejects.toThrow(/chosen.*missing snapshot/);
+    expect(existsSync(output)).toBe(false);
   });
 
   it('packages a Change Set with its comparison and changed items, and requires the runs it compares', async () => {
