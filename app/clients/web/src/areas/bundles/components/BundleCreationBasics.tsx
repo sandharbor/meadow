@@ -56,20 +56,23 @@ export interface CreateOrEditBundleModalProps {
 export type EntryStrategy = 'page' | 'folders' | 'bundle' | 'sources';
 
 interface EntryStrategyPickerProps {
+  importsEnabled: boolean;
   value: EntryStrategy;
   onChange: (value: EntryStrategy) => void;
 }
 
-export const EntryStrategyPicker: React.FC<EntryStrategyPickerProps> = ({ value, onChange }) => (
+export const EntryStrategyPicker: React.FC<EntryStrategyPickerProps> = ({ value, onChange, importsEnabled }) => (
   <fieldset>
     <legend className="block text-sm font-medium text-gray-700 mb-2">Start this bundle from</legend>
-    <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Bundle entry strategy">
+    <div className={`grid gap-2 ${importsEnabled ? 'grid-cols-2' : 'sm:grid-cols-3'}`} role="radiogroup" aria-label="Bundle entry strategy">
       {([
         ['page', 'A page', 'Use one source page as the bundle entry.'],
         ['folders', 'One or more folders', 'Build a curated bundle from recursive folder contents.'],
         ['bundle', 'A Meadow bundle', 'Import a published Meadow bundle as a folder you curate.'],
-        ['sources', 'Multiple sources', 'Combine local folders and Meadow bundles with page and folder starts.'],
-      ] as const).map(([strategy, title, help]) => (
+        ['sources', 'Multiple sources', importsEnabled
+          ? 'Combine local folders and Meadow bundles with page and folder starts.'
+          : 'Combine local folders with page and folder starts.'],
+      ] as const).filter(([strategy]) => strategy !== 'bundle' || importsEnabled).map(([strategy, title, help]) => (
         <button
           key={strategy}
           type="button"

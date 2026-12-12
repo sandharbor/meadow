@@ -12,6 +12,7 @@ import {
   bundles, bundleSourcing, sourceSetupNew,
 } from '../../../concepts/index.js';
 
+test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: 'meadow-bundle' });
 test.use({ fixtureHome: Fixture.Minimal });
 
@@ -20,7 +21,7 @@ const description = linkedScenarioDescription(conceptText`Start a bundle from a 
 const sections = scenarioSections({
   locateAndDownload: { type: 'setup', text: conceptText`Paste a published site address below a path prefix. The ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} import locates the export beside the site and shows real download progress.` },
   confirmImport: { type: 'test', text: conceptText`Review what the ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} contains and name its ${conceptLink(bundleSource.id, 'Source')} before creating anything.` },
-  createBundle: { type: 'test', text: conceptText`Create the bundle. The imported folder is the only start, and every page in it, nested or unlinked, is discovered without being tracked.` },
+  createBundle: { type: 'test', text: conceptText`Create the bundle. The imported ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} folder is the only start, and every page in it, nested or unlinked, is discovered without being tracked.` },
   curateImportedPages: { type: 'test', text: conceptText`Choose pages from the ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} through ${conceptLink(tracking.id, 'Tracking')}. Links between the original source folders resolve inside the imported copy.` },
 });
 const areas = scenarioAreas([bundles, bundleSourcing], { subAreas: [sourceSetupNew] });

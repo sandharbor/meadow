@@ -43,6 +43,10 @@ test("pending report classification uses captured declarations and respects fixt
 
   writeFileSync(path.join(directory, "bundle-mode.txt"), "mixed-starts");
   writeFileSync(path.join(directory, "execution-surface.txt"), "cli");
+  assert.deepEqual(manifest().featureFlags, {});
+  assert.equal(manifest().featureFlagDefaults, undefined);
+  writeFileSync(path.join(directory, "feature-flag-defaults.json"), '{"meadowBundleImport":true}');
+  writeFileSync(path.join(directory, "feature-flags.json"), '{"meadowBundleImport":false}');
   writeFileSync(path.join(directory, "execution-surfaces.json"), '["cli"]');
   assemble();
   assert.equal(manifest().bundleMode, "mixed-starts");
@@ -50,6 +54,9 @@ test("pending report classification uses captured declarations and respects fixt
   for (const [key, ids] of Object.entries(capturedDocuments)) assert.deepEqual(manifest()[key], ids,
     'reassembly keeps captured IDs even when current exports cannot resolve them');
   const meta = JSON.parse(readFileSync(path.join(directory, 'report-meta.json'), 'utf8'));
+  assert.deepEqual(meta.scenarioInfo.featureFlags, { meadowBundleImport: false });
+  assert.deepEqual(manifest().featureFlags, { meadowBundleImport: false });
+  assert.deepEqual(manifest().featureFlagDefaults, { meadowBundleImport: true });
   assert.deepEqual(meta.scenarioInfo.designPressureIds, []);
 });
 
@@ -71,4 +78,11 @@ test("an explicit list declares several Starts with associations in order", () =
     bundleMode: "single-folder", bundleModes: ["single-folder"],
   });
   assert.deepEqual(declaredScenarioOptions(`test.use({ bundleMode: ["meadow-bundle", dynamicMode] });`), {});
+});
+
+test("skipped scenarios retain only explicitly declared feature flags", () => {
+  assert.deepEqual(declaredScenarioOptions(`test.use({ featureFlags: { meadowBundleImport: true } });`), {
+    featureFlags: { meadowBundleImport: true },
+  });
+  assert.deepEqual(declaredScenarioOptions(`test.use({ featureFlags: { meadowBundleImport: dynamicFlag } });`), {});
 });

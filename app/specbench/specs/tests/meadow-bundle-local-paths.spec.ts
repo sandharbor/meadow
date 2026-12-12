@@ -10,6 +10,7 @@ import {
   bundles, bundleSourcing, sourceSetupNew,
 } from '../../../concepts/index.js';
 
+test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: 'meadow-bundle' });
 test.use({ fixtureHome: Fixture.Minimal });
 
@@ -17,7 +18,7 @@ const name = linkedScenarioName(conceptText`A Meadow bundle imports from a publi
 const description = linkedScenarioDescription(conceptText`The same field that accepts a site address accepts local paths. A ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} can come from a copied published-site folder or from its ${conceptLink(sourcesExport.id, 'Sources Export')} ZIP, and a folder without an export fails clearly before anything is created.`);
 const sections = scenarioSections({
   rejectFolderWithoutExport: { type: 'setup', text: conceptText`Enter a folder that is not a published site. The import fails while locating the ${conceptLink(sourcesExport.id, 'Sources Export')}, says where it looked, and offers a retry.` },
-  importPublishedFolder: { type: 'test', text: conceptText`Retry with a copied published-site folder. Meadow reads its local archive instead of downloading it.` },
+  importPublishedFolder: { type: 'test', text: conceptText`Retry with a copied published-site folder. Meadow reads its local ${conceptLink(sourcesExport.id, 'Sources Export')} archive instead of downloading it.` },
   importZipFile: { type: 'test', text: conceptText`Import a different bundle from the ZIP file itself, then create a bundle whose ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} remembers that path for later refreshes.` },
 });
 const areas = scenarioAreas([bundles, bundleSourcing], { subAreas: [sourceSetupNew] });

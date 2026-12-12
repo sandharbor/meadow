@@ -24,6 +24,7 @@ html, body {
 }
 
 /* Shared palette for run filters, scenario labels, and overflow indicators. */
+.filter-flags { --filter-accent: theme(colors.teal.500); }
 .filter-interface { --filter-accent: theme(colors.indigo.400); }
 .filter-areas { --filter-accent: theme(colors.sky.500); }
 .filter-bundles { --filter-accent: theme(colors.emerald.500); }

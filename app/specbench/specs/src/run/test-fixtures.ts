@@ -1,3 +1,5 @@
+import type { FeatureFlagOverrides } from '../../../../contracts/types/shared/app-shell/featureFlags.js';
+import { AppConfigPaths } from '../../../../shared_code/paths/appConfigPaths.js';
 import { applySourceChange, fixtureSourceGraphs, loadSourceChanges } from '../../../../shared_code/shared_dev/sourceChanges.js';
 import type { SourceChangeResult } from '../../../../shared_code/shared_dev/sourceChangesTypes.js';
 /*
@@ -745,6 +747,8 @@ export const test = base.extend<{
   /** Which user-facing interface drives the scenario. */
   executionSurface: ExecutionSurface;
   executionSurfaces: ExecutionSurface[];
+  /** Explicit On or Off coverage. Omitted flags are unrelated to this scenario. */
+  featureFlags: FeatureFlagOverrides;
   /** Keep resource-intensive specs in the same named group from running concurrently. */
   serialGroup: string | null;
   /** A home fixture folder name, or "empty" for a fresh install. */
@@ -930,6 +934,7 @@ export const test = base.extend<{
     await use(null);
   },
   bundleMode: ["single-file", { option: true }],
+  featureFlags: [{}, { option: true }],
   executionSurface: ["browser", { option: true }],
   executionSurfaces: [async ({ executionSurface }, use) => { await use([executionSurface]); }, { option: true }],
   serialGroup: [null, { option: true }],
@@ -1005,7 +1010,7 @@ export const test = base.extend<{
   },
 
   testServer: [
-    async ({ fixtureHome, includeOversizedImage, trackBigBundleExcalidrawPages: shouldTrackBigBundleExcalidrawPages, _backendExtraEnv, _preSpawnSeed, _serialGroupLock: _lock, _activeLocalServicePartIds, _workerLocalServices }, use, testInfo) => {
+    async ({ fixtureHome, featureFlags, includeOversizedImage, trackBigBundleExcalidrawPages: shouldTrackBigBundleExcalidrawPages, _backendExtraEnv, _preSpawnSeed, _serialGroupLock: _lock, _activeLocalServicePartIds, _workerLocalServices }, use, testInfo) => {
       const { partition, parts, containers, minioEndpoint, minioBucket, webServer } = _workerLocalServices;
       const activeParts = _activeLocalServicePartIds === null
         ? parts
@@ -1023,6 +1028,10 @@ export const test = base.extend<{
       // 2. Open the saved state. Tooling only writes files; the application
       // establishes Git and the home's first commit at startup.
       const { configDir, logsDirectory, sourceGraphsDir } = openScenarioHome(baseDir, fixtureHome, includeOversizedImage);
+      if (Object.keys(featureFlags).length) {
+        mkdirSync(configDir, { recursive: true });
+        writeFileSync(AppConfigPaths.getFeatureFlagsFile(configDir), YAML.stringify(featureFlags));
+      }
       if (shouldTrackBigBundleExcalidrawPages) {
         trackBigBundleExcalidrawPages(configDir);
       }
@@ -1275,7 +1284,7 @@ export const test = base.extend<{
   ],
 
   artifactDir: [
-    async ({ page, testServer, minioS3, bundleMode, executionSurface, executionSurfaces, _tickCaptureRegistry, _expectedErrorWindows: expectedErrorWindows }, use, testInfo) => {
+    async ({ page, testServer, minioS3, bundleMode, featureFlags, executionSurface, executionSurfaces, _tickCaptureRegistry, _expectedErrorWindows: expectedErrorWindows }, use, testInfo) => {
       const { configDir } = testServer;
       const runMeta = getRunSetupMetadata();
 
@@ -1308,6 +1317,7 @@ export const test = base.extend<{
       // Interface classification is explicit artifact metadata. In particular,
       // do not infer CLI scenarios from test names or the absence of video.
       writeFileSync(path.join(artifactDir, "execution-surface.txt"), executionSurface);
+      writeFileSync(path.join(artifactDir, "feature-flags.json"), JSON.stringify(featureFlags));
       writeFileSync(path.join(artifactDir, "execution-surfaces.json"), JSON.stringify(executionSurfaces));
 
       // --- Tick recording ---

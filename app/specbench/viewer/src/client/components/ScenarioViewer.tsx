@@ -36,6 +36,7 @@ import type { WorkflowStepCheck, WorkflowStepEvidence } from '../../../../specs/
 import { stepCheckStatus, stepCheckStatusColors, stepCheckStatusLabels, type StepCheckStatus } from '../workflowStepStatus.ts'
 import { CopyReferenceButton } from './CopyReferenceButton.tsx'
 import { ScenarioText, scenarioPromptContext } from './ScenarioText.tsx'
+import { featureFlagStates, scenarioFlagLabel } from '../featureFlagFilters.ts'
 import { ScenarioMetadata } from './ScenarioMetadata.tsx'
 import { useScenarioConceptDetails } from './ScenarioConceptDetails.tsx'
 import type { ConceptText } from '../../../../../concepts/types.js'
@@ -87,6 +88,8 @@ interface Manifest {
   endTime?: string
   bundleMode?: BundleMode | null
   bundleModes?: BundleMode[]
+  featureFlags?: Record<string, boolean>
+  featureFlagDefaults?: Record<string, boolean>
   logs: LogEntry[]
   conceptIds?: string[]
   appAreaDocIds?: string[]
@@ -1931,8 +1934,11 @@ export default function ScenarioViewer() {
   const currentSnap = currentFileHomeCommitIndex >= 0 ? homeCommits[currentFileHomeCommitIndex] : null
   const activeFileModes = activeLenses(fileChangeView, fileChangeLenses, FILE_CHANGE_LENSES)
 
+  const flagStates = featureFlagStates(manifest.featureFlags).map(term => ({
+    term, label: scenarioFlagLabel(term, manifest.featureFlagDefaults),
+  }))
   const startingModes = scenarioBundleModes(manifest)
-  const hasScenarioMetadata = Boolean(startingModes.length || matchingAppAreas.length || matchingDocs.length)
+  const hasScenarioMetadata = Boolean(flagStates.length || startingModes.length || matchingAppAreas.length || matchingDocs.length)
   const displayedProse = !showCaptureCode && manifest.nameText ? sourceLocations.scenarioProse : undefined
 
   const logsPanel = (
@@ -2057,6 +2063,7 @@ export default function ScenarioViewer() {
         <ScenarioMetadata
           key={`${runId}/${testSlug}`}
           indicators={[
+            ...flagStates.map(({ term, label }) => ({ key: `flag-${term}`, label: `Feature flag: ${label}`, accent: 'filter-flags' })),
             ...startingModes.map(mode => ({ key: `mode-${mode}`, label: `Starts: ${bundleModeLabel(mode)}`, accent: 'filter-starts-with' })),
             ...matchingAppAreas.map(area => ({ key: `area-${area.id}`, label: `Area: ${area.name}`, accent: 'filter-areas' })),
             ...matchingSubAreaGroups.flatMap(({ area, subAreas }) => subAreas.map(doc => ({ key: `${area.id}-${doc.id}`, label: `${area.name}: ${doc.name}`, accent: 'filter-areas' }))),
@@ -2065,7 +2072,18 @@ export default function ScenarioViewer() {
           ]}
         >
           {expanded => <>
-          {/* Bundle-origin mode, app area, and concept chips */}
+          {flagStates.length > 0 && (
+            <div role="group" aria-label="Feature flags" className={`scenario-metadata-group filter-flags flex items-center gap-1.5 ${expanded ? 'min-w-0 flex-wrap' : 'shrink-0'}`}>
+              <span className="text-[11px] text-neutral-400">{isMobile ? 'Flags:' : 'Feature flags:'}</span>
+              {flagStates.map(({ term, label }) => (
+                <Link key={term} to={`/${runId}?flag=${encodeURIComponent(term)}`} data-selected="false"
+                  title={manifest.featureFlagDefaults ? undefined : 'This run did not record defaults. Showing the current default when available.'}
+                  className="scenario-metadata-chip max-w-full break-words rounded-full px-2 py-0.5 text-[11px] font-medium text-neutral-600 transition-colors">
+                  {label}
+                </Link>
+              ))}
+            </div>
+          )}
           {startingModes.length > 0 && (
             <div role="group" aria-label="Starts with" className={`scenario-metadata-group filter-starts-with flex items-center gap-1.5 ${expanded ? 'min-w-0 flex-wrap' : 'shrink-0'}`}>
               <span className="text-[11px] text-neutral-400">{isMobile ? 'Starts:' : 'Starts with:'}</span>

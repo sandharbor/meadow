@@ -769,6 +769,7 @@ app.get("/api/runs/:runId", (req, res) => {
       let sections;
       let duration: number | null = null;
       let bundleMode: BundleMode | null = null;
+      let featureFlags: Record<string, boolean> = {};
       let bundleModes: BundleMode[] = [];
       let executionSurface: ExecutionSurface = "browser";
       let executionSurfaces: ExecutionSurface[] = ["browser"];
@@ -805,6 +806,7 @@ app.get("/api/runs/:runId", (req, res) => {
             bundleMode = isBundleMode(meta.scenarioInfo.bundleMode)
               ? meta.scenarioInfo.bundleMode
               : null;
+            featureFlags = meta.scenarioInfo.featureFlags ?? {};
             bundleModes = scenarioBundleModes(meta.scenarioInfo);
             executionSurface = isExecutionSurface(meta.scenarioInfo.executionSurface)
               ? meta.scenarioInfo.executionSurface
@@ -841,6 +843,7 @@ app.get("/api/runs/:runId", (req, res) => {
             descriptionText = manifest.descriptionText;
             sections = manifest.sections;
             bundleMode = isBundleMode(manifest.bundleMode) ? manifest.bundleMode : null;
+            featureFlags = manifest.featureFlags ?? {};
             bundleModes = scenarioBundleModes(manifest);
             executionSurface = isExecutionSurface(manifest.executionSurface)
               ? manifest.executionSurface
@@ -890,7 +893,7 @@ app.get("/api/runs/:runId", (req, res) => {
         }
       }
 
-      return { scenarioId, slug, testName, description, nameText, descriptionText, sections, testBasename, status, duration, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, failureReason, hasIssues };
+      return { scenarioId, slug, testName, description, nameText, descriptionText, sections, testBasename, status, duration, bundleMode, bundleModes, executionSurface, executionSurfaces, featureFlags, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, failureReason, hasIssues };
     });
 
   // Read concept targeting metadata, with a fallback for historical runs.

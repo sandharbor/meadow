@@ -1,3 +1,4 @@
+import { featureFlagStates, featureFlagTerms, flagId, flagLabel, selectFlagState } from '../featureFlagFilters.ts'
 import { ReportLink as Link } from '../ReportLink.tsx';
 import { useScenarioSetting } from '../useScenarioViewState.ts';
 import { booleanView, numberView } from '../scenarioViewState.ts';
@@ -91,14 +92,15 @@ interface FilterValues {
   docIds: string[]
   bundleIds: string[]
   bundleModes: BundleMode[]
+  flagTerms: string[]
   executionSurfaces: ExecutionSurface[]
 }
 
-const EMPTY_FILTERS: FilterValues = { areaIds: [], subAreaIds: [], uiSubAreaIds: [], sourceChangeCategories: [], sourceChangeSubtypeIds: [], pressureIds: [], docIds: [], bundleIds: [], bundleModes: [], executionSurfaces: [] }
+const EMPTY_FILTERS: FilterValues = { areaIds: [], subAreaIds: [], uiSubAreaIds: [], sourceChangeCategories: [], sourceChangeSubtypeIds: [], pressureIds: [], docIds: [], bundleIds: [], bundleModes: [], flagTerms: [], executionSurfaces: [] }
 
 /** Each filter row's values and URL parameter, in URL order. */
 const FILTER_VALUE_SECTIONS: [keyof FilterValues, ScenarioFilterSection][] = [
-  ['executionSurfaces', 'surface'], ['bundleModes', 'mode'], ['areaIds', 'area'], ['subAreaIds', 'subarea'], ['uiSubAreaIds', 'uisubarea'],
+  ['executionSurfaces', 'surface'], ['flagTerms', 'flag'], ['bundleModes', 'mode'], ['areaIds', 'area'], ['subAreaIds', 'subarea'], ['uiSubAreaIds', 'uisubarea'],
   ['sourceChangeCategories', 'sourcechange'], ['sourceChangeSubtypeIds', 'sourcechangesubtype'], ['docIds', 'doc'], ['pressureIds', 'pressure'], ['bundleIds', 'bundle'],
 ]
 const FILTER_VALUE_KEYS = Object.fromEntries(FILTER_VALUE_SECTIONS.map(([key, section]) => [section, key])) as Record<ScenarioFilterSection, keyof FilterValues>
@@ -114,7 +116,7 @@ const FILTER_MIX_ALLOWED_VALUES: Partial<Record<ScenarioFilterSection, readonly 
 
 /** Rows whose own selection is ignored when listing a row's alternatives. */
 const AVAILABILITY_IGNORES: Record<ScenarioFilterSection, ScenarioFilterSection[]> = {
-  surface: ['surface'], mode: ['mode'], area: ['area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype'], subarea: ['subarea'], uisubarea: ['uisubarea', 'sourcechange', 'sourcechangesubtype'],
+  surface: ['surface'], flag: ['flag'], mode: ['mode'], area: ['area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype'], subarea: ['subarea'], uisubarea: ['uisubarea', 'sourcechange', 'sourcechangesubtype'],
   sourcechange: ['sourcechange', 'sourcechangesubtype'], sourcechangesubtype: ['sourcechangesubtype'], doc: [], pressure: ['pressure'], bundle: ['bundle'],
 }
 
@@ -163,6 +165,7 @@ interface Scenario {
   bundleMode: BundleMode | null
   bundleModes?: BundleMode[]
   executionSurface: ExecutionSurface
+  featureFlags?: Record<string, boolean>
   executionSurfaces?: ExecutionSurface[]
   conceptIds: string[]
   bundleDocIds: string[]
@@ -386,10 +389,13 @@ export default function RunDetail() {
   const selectedBundleIds = selectedValues('bundle')
   const selectedBundles = bundleDocs.filter((d) => selectedBundleIds.includes(d.id))
   const selectedBundleModes = selectedValues('mode').filter(isBundleMode)
+  const runFlags = new Set((data?.scenarios ?? []).flatMap(s => Object.keys(s.featureFlags ?? {})))
+  const selectedFlagTerms = selectedValues('flag').filter(term => runFlags.has(flagId(term)))
+  const selectedFlagIds = [...new Set(selectedFlagTerms.map(flagId))]
   const selectedExecutionSurfaces = selectedValues('surface').filter(isExecutionSurface)
   const currentFilters: FilterValues = {
     areaIds: selectedAreaIds, subAreaIds: selectedSubAreaIds, uiSubAreaIds: selectedUiSubAreaIds, sourceChangeCategories: selectedSourceChangeCategories, sourceChangeSubtypeIds: selectedSourceChangeSubtypeIds, docIds: selectedDocIds, pressureIds: selectedPressureIds,
-    bundleIds: selectedBundleIds, bundleModes: selectedBundleModes, executionSurfaces: selectedExecutionSurfaces,
+    bundleIds: selectedBundleIds, bundleModes: selectedBundleModes, flagTerms: selectedFlagTerms, executionSurfaces: selectedExecutionSurfaces,
   }
 
   const scenarioConceptIds = (scenario: Scenario) => new Set(scenarioDocumentMembership(scenario, appAreas))
@@ -437,6 +443,7 @@ export default function RunDetail() {
       pressureIds: next.pressureIds ?? selectedPressureIds,
       bundleIds: next.bundleIds ?? selectedBundleIds,
       bundleModes: next.bundleModes ?? selectedBundleModes,
+      flagTerms: next.flagTerms ?? selectedFlagTerms,
       executionSurfaces: next.executionSurfaces ?? selectedExecutionSurfaces,
     }
   }
@@ -456,6 +463,7 @@ export default function RunDetail() {
     const filters: FilterValues = {
       areaIds: selections.area, subAreaIds: selections.subarea, uiSubAreaIds: selections.uisubarea, sourceChangeCategories: selections.sourcechange.filter(isSourceChangeCategory), sourceChangeSubtypeIds: selections.sourcechangesubtype.filter(isSourceChangeSubtypeId),
       docIds: selections.doc, pressureIds: selections.pressure, bundleIds: selections.bundle, bundleModes: selections.mode.filter(isBundleMode),
+      flagTerms: selections.flag,
       executionSurfaces: selections.surface.filter(isExecutionSurface),
     }
     const plain = plainFilters(filters)
@@ -511,6 +519,7 @@ export default function RunDetail() {
       pressureIds: [...new Set([...current.pressureIds, ...next.pressureIds ?? []])],
       bundleIds: [...new Set([...current.bundleIds, ...next.bundleIds ?? []])],
       bundleModes: [...new Set([...current.bundleModes, ...next.bundleModes ?? []])],
+      flagTerms: (next.flagTerms ?? []).reduce(selectFlagState, current.flagTerms),
       executionSurfaces: [...new Set([...current.executionSurfaces, ...next.executionSurfaces ?? []])],
     })
   }
@@ -622,6 +631,7 @@ export default function RunDetail() {
     const sets = scenarioValueSets.get(scenario) ?? {}
     scenarioValueSets.set(scenario, sets)
     return sets[section] ??= section === 'surface' ? new Set(executionSurfacesFor(scenario))
+      : section === 'flag' ? new Set(featureFlagTerms(scenario.featureFlags))
       : section === 'mode' ? new Set(scenarioBundleModes(scenario))
       : section === 'area' ? new Set(scenario.appAreaDocIds)
       : section === 'uisubarea' ? new Set([...scenarioConceptIds(scenario)].filter(id => uiSubAreaIds.has(id)).flatMap(id => [id, ...uiSubAreaAncestors(id, allDocs)]))
@@ -636,7 +646,7 @@ export default function RunDetail() {
     scenarioMatchesFilterExpression(expression, (section, value) => scenarioFilterValues(scenario, section).has(value))
 
   const plainSelections: ScenarioFilterSelections = {
-    surface: selectedExecutionSurfaces, mode: selectedBundleModes, area: selectedAreas.map(area => area.id), subarea: leafSubAreaIds, uisubarea: leafUiSubAreaIds,
+    surface: selectedExecutionSurfaces, flag: selectedFlagTerms, mode: selectedBundleModes, area: selectedAreas.map(area => area.id), subarea: leafSubAreaIds, uisubarea: leafUiSubAreaIds,
     sourcechange: selectedSourceChangeCategories, sourcechangesubtype: selectedSourceChangeSubtypeIds, doc: selectedDocIds, pressure: selectedPressureIds, bundle: selectedBundles.map(bundle => bundle.id),
   }
   const plainExpressionIgnoring = (sections: readonly ScenarioFilterSection[]) =>
@@ -671,6 +681,9 @@ export default function RunDetail() {
   const availableUiSubAreaIds = availableValues('uisubarea')
   const availableSourceChangeCategories = availableValues('sourcechange')
   const availableSourceChangeSubtypeIds = availableValues('sourcechangesubtype')
+  const flagOptions = [...runFlags]
+    .sort().map(id => ({ id, name: flagLabel(id) }))
+  const availableFlagTerms = availableValues('flag')
   const availableSurfaceIds = availableValues('surface')
   const availableBundleIds = availableValues('bundle')
   const availableModeIds = availableValues('mode')
@@ -679,6 +692,7 @@ export default function RunDetail() {
   const availableDocIds = customMix ? availableValues('doc') : new Set(filteredScenarios.flatMap(s => [...scenarioConceptIds(s)]))
   const filterTermLabel = (section: ScenarioFilterSection, value: string) => {
     const name = section === 'surface' ? EXECUTION_SURFACE_OPTIONS.find(option => option.id === value)?.label
+      : section === 'flag' ? flagLabel(value)
       : section === 'mode' ? BUNDLE_MODE_OPTIONS.find(option => option.id === value)?.label
       : section === 'area' ? appAreas.find(area => area.id === value)?.name
       : section === 'bundle' ? bundleDocs.find(bundle => bundle.id === value)?.name
@@ -781,6 +795,40 @@ export default function RunDetail() {
         </select></label>}
       </section>}
       {reviews.error && <p role="alert" className="text-xs text-red-700">{reviews.error}</p>}
+      {flagOptions.length > 0 && <>
+        <div className="filter-section filter-flags mb-1 w-full rounded-md px-3 py-1.5">
+          <div className="filter-row" role="group" aria-label="Feature flags">
+            <span className="filter-label text-xs text-neutral-400 font-medium">Feature flags:</span>
+            <FilterOptions preferenceId="flags" options={flagOptions} availableIds={availableFlagTerms} selectedIds={selectedFlagIds}
+              allOption={<button className="filter-default text-neutral-600 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors"
+                aria-pressed={!selectedFlagIds.length} onClick={() => setFilters({ flagTerms: [] })}>All</button>}>
+              {({ id, name }, available) => {
+                const selected = selectedFlagIds.includes(id)
+                return <DocumentFilterPill key={id} selected={selected} available={available} onOpen={openConcept}
+                  onFilter={() => setFilters({ flagTerms: selected ? selectedFlagTerms.filter(term => flagId(term) !== id) : [...selectedFlagTerms, id] })}>
+                  {name}
+                </DocumentFilterPill>
+              }}
+            </FilterOptions>
+          </div>
+        </div>
+        {selectedFlagIds.map(id => {
+          const choose = (term: string) => setFilters({ flagTerms: selectFlagState(selectedFlagTerms, term) })
+          return <div key={id} className="filter-section filter-flags area-subareas mb-1 rounded-md px-3 py-1.5">
+            <div className="filter-row" role="group" aria-label={`${flagLabel(id)} state`}>
+              <span className="filter-label text-xs font-medium text-neutral-600">{selectedFlagIds.length > 1 ? flagLabel(id) : 'State'}</span>
+              <div className="filter-all"><button className="filter-default text-neutral-600 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors"
+                aria-pressed={selectedFlagTerms.includes(id)} onClick={() => choose(id)}>All</button></div>
+              <div className="filter-choices">{['On', 'Off'].map(state => {
+                const term = `${id}.${state.toLowerCase()}`
+                return <DocumentFilterPill key={term} selected={selectedFlagTerms.includes(term)} available={availableFlagTerms.has(term)}
+                  onOpen={openConcept} onFilter={() => choose(term)}>{state}</DocumentFilterPill>
+              })}</div>
+            </div>
+          </div>
+        })}
+      </>}
+
       {/* Execution surface filter */}
       <div className="filter-section filter-interface mb-1 w-full rounded-md px-3 py-1.5">
         <div className="filter-row" role="group" aria-label="Interface">
@@ -1437,6 +1485,10 @@ export default function RunDetail() {
                               options={EXECUTION_SURFACE_OPTIONS.filter(surface => executionSurfacesFor(scenario).includes(surface.id)).map(surface => ({ id: surface.id, name: surface.label, documentId: surfaceDocumentIds[surface.id] }))}
                               availableIds={availableSurfaceIds} selectedIds={selectedExecutionSurfaces}
                               onChoose={(id, action) => { if (isExecutionSurface(id)) chooseMetadataFilter({ executionSurfaces: [id] }, action) }} />
+                            <ScenarioMetadataGroup documents={[]} onOpen={openConcept} label="Feature flags" accent="filter-flags"
+                              options={featureFlagStates(scenario.featureFlags).map(id => ({ id, name: flagLabel(id) }))}
+                              availableIds={availableFlagTerms} selectedIds={selectedFlagTerms}
+                              onChoose={(id, action) => chooseMetadataFilter({ flagTerms: [id] }, action)} />
                             <ScenarioMetadataGroup documents={[...documentCatalog, ...allDocs, ...appAreas, ...bundleDocs]} onOpen={openConcept} label="Areas" accent="filter-areas"
                               options={appAreas.filter(area => scenario.appAreaDocIds.includes(area.id)).map(area => ({ id: area.id, name: area.parentId === 'bundle' ? area.name.replace(/^Bundle /, '') : area.name }))}
                               availableIds={visibleAreaIds} selectedIds={selectedAreaIds}

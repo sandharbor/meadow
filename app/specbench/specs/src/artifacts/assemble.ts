@@ -235,6 +235,8 @@ interface Manifest {
   /** Every declared starting shape; absent from reports captured before scenarios could declare several. */
   bundleModes: BundleMode[];
   executionSurface: ExecutionSurface;
+  featureFlags: Record<string, boolean>;
+  featureFlagDefaults?: Record<string, boolean>;
   executionSurfaces: ExecutionSurface[];
   conceptIds: string[];
   bundleDocIds: string[];
@@ -332,6 +334,7 @@ interface ScenarioReportMeta {
     bundleMode: BundleMode | null;
     bundleModes: BundleMode[];
     executionSurface: ExecutionSurface;
+    featureFlags: Record<string, boolean>;
     executionSurfaces: ExecutionSurface[];
     conceptIds: string[];
     bundleDocIds: string[];
@@ -1182,7 +1185,7 @@ function computeScenarioReportMeta(
   testDir: string,
   manifest: Manifest
 ): ScenarioReportMeta {
-  const { testName, description, nameText, descriptionText, sections, startTime, endTime, logs, uncommittedEntries, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames } = manifest;
+  const { testName, description, nameText, descriptionText, sections, startTime, endTime, logs, uncommittedEntries, bundleMode, bundleModes, executionSurface, executionSurfaces, featureFlags, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames } = manifest;
 
   // Compute duration
   const duration = (startTime && endTime)
@@ -1195,7 +1198,7 @@ function computeScenarioReportMeta(
     ? readFileSync(failureReasonPath, "utf8").trim()
     : undefined;
 
-  const scenarioInfo = { scenarioId: manifest.scenarioId, testName, description, nameText, descriptionText, sections, duration, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, ...(failureReason && { failureReason }) };
+  const scenarioInfo = { scenarioId: manifest.scenarioId, testName, description, nameText, descriptionText, sections, duration, bundleMode, bundleModes, executionSurface, executionSurfaces, featureFlags, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, ...(failureReason && { failureReason }) };
 
   // Load expected error windows (written by the expectLogErrors fixture)
   const expectedWindowsPath = path.join(testDir, "expected-error-windows.json");
@@ -1466,6 +1469,18 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
     return value;
   });
 
+  function readFlags(file: string): Record<string, boolean> | undefined {
+    const flagsPath = path.join(testDir, file);
+    if (!existsSync(flagsPath)) return undefined;
+    const flags = JSON.parse(readFileSync(flagsPath, "utf8"));
+    if (!flags || typeof flags !== "object" || Array.isArray(flags)
+        || !Object.values(flags).every(flag => typeof flag === "boolean")) {
+      throw new Error(`Invalid feature flags in ${flagsPath}`);
+    }
+    return flags;
+  }
+  const featureFlags = readFlags("feature-flags.json") ?? declaredOptions.featureFlags ?? {};
+  const featureFlagDefaults = Object.keys(featureFlags).length ? readFlags("feature-flag-defaults.json") : undefined;
   const executionSurfacesPath = path.join(testDir, "execution-surfaces.json");
   const executionSurfaces = executionSurfacesFor({ executionSurface,
     executionSurfaces: existsSync(executionSurfacesPath) ? JSON.parse(readFileSync(executionSurfacesPath, "utf8")) : declaredOptions.executionSurfaces });
@@ -1509,7 +1524,7 @@ export function assembleTestArtifacts(testDir: string, options: { dropTickLog?: 
   // Write manifest
   const identityPath = path.join(testDir, 'scenario-identity.json');
   const identity = existsSync(identityPath) ? JSON.parse(readFileSync(identityPath, 'utf8')) : {};
-  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, bundleModes, executionSurface, executionSurfaces, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
+  const manifest: Manifest = { ...identity, testName, description, nameText, descriptionText, sections, status, startTime, endTime, homeCommits, homeCommitMeta, minioCommitMeta, extensionCommitMeta, uncommittedEntries, logs, testSourceFile, testSource, testSourceFixtures, testSourceChanges, bundleMode, bundleModes, executionSurface, executionSurfaces, featureFlags, featureFlagDefaults, conceptIds, bundleDocIds, appAreaDocIds, subAreaDocIds, designPressureIds, workflowStepChecks, workflowStepEvidence, sourceChangeCategories, keyFrames, checkpoints, ...tickData, videoFramesPerSecond: SCENARIO_RECORDING_FORMAT.framesPerSecond };
   // On disk the manifest leaves out what the SpecBench viewer rebuilds, and
   // skips indentation; see manifestEncoding.ts.
   const blobGitDir = contentBlobGitDir(testDir);

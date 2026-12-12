@@ -215,6 +215,20 @@ export class CreateAndEditBundleModal {
     await this.expect(option).toHaveAttribute("aria-checked", "true");
   }
 
+  async expectLocalEntryStrategiesOnly() {
+    const choices = this.createDialog.getByRole('radiogroup', { name: 'Bundle entry strategy' });
+    await this.expect(choices.getByRole('radio')).toHaveText([/^A page/, /^One or more folders/, /^Multiple sources/]);
+    await this.expect(choices).not.toContainText(/Meadow bundle/i);
+  }
+
+  async expectLocalSourcesOnly() {
+    const add = this.createDialog.getByRole('button', { name: 'Add source', exact: true });
+    await this.expect(add).toBeEnabled();
+    await add.scrollIntoViewIfNeeded();
+    await this.expect(this.createDialog.getByRole('button', { name: 'Add Meadow bundle' })).toHaveCount(0);
+    await this.expect(this.createDialog).not.toContainText(/Meadow bundle/i);
+  }
+
   /** Enters a published-site URL, ZIP URL, site folder, or ZIP path and starts its import. */
   async importMeadowBundle(input: string, label = "Meadow bundle URL or path") {
     await this.createDialog.getByRole("textbox", { name: label, exact: true }).fill(input);

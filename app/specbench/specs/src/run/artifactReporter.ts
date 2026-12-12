@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { FEATURE_FLAGS, resolveFeatureFlags } from '../../../../contracts/types/shared/app-shell/featureFlags.js';
 import type { Reporter, TestCase, TestResult } from "@playwright/test/reporter";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { currentArtifactsDirectory } from "../../../../shared_code/shared_dev/toolingConfig.ts";
@@ -60,6 +61,8 @@ export default class ArtifactReporter implements Reporter {
       appAreaDocIds: declared.appAreaDocIds, subAreaDocIds: declared.subAreaDocIds, designPressureIds: declared.designPressureIds,
       workflowStepChecks: declared.workflowStepChecks }
       : resolveScenarioDocuments(source, this.registry);
+    // Keep defaults with the scenario even when it is skipped or reassembled later.
+    writeFileSync(path.join(directory, 'feature-flag-defaults.json'), JSON.stringify(resolveFeatureFlags(FEATURE_FLAGS)));
     writeFileSync(path.join(directory, SCENARIO_DOCUMENTS_FILE), JSON.stringify(documents));
   }
 

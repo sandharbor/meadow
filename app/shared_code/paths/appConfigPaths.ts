@@ -28,6 +28,7 @@ limitations under the License.
  *         markdownProcessing.ts
  *     bundles/
  *       {bundleSlug}/
+ *     feature_flags.yaml (optional)
  *     migrations.yaml
  *
  * Usage:
@@ -108,6 +109,10 @@ export const AppConfigPaths = {
     /** app/resources.local.yaml */
     resourcesLocalFile(): string {
       return join(APP_DIR, RESOURCES_LOCAL_FILE);
+    },
+
+    featureFlagsFile(): string {
+      return 'feature_flags.yaml';
     },
 
     /** migrations.yaml */
@@ -197,6 +202,10 @@ export const AppConfigPaths = {
   // ─────────────────────────────────────────────────────────────────
   // Absolute file paths (built from relative paths)
   // ─────────────────────────────────────────────────────────────────
+
+  getFeatureFlagsFile(configDir: string): string {
+    return join(configDir, this.relative.featureFlagsFile());
+  },
 
   /**
    * Get the app config file path: CONF_DIR/app/app_config.yaml

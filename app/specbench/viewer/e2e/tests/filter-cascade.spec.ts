@@ -11,13 +11,14 @@ test.beforeEach(async ({ page }) => {
     ['contributed-folder', 'Contributed Folder'],
   ].map(([id, name]) => ({ id, name, description: name, searchFacet: true, isContribution: id.startsWith('contributed-') }));
   const scenarios = [
-    { slug: 'big-file-sourcing', bundle: 'big', mode: 'single-file', area: 'sourcing', concepts: ['snapshot', 'contributed-source'] },
+    { slug: 'big-file-sourcing', featureFlags: { meadowBundleImport: true }, bundle: 'big', mode: 'single-file', area: 'sourcing', concepts: ['snapshot', 'contributed-source'] },
     { slug: 'big-folder-curation', bundle: 'big', mode: 'single-folder', area: 'curation', concepts: ['filter'] },
     { slug: 'small-file-curation', bundle: 'small', mode: 'single-file', area: 'curation', concepts: ['images'], surface: 'cli' },
-    { slug: 'small-folder-sourcing', bundle: 'small', mode: 'single-folder', area: 'sourcing', concepts: ['move', 'contributed-folder'] },
+    { slug: 'small-folder-sourcing', featureFlags: { meadowBundleImport: false }, bundle: 'small', mode: 'single-folder', area: 'sourcing', concepts: ['move', 'contributed-folder'] },
     { slug: 'big-file-curation', bundle: 'big', mode: 'single-file', area: 'curation', concepts: ['selection'] },
     { slug: 'small-mixed-sharing', bundle: 'small', mode: 'mixed-starts', area: 'sharing', concepts: ['images'] },
   ].map(scenario => ({
+    featureFlags: scenario.featureFlags,
     slug: scenario.slug, testName: scenario.slug, status: 'passed', duration: 1,
     description: `Description of ${scenario.slug}.`,
     bundleMode: scenario.mode, executionSurface: scenario.surface ?? 'browser', conceptIds: [...scenario.concepts, 'common'],
@@ -40,6 +41,51 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/filter-cascade?view=list');
 });
 
+test('feature flags show explicit coverage and narrow to On or Off independently of other rows', async ({ page }) => {
+  const flags = page.getByRole('group', { name: 'Feature flags', exact: true });
+  const state = page.getByRole('group', { name: 'Meadow bundle import state', exact: true });
+  const on = page.getByRole('link', { name: 'big file sourcing' });
+  const off = page.getByRole('link', { name: 'small folder sourcing' });
+  const unrelated = page.getByRole('link', { name: 'big folder curation' });
+  await expect(unrelated).toBeVisible();
+  const interfaces = page.getByRole('group', { name: 'Interface', exact: true });
+  expect((await flags.boundingBox())!.y).toBeLessThan((await interfaces.boundingBox())!.y);
+  await expect(state).toHaveCount(0);
+  await flags.getByRole('button', { name: 'Meadow bundle import' }).click();
+  await expect(state.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(on).toBeVisible();
+  await expect(off).toBeVisible();
+  await expect(unrelated).toHaveCount(0);
+  await state.getByRole('button', { name: 'On', exact: true }).click();
+  await expect(on).toBeVisible();
+  await expect(off).toHaveCount(0);
+  await state.getByRole('button', { name: 'Off', exact: true }).click();
+  await page.reload();
+  await expect(state.getByRole('button', { name: 'Off', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(off).toBeVisible();
+  await expect(on).toHaveCount(0);
+  await expect(unrelated).toHaveCount(0);
+  await state.getByRole('button', { name: 'All' }).click();
+  await expect(on).toBeVisible();
+  await page.getByRole('group', { name: 'Areas', exact: true }).getByRole('button', { name: 'Sourcing', exact: true }).click();
+  await flags.getByRole('button', { name: 'All' }).click();
+  await expect(state).toHaveCount(0);
+  await expect(unrelated).toHaveCount(0);
+  await expect(off).toBeVisible();
+});
+
+test('a run without flag declarations has no flag row or state selection', async ({ page }) => {
+  await page.route('**/api/runs/filter-cascade-other', route => route.fulfill({ json: {
+    runId: 'filter-cascade-other', scenarios: [
+      { slug: 'ordinary', testName: 'ordinary', status: 'passed', duration: 1, conceptIds: [], appAreaDocIds: [], bundleDocIds: [], keyFrames: [] },
+    ],
+  } }));
+  await page.goto('/filter-cascade-other?view=list&flag=meadowBundleImport.off');
+  await expect(page.getByRole('link', { name: 'ordinary' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Feature flags', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Meadow bundle import state' })).toHaveCount(0);
+});
+
 test('filter rows narrow together and unavailable tags can be shown and hidden', async ({ page }) => {
   const bundles = page.getByRole('group', { name: 'Bundles', exact: true });
   const modes = page.getByRole('group', { name: 'Starts with', exact: true });
@@ -57,7 +103,7 @@ test('filter rows narrow together and unavailable tags can be shown and hidden',
   await expect(modes.getByRole('button', { name: 'Mixed starting selections', exact: true })).toBeVisible();
   await bundles.getByRole('button', { name: 'Big Bundle', exact: true }).click();
   await expect(modes.getByRole('button', { name: /^Mixed starting selections/ })).toHaveCount(0);
-  await modes.getByRole('button', { name: 'and 2 hidden', exact: true }).click();
+  await modes.getByRole('button', { name: 'and 3 hidden', exact: true }).click();
   await expect(modes.getByRole('button', { name: 'Mixed starting selections', exact: true })).toBeVisible();
   await modes.getByRole('button', { name: 'hide', exact: true }).click();
   await modes.getByRole('button', { name: 'Single file', exact: true }).click();
@@ -316,7 +362,7 @@ test('rows with no available choices keep a muted All beside their hidden count'
   await concepts.getByRole('button', { name: 'and 1 hidden', exact: true }).click();
   await concepts.getByRole('button', { name: 'Unused Category', exact: true }).click();
 
-  for (const [name, count] of [['Interface', 3], ['Bundles', 2], ['Starts with', 4], ['Areas', 3]] as const) {
+  for (const [name, count] of [['Interface', 3], ['Bundles', 2], ['Starts with', 5], ['Areas', 3]] as const) {
     const row = page.getByRole('group', { name, exact: true });
     const toggle = row.getByRole('button', { name: `${count} hidden`, exact: true });
     await expect(row.getByRole('button')).toHaveCount(2);

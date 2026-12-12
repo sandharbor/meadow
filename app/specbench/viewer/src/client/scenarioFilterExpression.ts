@@ -23,12 +23,13 @@ import {
 } from '../../../../contracts/types/shared/curation/filterExpression.ts'
 
 /** Row keys, matching the plain URL parameter for each filter row. */
-export const SCENARIO_FILTER_SECTIONS = ['surface', 'mode', 'area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype', 'doc', 'pressure', 'bundle'] as const
+export const SCENARIO_FILTER_SECTIONS = ['surface', 'flag', 'mode', 'area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype', 'doc', 'pressure', 'bundle'] as const
 export type ScenarioFilterSection = typeof SCENARIO_FILTER_SECTIONS[number]
 export type ScenarioFilterSelections = Record<ScenarioFilterSection, string[]>
 
 export const SCENARIO_FILTER_SECTION_LABELS: Record<ScenarioFilterSection, string> = {
   surface: 'Interface',
+  flag: 'Feature flag',
   mode: 'Starts with',
   area: 'Area',
   subarea: 'Sub-area',
@@ -52,7 +53,7 @@ export const EVERYTHING_KEYWORD = 'everything'
 const ROOT_GROUP_ID = 'scenario-filters'
 
 export function emptyScenarioFilterSelections(): ScenarioFilterSelections {
-  return { surface: [], mode: [], area: [], subarea: [], uisubarea: [], sourcechange: [], sourcechangesubtype: [], doc: [], pressure: [], bundle: [] }
+  return { surface: [], flag: [], mode: [], area: [], subarea: [], uisubarea: [], sourcechange: [], sourcechangesubtype: [], doc: [], pressure: [], bundle: [] }
 }
 
 const isSection = (value: string): value is ScenarioFilterSection => (SCENARIO_FILTER_SECTIONS as readonly string[]).includes(value)

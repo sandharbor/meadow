@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 /* global alert */
+import { useFeatureFlags } from '../../../shared/featureFlags.js';
 import { MultiSourceBundleFields } from './MultiSourceBundleFields.js';
 import type { BundleSource } from '../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import type { StartingSelection } from '../../../../../../contracts/types/shared/sourcing/startingSelection.js';
@@ -75,6 +76,8 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
   findInBundlesOptions = null,
   editBundle = null
 }) => {
+  const flags = useFeatureFlags(mode === 'create' && !findInBundlesOptions);
+  const importsEnabled = flags?.meadowBundleImport === true;
   const [viewModel] = useState(() => createBundleModalViewModel({
     mode, directories, existingSlugs, findInBundlesOptions, editBundle,
   }));
@@ -659,8 +662,9 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
           </div>
         )}
 
-        {mode === 'create' && !findInBundlesOptions && (
+        {mode === 'create' && !findInBundlesOptions && flags && (
           <EntryStrategyPicker
+            importsEnabled={importsEnabled}
             value={entryStrategy}
             onChange={strategy => {
               if (strategy === entryStrategy) return;
@@ -696,8 +700,8 @@ const BundleModalSession: React.FC<CreateOrEditBundleModalProps> = ({
         )}
 
         {mode === 'edit' && editBundle?.sources?.length && <p className="rounded border bg-neutral-50 p-3 text-sm">Use Manage sources to register directories or edit starting selections. Traversal defaults and bundle details can be changed here.</p>}
-        {mode === 'create' && entryStrategy === 'sources' && <MultiSourceBundleFields sources={sources} selections={startingSelections} onSourcesChange={setSources} onSelectionsChange={setStartingSelections} name={form.entryBundleNodeName} onNameChange={handleInitialTitleChange} />}
-        {mode === 'create' && entryStrategy === 'bundle' && <MeadowBundleStartFields value={meadowBundleStart} onChange={start => {
+        {mode === 'create' && entryStrategy === 'sources' && <MultiSourceBundleFields importsEnabled={importsEnabled} sources={sources} selections={startingSelections} onSourcesChange={setSources} onSelectionsChange={setStartingSelections} name={form.entryBundleNodeName} onNameChange={handleInitialTitleChange} />}
+        {mode === 'create' && importsEnabled && entryStrategy === 'bundle' && <MeadowBundleStartFields value={meadowBundleStart} onChange={start => {
           setMeadowBundleStart(start);
           if (start && !form.entryBundleNodeName) handleInitialTitleChange(start.imported.result.bundleFolderName);
           if (!start) handleInitialTitleChange('');

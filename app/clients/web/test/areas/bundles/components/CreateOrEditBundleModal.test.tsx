@@ -18,6 +18,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CreateOrEditBundleModal from '../../../../src/areas/bundles/components/CreateOrEditBundleModal';
 
+// Keep the fetch sequences below specific to folder validation and submission.
+vi.mock('../../../../src/shared/featureFlags.js', () => ({ useFeatureFlags: () => ({}) }));
+
 const electronWindow = window as unknown as {
   electronAPI?: {
     showOpenDialog: () => Promise<{ canceled: boolean; filePaths: string[] }>;

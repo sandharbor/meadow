@@ -1,11 +1,13 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
+import { isFeatureFlag, type FeatureFlagOverrides } from '../../../../contracts/types/shared/app-shell/featureFlags.js';
 import ts from "typescript";
 import { isBundleMode, type BundleMode } from "../run/bundleMode.js";
 import { isExecutionSurface, type ExecutionSurface } from "../run/executionSurface.js";
 
 /** Literal, file-level options remain reviewable when a skipped test runs no fixtures. */
 export function declaredScenarioOptions(source: string): {
+  featureFlags?: FeatureFlagOverrides;
   bundleMode?: BundleMode;
   /** Every declared starting shape, in declaration order; `bundleMode` is the first. */
   bundleModes?: BundleMode[];
@@ -32,6 +34,18 @@ export function declaredScenarioOptions(source: string): {
         options.bundleModes = [value.text];
       }
       const list = ts.isAsExpression(value) ? value.expression : value;
+      if (name.text === "featureFlags" && ts.isObjectLiteralExpression(list)) {
+        const flags: FeatureFlagOverrides = {};
+        for (const entry of list.properties) {
+          if (!ts.isPropertyAssignment(entry) || !(ts.isIdentifier(entry.name) || ts.isStringLiteral(entry.name))) continue;
+          const key = entry.name.text;
+          const kind = entry.initializer.kind;
+          if (isFeatureFlag(key) && (kind === ts.SyntaxKind.TrueKeyword || kind === ts.SyntaxKind.FalseKeyword)) {
+            flags[key] = kind === ts.SyntaxKind.TrueKeyword;
+          }
+        }
+        if (Object.keys(flags).length) options.featureFlags = flags;
+      }
       if (name.text === "bundleMode" && ts.isArrayLiteralExpression(list)) {
         const modes = list.elements.map(element => ts.isStringLiteral(element) ? element.text : null);
         if (modes.length && modes.every(isBundleMode)) { options.bundleMode = modes[0]; options.bundleModes = modes; }

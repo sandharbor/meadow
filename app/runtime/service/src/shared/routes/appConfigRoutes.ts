@@ -27,8 +27,13 @@ import { CalloutDismissals } from '../../../../../contracts/types/shared/app-she
 import { getConfigDirectory } from '../bundle-config/bundleConfigPaths.js';
 import { AppConfigGitUtils, GIT_AUTHORS } from '../../../../../shared_code/utils/appConfigGitUtils.js';
 import { AppConfigPaths } from '../../../../../shared_code/paths/appConfigPaths.js';
+import { loadFeatureFlags } from '../../../../../shared_code/utils/featureFlags.js';
 
 const router = express.Router();
+
+router.get('/feature-flags', (_req, res) => {
+  res.json(loadFeatureFlags());
+});
 
 // Wrapper to handle async errors
 const asyncHandler = (fn: (req: express.Request, res: express.Response, next: express.NextFunction) => Promise<void> | void) => {

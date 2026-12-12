@@ -10,6 +10,7 @@ import {
   bundleSourcing, sourceSetupNew,
 } from '../../../concepts/index.js';
 
+test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: 'meadow-bundle' });
 test.use({ fixtureHome: Fixture.Minimal });
 
@@ -17,7 +18,7 @@ const name = linkedScenarioName(conceptText`Refreshing a Meadow bundle downloads
 const description = linkedScenarioDescription(conceptText`Curate a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')}, then let its publisher change a page, add a page, and remove a page. Background source checks never download it again. Refresh sources downloads the newer export, and the changes go through ${conceptLink(sourceReviewWorkspace.id, 'Source Review')} like any other source.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Import a published ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')}, create the bundle, and track its start page.` },
-  backgroundChecksStayLocal: { type: 'test', text: conceptText`The publisher releases a newer export. Background source checks read only Meadow's own copy, so nothing is downloaded and no changes appear.` },
+  backgroundChecksStayLocal: { type: 'test', text: conceptText`The publisher releases a newer export. Background source checks read only Meadow's own copy of the ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')}, so nothing is downloaded and no changes appear.` },
   refreshDownloadsNewerExport: { type: 'test', text: conceptText`Refresh sources downloads the newer export once. ${conceptLink(sourceReviewWorkspace.id, 'Source Review')} shows the changed, added, and removed pages from inside the archive.` },
   deferKeepsAcceptedCopy: { type: 'test', text: conceptText`Keep the ${conceptLink(pendingSourceProposal.id, 'Pending Source Proposal')} for later. The accepted graph still has the removed page and lacks the added one.` },
   acceptNewerExport: { type: 'test', text: conceptText`Accept the newer export with ${conceptLink(trackAddedPages.id, 'Track Added Pages')}. ${conceptLink(tracking.id, 'Tracking')} on the start page survives, the new page is tracked, and ${conceptLink(sourceSnapshot.id, 'Source Snapshot')} history keeps both versions.` },

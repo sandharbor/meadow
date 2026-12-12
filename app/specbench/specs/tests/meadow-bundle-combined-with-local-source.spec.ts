@@ -11,6 +11,7 @@ import {
   bundles, bundleSourcing, sourceSetupNew,
 } from '../../../concepts/index.js';
 
+test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: ['meadow-bundle', 'mixed-starts'] });
 test.use({ fixtureHome: Fixture.MultiSource });
 
