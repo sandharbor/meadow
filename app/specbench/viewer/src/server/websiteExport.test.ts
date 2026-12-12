@@ -113,7 +113,7 @@ describe('spec run website export', () => {
     const output = path.join(f.root, 'failed');
     await expect(exportWebsite(f.app, { ...options, output }, f.build)).rejects.toThrow(/chosen.*missing snapshot/);
     expect(existsSync(output)).toBe(false);
-  });
+  }, 30_000); // Five exports read real Git checkpoint repositories under parallel CI load.
 
   it('packages a Change Set with its comparison and changed items, and requires the runs it compares', async () => {
     const f = fixture();
