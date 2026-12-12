@@ -68,3 +68,48 @@ test('the stacked mobile comparison opens at its first change', async ({ page, b
   const overflow = await page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth');
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('shared run filters, annotations, comparisons and cross-run links use only published evidence', async ({ page, baseURL }) => {
+  const base = new URL('../website-change-set/', baseURL!);
+  const failures: string[] = [];
+  page.on('request', request => { if (!request.url().startsWith(base.href)) failures.push(request.url()); });
+  page.on('response', response => { if (response.status() >= 400) failures.push(response.url()); });
+  await page.goto(base.href + '#/change-after?view=list');
+  const set = page.getByRole('button', { name: /Name the publication status.*After/ });
+  await expect(set).toHaveAttribute('aria-pressed', 'false');
+  const compare = page.getByRole('button', { name: 'Compare', exact: true });
+  await expect(compare).toHaveCount(0);
+  await set.click();
+  const annotate = page.getByRole('checkbox', { name: 'Annotate scenarios' });
+  await expect(annotate).toBeChecked();
+  await page.getByRole('button', { name: /Deleted \(1\)/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('retired');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Modified (1)' }).click();
+  await annotate.uncheck();
+  await page.reload();
+  await expect(annotate).not.toBeChecked();
+  await expect(compare).toHaveCount(0);
+  await annotate.check();
+  for (const name of ['Thumbs', 'Videos', 'Details', 'Docs', 'Timing', 'List']) {
+    await page.getByRole('button', { name, exact: true }).click();
+    await expect(compare).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Before: canonical' })).toHaveAttribute('href', '#/change-before/canonical');
+  }
+  await compare.click();
+  await page.reload();
+  const dialog = page.getByRole('dialog', { name: 'canonical' });
+  await expect(dialog.getByRole('region', { name: 'Before version' })).toContainText("toBe('ok')");
+  await expect(dialog.getByRole('region', { name: 'After version' })).toContainText("toBe('published')");
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Modified (1)' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Before: canonical' }).click();
+  await expect(page).toHaveURL(/#\/change-before\/canonical/);
+  await page.goto(base.href + '#/change-before');
+  await page.getByRole('button', { name: /Name the publication status.*Before/ }).click();
+  await page.getByRole('button', { name: /Added \(1\)/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('introduced');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('link', { name: 'After: canonical' })).toHaveAttribute('href', '#/change-after/canonical');
+  expect(failures).toEqual([]);
+});

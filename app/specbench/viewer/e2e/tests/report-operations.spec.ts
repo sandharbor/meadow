@@ -1,7 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
 
-test('share reviews explicit destinations and keeps source selections separate', async ({ page }) => {
+test('share permits eligible runs from either source at the selected destination', async ({ page }) => {
   const runs = [
     { runId: 'run-a', sourceId: 'extended', sourceLabel: 'Extended', publicationBlockedReason: null, scenarioCount: 1, status: 'failed', scenarios: [{ slug: 'scenario', status: 'failed', hasIssues: false }] },
     { runId: 'meadow--run-b', sourceId: 'meadow', sourceLabel: 'Meadow', publicationBlockedReason: null, scenarioCount: 1, status: 'passed', scenarios: [{ slug: 'scenario', status: 'passed', hasIssues: false }] },
@@ -13,7 +13,7 @@ test('share reviews explicit destinations and keeps source selections separate',
   await page.route('**/api/runs', route => route.fulfill({ json: runs }));
   await page.route('**/api/report-tooling', route => route.fulfill({ json: { mutationToken: 'token', defaultPublicationSourceId: 'meadow', profile: { id: 'extended', label: 'Extended' }, sources: [{ id: 'extended', label: 'Extended', publication }, { id: 'meadow', label: 'Meadow', publication: { ...publication, prefix: 'reports/meadow' } }], jobs: [], publications: [], operation: null } }));
   await page.route('**/api/report-tooling/plan', async route => {
-    expect(route.request().postDataJSON()).toEqual({ runIds: ['run-a'], sourceId: 'extended' });
+    expect(route.request().postDataJSON()).toEqual({ runIds: ['run-a'], changeSetIds: [], sourceId: 'extended', includeBrowserApp: true });
     await route.fulfill({ json: { id: 'snapshot', sourceId: 'extended', label: 'Extended', runIds: ['run-a'], ...publication, prefix: 'reports/extended/snapshot', url: 'https://reports.example/extended/snapshot/' } });
   });
   await page.goto('/');
@@ -28,13 +28,15 @@ test('share reviews explicit destinations and keeps source selections separate',
   await expect(dialog.getByRole('combobox')).toHaveValue('meadow');
   await dialog.getByRole('combobox').selectOption('extended');
   await expect(dialog.getByText('AWS profile: explicit-developer')).toBeVisible();
-  await expect(dialog.getByRole('checkbox').nth(1)).toBeDisabled(); await expect(dialog.getByRole('checkbox').nth(2)).toBeDisabled();
+  await expect(dialog.getByRole('checkbox', { name: /Include interactive browser app/ })).toBeChecked();
+  await expect(dialog.getByRole('checkbox', { name: /meadow--run-b/ })).toBeEnabled();
+  await expect(dialog.getByRole('checkbox', { name: /Run origin is unknown/ })).toBeDisabled();
   await page.route('**/api/report-tooling/start', async route => {
     expect(route.request().postDataJSON()).toMatchObject({ kind: 'publish', selection: { id: 'snapshot', prefix: 'reports/extended/snapshot', description: '' } });
     await route.fulfill({ json: { id: 'background-job' } });
   });
   await expect(dialog.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
-  await dialog.getByRole('checkbox').first().check();
+  await dialog.getByRole('checkbox', { name: /run-a/ }).check();
   await dialog.getByRole('button', { name: 'Publish 1 run(s)' }).click();
   await expect(dialog).toBeHidden();
 });
@@ -51,7 +53,7 @@ test('publishing stays in the dialog and explains why when the runs cannot be pl
   await page.goto('/shared');
   await page.getByRole('button', { name: 'Share…' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('checkbox', { name: /run-a/ }).check();
   await dialog.getByRole('button', { name: 'Publish 1 run(s)' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('run-a: The run changed after it was captured.');
   await expect(dialog).toBeVisible();
@@ -94,7 +96,7 @@ test('a running publication shows its step and how far it has counted', async ({
   await page.route('**/api/runs', route => route.fulfill({ json: [] }));
   await page.route('**/api/report-tooling', route => route.fulfill({ json: { mutationToken: 'token', profile: { id: 'meadow', label: 'Meadow' }, sources: [], jobs: [job], publications: [], operation: null } }));
   await page.goto('/shared');
-  await expect(page.getByText('Publishing 1 run(s) from Meadow')).toBeVisible();
+  await expect(page.getByText('Publishing 1 run(s) to Meadow')).toBeVisible();
   await expect(page.getByText('Step 3 of 4: Uploading files')).toBeVisible();
   await expect(page.getByText('3,750 / 15,000 · 25%')).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Uploading files' })).toHaveAttribute('aria-valuenow', '3750');
@@ -120,7 +122,7 @@ test('shares carry a description that can be edited, and deletion offers remote 
 
   await page.getByRole('button', { name: 'Share…' }).click();
   await page.getByRole('dialog').getByLabel(/Description/).fill('Nightly for review');
-  await page.getByRole('dialog').getByRole('checkbox').check();
+  await page.getByRole('dialog').getByRole('checkbox', { name: /run-a/ }).check();
   await page.getByRole('button', { name: 'Publish 1 run(s)' }).click();
   await expect.poll(() => requests['/api/report-tooling/start']).toMatchObject({ kind: 'publish', selection: { id: 'next', description: 'Nightly for review' } });
 

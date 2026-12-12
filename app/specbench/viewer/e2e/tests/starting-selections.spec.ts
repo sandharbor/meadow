@@ -37,7 +37,7 @@ test('starting-shape pills explain each variant, its Starting Selection parent, 
     if (mode.id !== 'single-file') await expect(details.getByRole('link', { name: 'Collection Node', exact: true }).first()).toBeVisible();
     await details.getByRole('link', { name: 'Starting Selection', exact: true }).first().click();
     await expect(details.getByRole('heading', { name: 'Starting Selection', exact: true })).toBeVisible();
-    await expect(details.getByLabel('4 related scenarios')).toHaveText('4');
+    await expect(details.getByLabel(`${scenarios.length} related scenarios`)).toHaveText(String(scenarios.length));
     await details.getByRole('button', { name: 'Close concept details', exact: true }).click();
     await starts.getByRole('link', { name: mode.label, exact: true }).click();
     await expect.poll(() => reportFilterAddress(page.url())).toBe(reportFilterAddress(`/${runId}?mode=${mode.id}`));

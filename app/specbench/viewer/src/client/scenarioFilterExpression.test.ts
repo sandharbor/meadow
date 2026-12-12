@@ -105,7 +105,7 @@ describe('scenario filter mixes', () => {
   it('reports where text cannot be read', () => {
     expect(parseScenarioFilterExpression('all(area:a').error).toBe('Expected ")" at character 11.')
     expect(parseScenarioFilterExpression('both(area:a)').error).toMatch(/^"both" is not any, all, without, or everything/)
-    expect(parseScenarioFilterExpression('all(tags:a)').error).toMatch(/^Unknown filter section "tags"; use one of surface, flag, mode, area/)
+    expect(parseScenarioFilterExpression('all(tags:a)').error).toMatch(/^Unknown filter section "tags"; use one of changeset, surface, flag, mode, area/)
     expect(parseScenarioFilterExpression('all(area:a) area:b').error).toBe('Unexpected text after the expression at character 13.')
     expect(parseScenarioFilterExpression('all(sourcechange:renamed)', { sourcechange: ['add', 'rename'] }).error)
       .toBe('Unknown sourcechange "renamed"; use one of add, rename at character 18.')

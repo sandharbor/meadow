@@ -1,3 +1,4 @@
+import { useRunChangeSets } from './RunChangeSets.tsx'
 import { featureFlagStates, featureFlagTerms, flagId, flagLabel, selectFlagState } from '../featureFlagFilters.ts'
 import { ReportLink as Link } from '../ReportLink.tsx';
 import { useScenarioSetting } from '../useScenarioViewState.ts';
@@ -69,6 +70,7 @@ import {
   parseScenarioFilterExpression,
   migrateUiSubAreaFilters,
   removeScenarioFilterTerms,
+  replaceScenarioFilterTerm,
   scenarioFilterSelectionsOf,
   scenarioMatchesFilterExpression,
   type ScenarioFilterSection,
@@ -83,6 +85,7 @@ const SOURCING_AREA_ID = 'bundle/sourcing'
 const isSourceChangeCategory = (value: string): value is SourceChangeCategory => (SOURCE_CHANGE_CATEGORIES as readonly string[]).includes(value)
 
 interface FilterValues {
+  changeTerms: string[]
   areaIds: string[]
   subAreaIds: string[]
   uiSubAreaIds: string[]
@@ -96,11 +99,11 @@ interface FilterValues {
   executionSurfaces: ExecutionSurface[]
 }
 
-const EMPTY_FILTERS: FilterValues = { areaIds: [], subAreaIds: [], uiSubAreaIds: [], sourceChangeCategories: [], sourceChangeSubtypeIds: [], pressureIds: [], docIds: [], bundleIds: [], bundleModes: [], flagTerms: [], executionSurfaces: [] }
+const EMPTY_FILTERS: FilterValues = { changeTerms: [], areaIds: [], subAreaIds: [], uiSubAreaIds: [], sourceChangeCategories: [], sourceChangeSubtypeIds: [], pressureIds: [], docIds: [], bundleIds: [], bundleModes: [], flagTerms: [], executionSurfaces: [] }
 
 /** Each filter row's values and URL parameter, in URL order. */
 const FILTER_VALUE_SECTIONS: [keyof FilterValues, ScenarioFilterSection][] = [
-  ['executionSurfaces', 'surface'], ['flagTerms', 'flag'], ['bundleModes', 'mode'], ['areaIds', 'area'], ['subAreaIds', 'subarea'], ['uiSubAreaIds', 'uisubarea'],
+  ['changeTerms', 'changeset'], ['executionSurfaces', 'surface'], ['flagTerms', 'flag'], ['bundleModes', 'mode'], ['areaIds', 'area'], ['subAreaIds', 'subarea'], ['uiSubAreaIds', 'uisubarea'],
   ['sourceChangeCategories', 'sourcechange'], ['sourceChangeSubtypeIds', 'sourcechangesubtype'], ['docIds', 'doc'], ['pressureIds', 'pressure'], ['bundleIds', 'bundle'],
 ]
 const FILTER_VALUE_KEYS = Object.fromEntries(FILTER_VALUE_SECTIONS.map(([key, section]) => [section, key])) as Record<ScenarioFilterSection, keyof FilterValues>
@@ -116,7 +119,7 @@ const FILTER_MIX_ALLOWED_VALUES: Partial<Record<ScenarioFilterSection, readonly 
 
 /** Rows whose own selection is ignored when listing a row's alternatives. */
 const AVAILABILITY_IGNORES: Record<ScenarioFilterSection, ScenarioFilterSection[]> = {
-  surface: ['surface'], flag: ['flag'], mode: ['mode'], area: ['area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype'], subarea: ['subarea'], uisubarea: ['uisubarea', 'sourcechange', 'sourcechangesubtype'],
+  changeset: ['changeset'], surface: ['surface'], flag: ['flag'], mode: ['mode'], area: ['area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype'], subarea: ['subarea'], uisubarea: ['uisubarea', 'sourcechange', 'sourcechangesubtype'],
   sourcechange: ['sourcechange', 'sourcechangesubtype'], sourcechangesubtype: ['sourcechangesubtype'], doc: [], pressure: ['pressure'], bundle: ['bundle'],
 }
 
@@ -360,6 +363,8 @@ export default function RunDetail() {
     return searchParams.getAll(section)
   }
 
+  const changeTerms = selectedValues('changeset')
+  const changes = useRunChangeSets(runId ?? '', changeTerms)
   const selectedAreaIds = selectedValues('area')
   const selectedAreas = appAreas.filter((d) => selectedAreaIds.includes(d.id))
   const selectedPressureIds = selectedValues('pressure')
@@ -394,6 +399,7 @@ export default function RunDetail() {
   const selectedFlagIds = [...new Set(selectedFlagTerms.map(flagId))]
   const selectedExecutionSurfaces = selectedValues('surface').filter(isExecutionSurface)
   const currentFilters: FilterValues = {
+    changeTerms,
     areaIds: selectedAreaIds, subAreaIds: selectedSubAreaIds, uiSubAreaIds: selectedUiSubAreaIds, sourceChangeCategories: selectedSourceChangeCategories, sourceChangeSubtypeIds: selectedSourceChangeSubtypeIds, docIds: selectedDocIds, pressureIds: selectedPressureIds,
     bundleIds: selectedBundleIds, bundleModes: selectedBundleModes, flagTerms: selectedFlagTerms, executionSurfaces: selectedExecutionSurfaces,
   }
@@ -434,6 +440,7 @@ export default function RunDetail() {
     const keepSourceChanges = areaIds.includes(SOURCING_AREA_ID) && (!hasPageChangesFilters || next.uiSubAreaIds === undefined || next.uiSubAreaIds.includes('page-changes-filters'))
     const categories = keepSourceChanges ? next.sourceChangeCategories ?? selectedSourceChangeCategories : []
     return {
+      changeTerms: next.changeTerms ?? changeTerms,
       areaIds,
       subAreaIds: (next.subAreaIds ?? selectedSubAreaIds).filter(id => subAreaFitsAreas(id, areaIds)),
       uiSubAreaIds: (next.uiSubAreaIds ?? selectedUiSubAreaIds).filter(id => uiSubAreaFitsAreas(id, areaIds)),
@@ -461,7 +468,7 @@ export default function RunDetail() {
   const setFilterMix = (expression: FilterExpression | null, preserveOtherParams = false) => {
     const selections = scenarioFilterSelectionsOf(expression)
     const filters: FilterValues = {
-      areaIds: selections.area, subAreaIds: selections.subarea, uiSubAreaIds: selections.uisubarea, sourceChangeCategories: selections.sourcechange.filter(isSourceChangeCategory), sourceChangeSubtypeIds: selections.sourcechangesubtype.filter(isSourceChangeSubtypeId),
+      changeTerms: selections.changeset, areaIds: selections.area, subAreaIds: selections.subarea, uiSubAreaIds: selections.uisubarea, sourceChangeCategories: selections.sourcechange.filter(isSourceChangeCategory), sourceChangeSubtypeIds: selections.sourcechangesubtype.filter(isSourceChangeSubtypeId),
       docIds: selections.doc, pressureIds: selections.pressure, bundleIds: selections.bundle, bundleModes: selections.mode.filter(isBundleMode),
       flagTerms: selections.flag,
       executionSurfaces: selections.surface.filter(isExecutionSurface),
@@ -630,7 +637,8 @@ export default function RunDetail() {
   const scenarioFilterValues = (scenario: Scenario, section: ScenarioFilterSection): ReadonlySet<string> => {
     const sets = scenarioValueSets.get(scenario) ?? {}
     scenarioValueSets.set(scenario, sets)
-    return sets[section] ??= section === 'surface' ? new Set(executionSurfacesFor(scenario))
+    return sets[section] ??= section === 'changeset' ? changes.values(scenario.slug)
+      : section === 'surface' ? new Set(executionSurfacesFor(scenario))
       : section === 'flag' ? new Set(featureFlagTerms(scenario.featureFlags))
       : section === 'mode' ? new Set(scenarioBundleModes(scenario))
       : section === 'area' ? new Set(scenario.appAreaDocIds)
@@ -646,7 +654,7 @@ export default function RunDetail() {
     scenarioMatchesFilterExpression(expression, (section, value) => scenarioFilterValues(scenario, section).has(value))
 
   const plainSelections: ScenarioFilterSelections = {
-    surface: selectedExecutionSurfaces, flag: selectedFlagTerms, mode: selectedBundleModes, area: selectedAreas.map(area => area.id), subarea: leafSubAreaIds, uisubarea: leafUiSubAreaIds,
+    changeset: changeTerms, surface: selectedExecutionSurfaces, flag: selectedFlagTerms, mode: selectedBundleModes, area: selectedAreas.map(area => area.id), subarea: leafSubAreaIds, uisubarea: leafUiSubAreaIds,
     sourcechange: selectedSourceChangeCategories, sourcechangesubtype: selectedSourceChangeSubtypeIds, doc: selectedDocIds, pressure: selectedPressureIds, bundle: selectedBundles.map(bundle => bundle.id),
   }
   const plainExpressionIgnoring = (sections: readonly ScenarioFilterSection[]) =>
@@ -691,7 +699,8 @@ export default function RunDetail() {
   // Plain tags show what co-occurs in the displayed scenarios, including selected tags.
   const availableDocIds = customMix ? availableValues('doc') : new Set(filteredScenarios.flatMap(s => [...scenarioConceptIds(s)]))
   const filterTermLabel = (section: ScenarioFilterSection, value: string) => {
-    const name = section === 'surface' ? EXECUTION_SURFACE_OPTIONS.find(option => option.id === value)?.label
+    const name = section === 'changeset' ? changes.label(value)
+      : section === 'surface' ? EXECUTION_SURFACE_OPTIONS.find(option => option.id === value)?.label
       : section === 'flag' ? flagLabel(value)
       : section === 'mode' ? BUNDLE_MODE_OPTIONS.find(option => option.id === value)?.label
       : section === 'area' ? appAreas.find(area => area.id === value)?.name
@@ -795,6 +804,11 @@ export default function RunDetail() {
         </select></label>}
       </section>}
       {reviews.error && <p role="alert" className="text-xs text-red-700">{reviews.error}</p>}
+      {changes.controls(term => {
+        if (customMix && term && changeTerms.length === 1) {
+          setFilterMix(replaceScenarioFilterTerm(customMix, 'changeset', changeTerms[0], term))
+        } else setFilters({ changeTerms: term ? [term] : [] })
+      })}
       {flagOptions.length > 0 && <>
         <div className="filter-section filter-flags mb-1 w-full rounded-md px-3 py-1.5">
           <div className="filter-row" role="group" aria-label="Feature flags">
@@ -1256,39 +1270,38 @@ export default function RunDetail() {
                   {scenarios.map((scenario) => {
                     const keyFrameUrls = getKeyFrameUrls(scenario)
                     return (
-                      <Link
-                        key={scenario.slug}
-                        to={`/${runId}/${scenario.slug}`}
-                        className="block bg-white border border-neutral-200 rounded-lg overflow-hidden hover:border-brand-300 hover:bg-brand-50 transition-colors p-3"
-                      >
-                        <div className="flex items-center gap-2 mb-2">
-                          <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
-                          <span className="text-sm font-medium text-neutral-800 truncate">
-                            {scenarioDisplayName(scenario.testName)}
-                          </span>
-                        </div>
-                        {scenario.failureReason && (
-                          <p className="text-xs text-red-600 mb-2 truncate" title={scenario.failureReason}>
-                            {scenario.failureReason}
-                          </p>
-                        )}
-                        {keyFrameUrls.length > 0 ? (
-                          <div className="flex flex-wrap gap-2">
-                            {keyFrameUrls.map(({ docId, url }) => (
-                              <img
-                                key={url}
-                                src={url}
-                                alt={`${scenarioDisplayName(scenario.testName)} - ${docId}`}
-                                className={`${mediaSizeClass} aspect-video object-cover bg-neutral-100 rounded`}
-                              />
-                            ))}
+                      <div key={scenario.slug} className="bg-white border border-neutral-200 rounded-lg overflow-hidden hover:border-brand-300 hover:bg-brand-50 transition-colors">
+                        <Link to={`/${runId}/${scenario.slug}`} className="block p-3">
+                          <div className="flex items-center gap-2 mb-2">
+                            <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
+                            <span className="text-sm font-medium text-neutral-800 truncate">
+                              {scenarioDisplayName(scenario.testName)}
+                            </span>
                           </div>
-                        ) : (
-                          <div className={`${mediaSizeClass} aspect-video bg-neutral-100 rounded flex items-center justify-center text-neutral-400 text-xs`}>
-                            No thumbnail
-                          </div>
-                        )}
-                      </Link>
+                          {scenario.failureReason && (
+                            <p className="text-xs text-red-600 mb-2 truncate" title={scenario.failureReason}>
+                              {scenario.failureReason}
+                            </p>
+                          )}
+                          {keyFrameUrls.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {keyFrameUrls.map(({ docId, url }) => (
+                                <img
+                                  key={url}
+                                  src={url}
+                                  alt={`${scenarioDisplayName(scenario.testName)} - ${docId}`}
+                                  className={`${mediaSizeClass} aspect-video object-cover bg-neutral-100 rounded`}
+                                />
+                              ))}
+                            </div>
+                          ) : (
+                            <div className={`${mediaSizeClass} aspect-video bg-neutral-100 rounded flex items-center justify-center text-neutral-400 text-xs`}>
+                              No thumbnail
+                            </div>
+                          )}
+                        </Link>
+                        {changes.annotation(scenario.slug)}
+                      </div>
                     )
                   })}
                 </div>
@@ -1311,44 +1324,43 @@ export default function RunDetail() {
                   {scenarios.map((scenario) => {
                     const health = healthMap[scenario.slug]
                     return (
-                      <Link
-                        key={scenario.slug}
-                        to={`/${runId}/${scenario.slug}`}
-                        className="block bg-white border border-neutral-200 rounded-lg px-4 py-3 hover:border-brand-300 hover:bg-brand-50 transition-colors"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3 min-w-0">
-                            <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
-                            <div className="min-w-0">
-                              <span className="text-sm font-medium text-neutral-800">
-                                {scenarioDisplayName(scenario.testName)}
-                              </span>
-                              {scenario.failureReason && (
-                                <p className="text-xs text-red-600 truncate" title={scenario.failureReason}>
-                                  {scenario.failureReason}
-                                </p>
+                      <div key={scenario.slug} className="bg-white border border-neutral-200 rounded-lg hover:border-brand-300 hover:bg-brand-50 transition-colors">
+                        <Link to={`/${runId}/${scenario.slug}`} className="block px-4 py-3">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
+                              <div className="min-w-0">
+                                <span className="text-sm font-medium text-neutral-800">
+                                  {scenarioDisplayName(scenario.testName)}
+                                </span>
+                                {scenario.failureReason && (
+                                  <p className="text-xs text-red-600 truncate" title={scenario.failureReason}>
+                                    {scenario.failureReason}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                              {health && (health.hasAnyData || health.hasUncommittedAtEnd) && (
+                                <div className="flex items-center gap-1.5">
+                                  {health.hasAnyData && (
+                                    <HealthGraph data={health} width={80} height={16} mini />
+                                  )}
+                                  {health.hasUncommittedAtEnd && (
+                                    <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" title="Uncommitted files at end" />
+                                  )}
+                                </div>
+                              )}
+                              {scenario.duration != null && (
+                                <span className="text-xs text-neutral-500">
+                                  {scenario.duration.toFixed(1)}s
+                                </span>
                               )}
                             </div>
                           </div>
-                          <div className="flex items-center gap-3">
-                            {health && (health.hasAnyData || health.hasUncommittedAtEnd) && (
-                              <div className="flex items-center gap-1.5">
-                                {health.hasAnyData && (
-                                  <HealthGraph data={health} width={80} height={16} mini />
-                                )}
-                                {health.hasUncommittedAtEnd && (
-                                  <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" title="Uncommitted files at end" />
-                                )}
-                              </div>
-                            )}
-                            {scenario.duration != null && (
-                              <span className="text-xs text-neutral-500">
-                                {scenario.duration.toFixed(1)}s
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </Link>
+                        </Link>
+                        {changes.annotation(scenario.slug)}
+                      </div>
                     )
                   })}
                 </div>
@@ -1405,6 +1417,7 @@ export default function RunDetail() {
                               </div>
                             )}
                           </div>
+                          {changes.annotation(scenario.slug)}
                         </div>
                       )
                     })}
@@ -1466,6 +1479,7 @@ export default function RunDetail() {
                               {scenario.duration == null ? '—' : `${scenario.duration.toFixed(1)}s`}
                             </span>
                           </div>
+                          {changes.annotation(scenario.slug)}
                           {findReview(reviews.data, scenario)?.note && <p className="mb-2 whitespace-pre-wrap break-words text-xs text-violet-800">Review note: {findReview(reviews.data, scenario)?.note}</p>}
                           {scenario.failureReason && <p className="mb-2 break-words text-xs text-red-600">{scenario.failureReason}</p>}
                           {scenario.description ? (
@@ -1535,30 +1549,29 @@ export default function RunDetail() {
         return (
           <div className="space-y-2">
             {timed.map((scenario) => (
-              <Link
-                key={scenario.slug}
-                to={`/${runId}/${scenario.slug}`}
-                className="block bg-white border border-neutral-200 rounded-lg px-4 py-3 hover:border-brand-300 hover:bg-brand-50 transition-colors"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
-                    <div className="min-w-0">
-                      <span className="text-sm font-medium text-neutral-800">
-                        {scenarioDisplayName(scenario.testName)}
-                      </span>
-                      {scenario.failureReason && (
-                        <p className="text-xs text-red-600 truncate" title={scenario.failureReason}>
-                          {scenario.failureReason}
-                        </p>
-                      )}
+              <div key={scenario.slug} className="bg-white border border-neutral-200 rounded-lg hover:border-brand-300 hover:bg-brand-50 transition-colors">
+                <Link to={`/${runId}/${scenario.slug}`} className="block px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <StatusBadge status={scenario.status} hasIssues={scenario.hasIssues} />
+                      <div className="min-w-0">
+                        <span className="text-sm font-medium text-neutral-800">
+                          {scenarioDisplayName(scenario.testName)}
+                        </span>
+                        {scenario.failureReason && (
+                          <p className="text-xs text-red-600 truncate" title={scenario.failureReason}>
+                            {scenario.failureReason}
+                          </p>
+                        )}
+                      </div>
                     </div>
+                    <span className="text-sm font-mono text-neutral-400">
+                      {scenario.duration?.toFixed(1)}s
+                    </span>
                   </div>
-                  <span className="text-sm font-mono text-neutral-400">
-                    {scenario.duration?.toFixed(1)}s
-                  </span>
-                </div>
-              </Link>
+                </Link>
+                {changes.annotation(scenario.slug)}
+              </div>
             ))}
             {timed.length === 0 && (
               <p className="text-xs text-neutral-400 italic">No timing data available</p>

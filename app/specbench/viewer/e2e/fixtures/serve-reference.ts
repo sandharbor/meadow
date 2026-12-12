@@ -52,11 +52,15 @@ try {
     const prose = (text: string) => ({ segments: [{ kind: 'text', text }] });
     for (const [runId, assertion] of [['change-before', "expect(await status()).toBe('ok');"], ['change-after', "expect(await status(), 'publication status').toBe('published');"]]) {
       const run = path.join(artifactsRoot, 'current', runId);
+      const extra = runId === 'change-before' ? 'retired' : 'introduced';
       cpSync(path.dirname(canonical), run, { recursive: true });
       writeFileSync(path.join(run, 'review-snapshot.json'), JSON.stringify({ version: 1, capturedAt: '2026-01-01T12:00:00.000Z', documentCatalog: 'documents.json', scenarios: [{
         testFile: 'reference/canonical.spec.ts', scenarioId: 'reference-scenario', testName: 'canonical', slug: path.basename(canonical), description: 'Publishes a bundle.',
         sections: [{ id: 'prepare', type: 'setup', text: prose('Open the bundle list.') }, { id: 'publish', type: 'test', text: prose('Publish the bundle.') }],
-        checkpoints: [{ line: 8, message: 'bundles-list' }, { line: 13, message: 'publish-complete' }], source: scenarioSource(assertion) }] }));
+        checkpoints: [{ line: 8, message: 'bundles-list' }, { line: 13, message: 'publish-complete' }], source: scenarioSource(assertion) },
+        { testFile: 'reference/' + extra + '.spec.ts', scenarioId: extra, testName: extra, slug: extra, checkpoints: [],
+          source: 'test("' + extra + '", async () => {});' },
+      ] }));
       writeFileSync(path.join(run, path.basename(canonical), 'scenario-identity.json'), JSON.stringify({ scenarioId: 'reference-scenario' }));
     }
     const tooling = path.join(temporary, 'reference-tooling.json');

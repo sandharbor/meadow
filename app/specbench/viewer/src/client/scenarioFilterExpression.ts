@@ -23,11 +23,12 @@ import {
 } from '../../../../contracts/types/shared/curation/filterExpression.ts'
 
 /** Row keys, matching the plain URL parameter for each filter row. */
-export const SCENARIO_FILTER_SECTIONS = ['surface', 'flag', 'mode', 'area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype', 'doc', 'pressure', 'bundle'] as const
+export const SCENARIO_FILTER_SECTIONS = ['changeset', 'surface', 'flag', 'mode', 'area', 'subarea', 'uisubarea', 'sourcechange', 'sourcechangesubtype', 'doc', 'pressure', 'bundle'] as const
 export type ScenarioFilterSection = typeof SCENARIO_FILTER_SECTIONS[number]
 export type ScenarioFilterSelections = Record<ScenarioFilterSection, string[]>
 
 export const SCENARIO_FILTER_SECTION_LABELS: Record<ScenarioFilterSection, string> = {
+  changeset: 'Change set',
   surface: 'Interface',
   flag: 'Feature flag',
   mode: 'Starts with',
@@ -53,7 +54,7 @@ export const EVERYTHING_KEYWORD = 'everything'
 const ROOT_GROUP_ID = 'scenario-filters'
 
 export function emptyScenarioFilterSelections(): ScenarioFilterSelections {
-  return { surface: [], flag: [], mode: [], area: [], subarea: [], uisubarea: [], sourcechange: [], sourcechangesubtype: [], doc: [], pressure: [], bundle: [] }
+  return { changeset: [], surface: [], flag: [], mode: [], area: [], subarea: [], uisubarea: [], sourcechange: [], sourcechangesubtype: [], doc: [], pressure: [], bundle: [] }
 }
 
 const isSection = (value: string): value is ScenarioFilterSection => (SCENARIO_FILTER_SECTIONS as readonly string[]).includes(value)
@@ -66,6 +67,14 @@ export function scenarioFilterTermParts(term: FilterExpressionTerm): { section: 
   const separator = term.filterId.indexOf(':')
   const section = term.filterId.slice(0, separator)
   return separator > 0 && isSection(section) ? { section, value: term.filterId.slice(separator + 1) } : null
+}
+
+/** Refining a pill in a custom mix must preserve its position, especially inside Without. */
+export function replaceScenarioFilterTerm(expression: FilterExpression, section: ScenarioFilterSection, previous: string, value: string): FilterExpression {
+  if (expression.type === 'group') return { ...expression, children: expression.children.map(child => replaceScenarioFilterTerm(child, section, previous, value)) }
+  if (expression.type !== 'filter') return expression
+  const parts = scenarioFilterTermParts(expression)
+  return parts?.section === section && parts.value === previous ? scenarioFilterTerm(section, value) : expression
 }
 
 function terms(expression: FilterExpression | null): FilterExpressionTerm[] {

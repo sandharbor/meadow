@@ -1,6 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import type { ParticipatesIn, changeSet } from '../../../../../concepts/index.js';
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { ChangeDetail, ChangeItem, ChangeSide, ChangeStatus, ComparedRow, ComparedSide, Comparison } from '../../changeSetComparison.ts';
 import type { ChangeSetView } from '../../server/changeSets.ts';
@@ -22,11 +22,11 @@ type View = ChangeSetView;
 const statusLabel = (item: Pick<ChangeItem, 'kind' | 'status'>): string => item.kind === 'document'
   ? ({ added: 'Created', removed: 'Deleted', modified: 'Modified', unchanged: 'Unchanged', unavailable: 'Unavailable' } as const)[item.status]
   : ({ added: 'Added', removed: 'Removed', modified: 'Modified', unchanged: 'Unchanged', unavailable: 'Unavailable' } as const)[item.status];
-const statusTone: Record<ChangeStatus, string> = {
+export const statusTone: Record<ChangeStatus, string> = {
   added: 'border-green-300 bg-green-50 text-green-800', removed: 'border-red-300 bg-red-50 text-red-800',
   modified: 'border-amber-300 bg-amber-50 text-amber-800', unchanged: 'border-neutral-200 bg-neutral-50 text-neutral-600', unavailable: 'border-neutral-300 bg-neutral-100 text-neutral-600',
 };
-const comparable = (item: ChangeItem) => (item.status === 'modified' || item.status === 'added' || item.status === 'removed') && Boolean(item.before?.viewable || item.after?.viewable);
+export const comparable = (item: ChangeItem) => (item.status === 'modified' || item.status === 'added' || item.status === 'removed') && Boolean(item.before?.viewable || item.after?.viewable);
 const itemUrl = (changeSetId: string) => `/api/change-sets/${encodeURIComponent(changeSetId)}`;
 
 function StatusBadge({ item }: { item: Pick<ChangeItem, 'kind' | 'status'> }) {
@@ -48,7 +48,7 @@ function sideResult(item: ChangeItem, side: ChangeSide | undefined): { text: str
 }
 
 /** A short Before or After link to that side in its own run, with its result when it did not pass. */
-function SideLink({ item, side, runId, which }: { item: ChangeItem; side?: ChangeSide; runId: string; which: 'Before' | 'After' }) {
+export function SideLink({ item, side, runId, which }: { item: ChangeItem; side?: ChangeSide; runId: string; which: 'Before' | 'After' }) {
   if (!side) return null;
   const url = sideUrl(item, side, runId);
   const result = sideResult(item, side);
@@ -244,7 +244,9 @@ function useAlignedScroll(detail: ChangeDetail | null) {
 }
 
 /** A full-size comparison. Not a native modal dialog, so the report's callout tools stay usable over it. */
-function ComparisonDialog({ changeSetId, view, changeId, onNavigate, onClose }: { changeSetId: string; view: View; changeId: string; onNavigate: (changeId: string) => void; onClose: () => void }) {
+export function ComparisonDialog({ view, changeId, onNavigate }: { view: View; changeId: string; onNavigate: (changeId: string) => void }) {
+  const changeSetId = view.changeSet.id;
+  const onClose = useCallback(() => { forgetComparisonScroll(); onNavigate(''); }, [onNavigate]);
   const [detail, setDetail] = useState<ChangeDetail | null>(null);
   const [error, setError] = useState('');
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -342,6 +344,13 @@ function DeleteDialog({ open, onClose, view }: { open: boolean; onClose: () => v
   </Modal>;
 }
 
+export async function loadChangeSet(changeSetId: string, signal: AbortController['signal']): Promise<View> {
+  const response = await fetch(itemUrl(changeSetId), { signal });
+  const body = await response.json();
+  if (!response.ok) throw new Error(isStaticExport() && response.status === 404 ? 'This Change Set is not included in this website.' : body.error || 'This Change Set could not be loaded.');
+  return body;
+}
+
 /** One Change Set: its description, then the generated comparison of its two runs. */
 export default function ChangeSetDetail() {
   const { changeSetId = '' } = useParams();
@@ -359,12 +368,7 @@ export default function ChangeSetDetail() {
   useEffect(() => {
     const controller = new AbortController();
     setError('');
-    void fetch(itemUrl(changeSetId), { signal: controller.signal })
-      .then(async response => {
-        const body = await response.json();
-        if (!response.ok) throw new Error(isStaticExport() && response.status === 404 ? 'This Change Set is not included in this website.' : body.error || 'This Change Set could not be loaded.');
-        setView(body);
-      })
+    void loadChangeSet(changeSetId, controller.signal).then(setView)
       .catch(reason => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : String(reason)); });
     return () => controller.abort();
   }, [changeSetId, reload]);
@@ -410,7 +414,7 @@ export default function ChangeSetDetail() {
       {!items.some(item => item.kind === 'document' && item.status !== 'unchanged') && <p className="mb-4 text-sm text-neutral-500">{comparison.before.documentCount === undefined || comparison.after.documentCount === undefined ? 'Document changes are unavailable for these runs.' : 'No document changes.'}</p>}
       <p className="mt-6 text-xs text-neutral-400">{live ? 'Computed now from the captured runs with the current report code' : 'Computed when this website was published'} · comparison schema {comparison.schema} · projection schema {comparison.projectionSchema}</p>
     </>}
-    {openItem && comparison && <ComparisonDialog changeSetId={changeSetId} view={view} changeId={openItem} onNavigate={setOpenItem} onClose={() => { forgetComparisonScroll(); setOpenItem(''); }} />}
+    {openItem && comparison && <ComparisonDialog view={view} changeId={openItem} onNavigate={setOpenItem} />}
     {live && <ChangeSetDialog open={editing} existing={changeSet} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setReload(value => value + 1); }} />}
     {live && <DeleteDialog open={deleting} onClose={() => setDeleting(false)} view={view} />}
   </div>;
