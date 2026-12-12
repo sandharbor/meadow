@@ -1,13 +1,11 @@
 import { loadToolingConfig, resolveArtifactRun } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { createHash } from 'node:crypto';
-import { cpSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync, fork } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { Readable } from 'node:stream';
-import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
-import { pipeline } from 'node:stream/promises';
+import { captureResponses, captureScenario, type ScenarioEvidence } from './scenarioEvidence.ts';
+import { scenarioWorkers, type ScenarioTask } from './scenarioWorkers.ts';
 import type { Express } from 'express';
 import type { Config as TailwindConfig } from 'tailwindcss';
 import { exportResourceKey, type SpecRunExport } from '../staticExport.ts';
@@ -113,35 +111,8 @@ export async function exportWebsite(app: Express | undefined, options: ExportOpt
     if (!address || typeof address === 'string') throw new Error('Could not open export reader.');
     const origin = `http://127.0.0.1:${address.port}`;
     mkdirSync(path.join(staging, 'data'));
-    const gitWebsite = new GitWebsiteExport(staging);
-    const pending = new Set<string>();
-    const save = (url: string, body: unknown) => {
-      const key = exportResourceKey(url);
-      const file = `data/${createHash('sha256').update(key).digest('hex')}.json`;
-      writeFileSync(path.join(staging, file), JSON.stringify(body));
-      pending.add(file);
-      bundle.resources[key] = { file, status: 200, contentType: 'application/json' };
-    };
-    const capture = async <T = unknown>(url: string, required = true): Promise<T | undefined> => {
-      const key = exportResourceKey(url);
-      if (!bundle.resources[key]) {
-        const response = await fetch(origin + url);
-        if (response.status >= 500 || (required && !response.ok)) throw new Error(`Cannot export ${url}: HTTP ${response.status} ${await response.text()}`);
-        const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
-        const extension = contentType.includes('video/') ? 'webm' : contentType.includes('image/png') ? 'png' : 'json';
-        const file = `data/${createHash('sha256').update(key).digest('hex')}.${extension}`;
-        if (response.body) await pipeline(Readable.fromWeb(response.body as NodeReadableStream), createWriteStream(path.join(staging, file)));
-        else writeFileSync(path.join(staging, file), '');
-        pending.add(file);
-        bundle.resources[key] = { file, status: response.status, contentType };
-      }
-      const resource = bundle.resources[key];
-      return resource.status === 200 && resource.contentType.includes('application/json')
-        ? JSON.parse(readFileSync(path.join(staging, resource.file), 'utf8')) as T : undefined;
-    };
+    const { capture, save, pending } = captureResponses(staging, origin, bundle.resources);
     const encode = encodeURIComponent;
-    interface Commit { commitHash: string }
-    interface BranchData { branches: string[]; revisions: { commitHash: string; parentHash?: string }[] }
     // Validate Change Set dependencies before capturing any evidence.
     const savedChangeSets = changeSetIds.length ? (await (await fetch(origin + '/api/change-sets')).json() as { changeSets: ChangeSetSummary[] }).changeSets : [];
     const changeSets = changeSetIds.map(id => {
@@ -199,55 +170,36 @@ export async function exportWebsite(app: Express | undefined, options: ExportOpt
     const reviewFile = bundle.resources['/api/scenario-reviews'].file;
     pending.delete(reviewFile);
     const flush = () => {
-      options.onFilesReady?.(staging, [...pending, ...gitWebsite.written.splice(0)]);
+      options.onFilesReady?.(staging, [...pending]);
       pending.clear();
     };
     flush();
-    let scenariosCaptured = 0;
+    const tasks: ScenarioTask[] = [];
     for (const runId of options.runIds) {
       options.onProgress?.(`Capturing run ${runId}`);
       const scenarios = await capture<{ scenarios: { slug: string }[] }>(`/api/runs/${encode(runId)}`);
       await capture(`/api/runs/${encode(runId)}/health`);
       await capture(`/api/${encode(runId)}/notes`, false);
       if (!options.capturedOnly || runId !== options.runIds[0]) await captureDocuments(runId);
-      for (const { slug } of scenarios!.scenarios) {
-        if (failure) throw failure;
-        options.onProgress?.(`Capturing ${slug}`);
-        const api = `/api/${encode(runId)}/${encode(slug)}`;
-        const manifest = await capture<{ keyFrames?: { filename: string }[] }>(`${api}/manifest`);
-        await capture(`${api}/documentation`);
-        const source = await capture<{ fixtures?: { name: string }[] }>(`${api}/test-source`);
-        for (const fixture of source?.fixtures ?? []) await capture(`${api}/test-source-fixture/${encode(fixture.name)}`, false);
-        await capture(`${api}/backend-telemetry`);
-        await capture(`${api}/video.webm`, false);
-        for (const frame of manifest?.keyFrames ?? []) await capture(`${api}/keyframe-file/${encode(frame.filename)}`);
-        const commits = await capture<Commit[]>(`${api}/home-commits`);
-        const branches = await capture<BranchData>(`${api}/git-branches`);
-        const hashes = new Set(commits?.map(commit => commit.commitHash));
-        for (const branch of branches?.branches ?? []) {
-          const history = await capture<BranchData>(`${api}/git-branches?branch=${encode(branch)}`);
-          for (const revision of history?.revisions ?? []) { hashes.add(revision.commitHash); if (revision.parentHash) hashes.add(revision.parentHash); }
-        }
-        for (const hash of hashes) {
-          const tree = gitWebsite.exportRevision(path.join(runDirectory(runId), slug, 'meadowHome-state-repo'), hash);
-          save(`${api}/home-commit/${hash}`, tree.paths);
-          (bundle.gitFileTrees ??= {})[`${api}/home-commit/${hash}`] = tree.file;
-        }
-        const repos = await capture<{ name: string; pathPrefix?: string }[]>(`${api}/state-repos`);
-        for (const repo of repos ?? []) {
-          const revisions = await capture<Commit[]>(`${api}/state-commits/${encode(repo.name)}`);
-          for (const revision of revisions ?? []) save(`${api}/state-commit/${encode(repo.name)}/${revision.commitHash}`,
-            gitWebsite.revisionContents(path.join(runDirectory(runId), slug, repo.name), revision.commitHash, repo.pathPrefix ?? '', true));
-        }
-        const minio = await capture<Commit[]>(`${api}/minio-commits`);
-        for (const revision of minio ?? []) save(`${api}/minio-commit/${revision.commitHash}`,
-          gitWebsite.revisionContents(path.join(runDirectory(runId), slug, 'minio-state-repo'), revision.commitHash, 'objects/'));
-        const uncommitted = await capture<{ path: string }[]>(`${api}/uncommitted`);
-        for (const entry of uncommitted ?? []) await capture(`${api}/uncommitted-file/${encode(entry.path)}`, false);
-        flush();
-        scenariosCaptured++;
-        options.onScenarioCaptured?.(scenariosCaptured, Math.max(scenarioTotal, scenariosCaptured));
-      }
+      flush();
+      for (const { slug } of scenarios!.scenarios) tasks.push({ runId, slug, directory: path.join(runDirectory(runId), slug) });
+    }
+    let scenariosCaptured = 0;
+    const accept = ({ resources, gitFileTrees, files }: ScenarioEvidence, task: ScenarioTask) => {
+      if (failure) throw failure;
+      Object.assign(bundle.resources, resources);
+      if (Object.keys(gitFileTrees).length) Object.assign(bundle.gitFileTrees ??= {}, gitFileTrees);
+      options.onFilesReady?.(staging, files);
+      options.onProgress?.(`Captured ${task.slug}`);
+      scenariosCaptured++;
+      options.onScenarioCaptured?.(scenariosCaptured, Math.max(scenarioTotal, scenariosCaptured));
+    };
+    // For small runs the worker startup costs more than the parallel reads save.
+    if (options.privateOutput && !app && tasks.length >= 12) {
+      await scenarioWorkers<ScenarioEvidence>('evidence', staging, tasks, accept);
+    } else {
+      const git = new GitWebsiteExport(staging);
+      for (const task of tasks) accept(await captureScenario(task, staging, origin, git), task);
     }
     // Comparisons are generated now with the current reporting code, then frozen in the website.
     save('/api/change-sets', { changeSets });

@@ -4,7 +4,7 @@ import { planPublication, readPublication, removePublicationRecord, updatePublic
 import { changeSetBodyParser, registerChangeSetRoutes } from './changeSets.ts';
 import { loadToolingConfig, toolingConfigurationKey, configuredArtifactSources, resolveArtifactRun } from '../../../../shared_code/shared_dev/toolingConfig.ts';
 import { publicationEligibility, readRunOrigin } from './runOrigin.ts';
-import { gitChangedFiles, gitFileContentAtRevision, gitFilesAtRevision } from './gitFiles.ts';
+import { linearHistory, gitChangedFiles, gitFileContentAtRevision, gitFilesAtRevision } from './gitFiles.ts';
 import { keyframeFilePath } from './keyframeFiles.ts';
 import { readGitBranches } from './gitBranches.js';
 /*
@@ -1381,6 +1381,30 @@ app.get("/api/:runId/:testSlug/git-branches", (req, res) => {
   } catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : String(error) }); }
 });
 
+function commitTimeline(repo: string, prefix = '') {
+  try {
+    const timeline = readTimeline(path.join(repo, "timeline.jsonl"));
+    const history = linearHistory(repo, 'HEAD') ?? (() => {
+      const log = execFileSync('git', ['log', '--format=%H %aI %s', '--reverse'], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      let previous: string | undefined;
+      return log.trim().split('\n').map(line => {
+        const [commitHash, timestamp, ...subject] = line.split(' ');
+        const changedFiles = gitChangedFiles(repo, commitHash, previous);
+        previous = commitHash;
+        return { commitHash, timestamp, commitMessage: subject.join(' '), changedFiles };
+      });
+    })();
+    return history.map(({ commitHash, timestamp, commitMessage, changedFiles }) => ({
+      timestamp: timeline.get(commitHash)?.timestamp ?? timestamp,
+      commitHash, commitMessage,
+      changedFiles: prefix ? changedFiles.filter(file => file.startsWith(prefix)).map(file => file.slice(prefix.length)) : changedFiles,
+    }));
+  } catch {
+    // Unborn branches have no recorded history.
+    return [];
+  }
+}
+
 // API: list file commits
 app.get("/api/:runId/:testSlug/home-commits", (req, res) => {
   const dir = safeScenarioDir(req.params.runId, req.params.testSlug);
@@ -1390,38 +1414,7 @@ app.get("/api/:runId/:testSlug/home-commits", (req, res) => {
   if (!existsSync(meadowHomeStateRepo)) {
     return res.json([]);
   }
-  try {
-    const timelineMap = readTimeline(path.join(meadowHomeStateRepo, "timeline.jsonl"));
-    const logOutput = execSync('git log --format="%H %aI %s" --reverse', {
-      cwd: meadowHomeStateRepo,
-      encoding: "utf8",
-    }).trim();
-    if (!logOutput) return res.json([]);
-
-    const lines = logOutput.split("\n");
-    const commits: {
-      timestamp: string;
-      commitHash: string;
-      commitMessage: string;
-      changedFiles: string[];
-    }[] = [];
-    let prevHash: string | null = null;
-
-    for (const line of lines) {
-      const [hash, gitTimestamp, ...msgParts] = line.split(" ");
-      const commitMessage = msgParts.join(" ");
-      const timelineEntry = timelineMap.get(hash);
-      const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
-
-      const changedFiles = gitChangedFiles(meadowHomeStateRepo, hash, prevHash);
-
-      commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
-      prevHash = hash;
-    }
-    res.json(commits);
-  } catch {
-    res.json([]);
-  }
+  res.json(commitTimeline(meadowHomeStateRepo));
 });
 
 // API: file tree at a specific commit
@@ -1522,43 +1515,7 @@ app.get("/api/:runId/:testSlug/state-commits/:repoName", (req, res) => {
   const meta = readStateRepoMeta(stateRepo);
   const pathPrefix = meta.pathPrefix ?? "";
 
-  try {
-    const timelineMap = readTimeline(path.join(stateRepo, "timeline.jsonl"));
-
-    const logOutput = execSync('git log --format="%H %aI %s" --reverse', {
-      cwd: stateRepo,
-      encoding: "utf8",
-    }).trim();
-    if (!logOutput) return res.json([]);
-
-    const lines = logOutput.split("\n");
-    const commits: {
-      timestamp: string;
-      commitHash: string;
-      commitMessage: string;
-      changedFiles: string[];
-    }[] = [];
-    let prevHash: string | null = null;
-
-    for (const line of lines) {
-      const [hash, gitTimestamp, ...msgParts] = line.split(" ");
-      const commitMessage = msgParts.join(" ");
-      const timelineEntry = timelineMap.get(hash);
-      const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
-
-      const rawFiles = gitChangedFiles(stateRepo, hash, prevHash);
-
-      const changedFiles = pathPrefix
-        ? rawFiles.filter((f) => f.startsWith(pathPrefix)).map((f) => f.slice(pathPrefix.length))
-        : rawFiles;
-
-      commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
-      prevHash = hash;
-    }
-    res.json(commits);
-  } catch {
-    res.json([]);
-  }
+  res.json(commitTimeline(stateRepo, pathPrefix));
 });
 
 // API: all table YAMLs at a state-repo commit
@@ -1605,42 +1562,7 @@ app.get("/api/:runId/:testSlug/minio-commits", (req, res) => {
   if (!existsSync(minioStateRepo)) {
     return res.json([]);
   }
-  try {
-    // Use timeline.jsonl for millisecond-precision timestamps
-    const timelineMap = readTimeline(path.join(minioStateRepo, "timeline.jsonl"));
-
-    const logOutput = execSync('git log --format="%H %aI %s" --reverse', {
-      cwd: minioStateRepo,
-      encoding: "utf8",
-    }).trim();
-    if (!logOutput) return res.json([]);
-
-    const lines = logOutput.split("\n");
-    const commits: {
-      timestamp: string;
-      commitHash: string;
-      commitMessage: string;
-      changedFiles: string[];
-    }[] = [];
-    let prevHash: string | null = null;
-
-    for (const line of lines) {
-      const [hash, gitTimestamp, ...msgParts] = line.split(" ");
-      const commitMessage = msgParts.join(" ");
-      const timelineEntry = timelineMap.get(hash);
-      const timestamp = timelineEntry?.timestamp ?? gitTimestamp;
-
-      const changedFiles = gitChangedFiles(minioStateRepo, hash, prevHash)
-        .filter(file => file.startsWith("objects/"))
-        .map(file => file.slice("objects/".length));
-
-      commits.push({ timestamp, commitHash: hash, commitMessage, changedFiles });
-      prevHash = hash;
-    }
-    res.json(commits);
-  } catch {
-    res.json([]);
-  }
+  res.json(commitTimeline(minioStateRepo, "objects/"));
 });
 
 // API: all objects at a minio commit

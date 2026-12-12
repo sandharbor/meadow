@@ -71,6 +71,22 @@ describe('published website data source', () => {
     expect((await window.fetch('/api/runs')).status).toBe(404);
   });
 
+  it('reassembles large state entries with one read per shared blob and preserves the original text', async () => {
+    const native = install();
+    window.__MEADOW_SPEC_RUN_EXPORT__!.resources['/api/state'] = {
+      file: 'data/snapshot.json', status: 200, contentType: 'application/json', gitValues: true,
+    };
+    native.mockImplementation(async input => String(input).endsWith('snapshot.json')
+      ? Response.json({ one: { blob: 'git/object.txt' }, small: 'inline', two: { blob: 'git/object.txt' } })
+      : new Response(new Uint8Array([239, 187, 191, 65, 255])));
+    const response = await window.fetch('/api/state');
+    expect(await response.text()).toBe(JSON.stringify({ one: '\uFEFFA\uFFFD', small: 'inline', two: '\uFEFFA\uFFFD' }));
+    expect(native).toHaveBeenCalledTimes(2);
+    native.mockImplementationOnce(async () => Response.json({ missing: { blob: 'git/missing.txt' } }))
+      .mockImplementationOnce(async () => new Response('not found', { status: 404 }));
+    await expect(window.fetch('/api/state')).rejects.toThrow('Historical state');
+  });
+
   it('loads a historical file from a shared blob through its lazy filename index', async () => {
     const native = install();
     window.__MEADOW_SPEC_RUN_EXPORT__!.gitFileTrees = { '/api/run/scenario/home-commit/revision': 'git/tree.json' };

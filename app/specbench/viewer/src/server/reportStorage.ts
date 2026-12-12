@@ -1,16 +1,17 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { CopyObjectCommand, PutObjectCommand, S3Client, type PutObjectCommandInput } from '@aws-sdk/client-s3';
 import { fromIni } from '@aws-sdk/credential-provider-ini';
-import { ReadStream, createReadStream, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { createReadStream, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 import { gzip } from 'node:zlib';
 import type { PublicationPlan } from './reportPublication.ts';
 
 const compress = promisify(gzip);
-const concurrency = 56;
+const concurrency = 96;
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.wasm': 'application/wasm', '.webm': 'video/webm', '.png': 'image/png',
@@ -47,6 +48,8 @@ export class ReportUploads {
   private active = new Set<Promise<void>>();
   private failure?: Error;
   private done = 0;
+  private largeSlots = 4;
+  private waiting: (() => void)[] = [];
   private previous: ObjectIndex = {};
   private current: ObjectIndex = {};
   private indexFile: string;
@@ -128,21 +131,49 @@ export class ReportUploads {
       }
     }
     // Keep memory bounded for recordings and large binary attachments. Preserve byte ranges on media.
-    const bufferLimit = file.startsWith('browser-app/') ? 32 : 2;
-    if (size > bufferLimit * 1024 * 1024 || /\.(webm|png)$/.test(file)) {
-      input.Body = createReadStream(filename);
+    if (size > 32 * 1024 * 1024 || /\.(webm|png)$/.test(file)) {
+      // SDK retries cannot rewind a consumed stream. Reopen the immutable export
+      // for a bounded retry on transport failures and transient service responses.
       input.ContentLength = size;
-    } else {
+      for (let attempt = 0; ; attempt++) {
+        this.signal?.throwIfAborted();
+        const stream = createReadStream(filename);
+        try {
+          const etag = await this.storage.put({ ...input, Body: stream }, this.signal);
+          if (digest && etag) this.current[digest] = { key: input.Key!, etag };
+          return;
+        } catch (error) {
+          const failure = error as { $metadata?: { httpStatusCode?: number }; code?: string; name?: string };
+          const status = failure?.$metadata?.httpStatusCode;
+          const transient = status === 408 || status === 429 || (status && status >= 500)
+            || ['RequestTimeout', 'TimeoutError', 'SlowDown'].includes(failure?.name ?? '')
+            || ['ECONNRESET', 'EPIPE', 'ETIMEDOUT', 'ECONNABORTED', 'EAI_AGAIN'].includes(failure?.code ?? '');
+          if (!transient || attempt >= 3) throw error;
+        } finally { stream.destroy(); }
+        await delay(250 * 2 ** attempt, undefined, { signal: this.signal });
+      }
+    }
+    // Large manifests compress well but many may become ready in the same batch.
+    // Bound their memory separately from the small-object request pool.
+    const large = size > 2 * 1024 * 1024;
+    if (large) {
+      if (this.largeSlots) this.largeSlots--;
+      else await new Promise<void>(resume => this.waiting.push(resume));
+    }
+    try {
+      this.signal?.throwIfAborted();
       const bytes = await readFile(filename);
       const smaller = size >= 512 ? await compress(bytes, { level: 3 }) : bytes;
       if (smaller.length < size) input.ContentEncoding = 'gzip';
       input.Body = smaller.length < size ? smaller : bytes;
-    }
-    try {
       const etag = await this.storage.put(input, this.signal);
       if (digest && etag) this.current[digest] = { key: input.Key!, etag };
     } finally {
-      if (input.Body instanceof ReadStream) input.Body.destroy();
+      if (large) {
+        const resume = this.waiting.shift();
+        if (resume) resume();
+        else this.largeSlots++;
+      }
     }
   }
 }

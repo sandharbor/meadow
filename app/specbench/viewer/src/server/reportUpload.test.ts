@@ -1,7 +1,7 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { ReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -101,6 +101,32 @@ it('rebuilds content before conditional copy and falls back to fresh gzip bytes 
   expect(uploaded[1].ContentEncoding).toBe('gzip');
   expect(gunzipSync(uploaded[1].Body as Buffer).toString()).toBe(content);
 });
+it('reopens the entire media stream on a connection reset and compresses large manifests', async () => {
+  const { config, plan } = fixture();
+  const { factory, put } = fakeStorage();
+  const recordings: Buffer[] = [];
+  const manifest = 'large report '.repeat(200_000);
+  put.mockImplementation(async input => {
+    if (input.Body instanceof ReadStream) {
+      const chunks: Buffer[] = [];
+      for await (const chunk of input.Body) chunks.push(chunk as Buffer);
+      recordings.push(Buffer.concat(chunks));
+      if (recordings.length === 1) throw Object.assign(new Error('reset'), { code: 'ECONNRESET' });
+    }
+    return 'etag';
+  });
+  vi.stubGlobal('fetch', vi.fn(async () => new globalThis.Response('captured report')));
+  await publishReport(plan, () => {}, { config, storageFactory: factory, assemble: async (options, emit) => {
+    await assemble(options, emit);
+    writeFileSync(path.join(options.output, 'video.webm'), 'complete recording');
+    writeFileSync(path.join(options.output, 'manifest.json'), manifest);
+  } });
+  expect(recordings.map(bytes => bytes.toString())).toEqual(['complete recording', 'complete recording']);
+  const compressed = put.mock.calls.find(([input]) => input.Key?.endsWith('/manifest.json'))![0];
+  expect(compressed.ContentEncoding).toBe('gzip');
+  expect(gunzipSync(compressed.Body as Buffer).toString()).toBe(manifest);
+});
+
 it('a failed asset never exposes an entry page or a receipt', async () => {
   const { config, plan } = fixture();
   const { factory, put } = fakeStorage();

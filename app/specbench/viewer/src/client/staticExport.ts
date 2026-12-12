@@ -1,5 +1,5 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-import { exportResourceKey, type ExportResource, type SpecRunExport } from '../staticExport.ts';
+import { exportResourceKey, type ExportResource, type SpecRunExport, type StateValues } from '../staticExport.ts';
 
 declare global { interface Window { __MEADOW_SPEC_RUN_EXPORT__?: SpecRunExport } }
 
@@ -65,6 +65,22 @@ export function installExportDataSource(): void {
     if (!resource) return Response.json({ error: 'This evidence is not included in the export.' }, { status: 404 });
     const response = await nativeFetch(new URL(resource.file, document.baseURI), { ...init, method, signal: init?.signal ?? request?.signal });
     if (!response.ok) return response;
+    if (resource.gitValues && method === 'GET') {
+      const values = await response.json() as StateValues;
+      const blobs = new Map<string, Promise<string>>();
+      const read = async (file: string) => {
+        const blob = await nativeFetch(new URL(file, document.baseURI), { signal: init?.signal ?? request?.signal });
+        if (!blob.ok) throw new Error('Historical state is missing from this website.');
+        // Match the original Node UTF-8 conversion, including a leading byte order mark.
+        return new globalThis.TextDecoder('utf-8', { ignoreBOM: true }).decode(await blob.arrayBuffer());
+      };
+      await Promise.all(Object.entries(values).map(async ([name, value]) => {
+        if (typeof value === 'string') return;
+        if (!blobs.has(value.blob)) blobs.set(value.blob, read(value.blob));
+        values[name] = await blobs.get(value.blob)!;
+      }));
+      return Response.json(values, { status: resource.status, headers: { 'Content-Type': resource.contentType } });
+    }
     return new Response(response.body, { status: resource.status, headers: { 'Content-Type': resource.contentType } });
   };
 }

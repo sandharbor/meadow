@@ -1,5 +1,10 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
-export interface ExportResource { file: string; status: number; contentType: string }
+export interface ExportResource {
+  file: string; status: number; contentType: string;
+  /** Large state values are references to Git blobs already included in this report. */
+  gitValues?: boolean;
+}
+export type StateValues = Record<string, string | { blob: string }>;
 export interface BrowserAppCheckpointEntry {
   packet: string;
   place?: string;

@@ -8,8 +8,9 @@ import {
   CHECKPOINT_REPO_DIRECTORY,
   checkpointCompatibility,
   extractCheckpointHomeForTarget,
-  listCheckpoints,
+  listCheckpoints, relocateCheckpointFiles, type CheckpointSummary,
 } from '../../../../tooling/local_services/src/checkpoints.ts';
+import { listGitFiles, readGitBlobs } from './gitWebsiteExport.ts';
 import { renderConceptText, type ConceptText } from '../../../../concepts/types.js';
 import type { BrowserAppCheckpointEntry } from '../staticExport.ts';
 
@@ -69,19 +70,17 @@ export class CheckpointWebsiteExport {
       const staging = mkdtempSync(path.join(os.tmpdir(), 'meadow-browser-packet-'));
       const extractDir = path.join(staging, 'home');
       try {
-        extractCheckpointHomeForTarget({
-          repo,
-          checkpoint: summary,
-          extractDirectory: extractDir,
-          targetHomeDirectory: BROWSER_VIRTUAL_HOME,
-        });
-
         const files: Record<string, string> = {};
-        const relativeBlobPrefix = '../../blobs';
-        this.collectDirectory(extractDir, BROWSER_VIRTUAL_HOME, relativeBlobPrefix, files, (relativePath) => {
-          return relativePath === '.git' || relativePath === 'logs' || relativePath === 'cache/source-index';
-        });
-        this.materializeSourceHistory(extractDir, staging, relativeBlobPrefix, files);
+        const prefix = '../../blobs';
+        const captured = this.readHome(repo, summary, extractDir, files);
+        if (!captured) {
+          extractCheckpointHomeForTarget({
+            repo, checkpoint: summary, extractDirectory: extractDir, targetHomeDirectory: BROWSER_VIRTUAL_HOME,
+          });
+        }
+        this.collectDirectory(extractDir, BROWSER_VIRTUAL_HOME, prefix, files, omitHome);
+        const ordered = Object.fromEntries(Object.keys(files).sort(directoryOrder).map(key => [key, files[key]]));
+        this.materializeSourceHistory(extractDir, staging, prefix, ordered, captured);
 
         const hasServiceState = summary.metadata.parts.some(part => part.hasState);
         const packetId = `${runId}/${slug}/${summary.index}`;
@@ -97,7 +96,7 @@ export class CheckpointWebsiteExport {
           initialPath: summary.metadata.place || '/',
           hasServiceState,
           parts: summary.metadata.parts,
-          files,
+          files: ordered,
         };
         const packetRelPath = `checkpoints/${runId}/${slug}/${summary.index}.json`;
         writeFileSync(path.join(this.exportRoot, packetRelPath), JSON.stringify(packet));
@@ -114,6 +113,55 @@ export class CheckpointWebsiteExport {
       }
     }
     return entries;
+  }
+
+  private readonly history = new Map<string, Record<string, string>>();
+  private readonly digests = new Map<string, string>();
+
+  /**
+   * Version 2 stores the home and the source repository in the same Git object store.
+   * Only relocate files whose contents depend on the destination. Leave the rest in
+   * Git until first use, and never expose the repository's other objects.
+   */
+  private readHome(repo: string, checkpoint: CheckpointSummary, directory: string, files: Record<string, string>) {
+    if (checkpoint.metadata.version !== 2) return;
+    const tree = listGitFiles(repo, checkpoint.commit, 'home', 'home.git-objects');
+    // Let Git apply archive attributes and handle unusual entries on the original path.
+    if (tree.some(entry => !entry.mode.startsWith('100') || entry.file.endsWith('/.gitattributes'))) return;
+    const listing = tree.find(entry => entry.file === 'home.git-objects');
+    if (!listing) return; // Missing repositories and older layouts use the full restore.
+    const relocatable = new Map<string, string[]>();
+    const ordinary: typeof tree = [];
+    for (const entry of tree) {
+      if (!entry.file.startsWith('home/')) continue;
+      const name = entry.file.slice(5);
+      if (omitHome(name)) continue;
+      if (/^bundles\/[^/]+\/(config\/(?:bundle_config|(?:draft_)?bundle_node_config)\.yaml|raw\/sourcing\/(?:proposal\.json|snapshots\/[^/]+\/snapshot\.json))$/.test(name)
+        || name === 'cache/editor-view/checkpoint.json') {
+        const target = path.resolve(directory, name);
+        if (!target.startsWith(directory + path.sep)) throw new Error('Invalid checkpoint path');
+        const paths = relocatable.get(entry.oid) ?? [];
+        paths.push(target);
+        relocatable.set(entry.oid, paths);
+      } else ordinary.push(entry);
+    }
+    let objects = new Set<string>();
+    const inputs = tree.filter(entry => entry === listing || relocatable.has(entry.oid));
+    readGitBlobs(repo, inputs, new Set(), (oid, bytes) => {
+      if (oid === listing.oid) objects = new Set(bytes.toString().trim().split('\n'));
+      for (const target of relocatable.get(oid) ?? []) {
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, bytes);
+      }
+    });
+    relocateCheckpointFiles({ checkpoint, extractDirectory: directory, targetHomeDirectory: BROWSER_VIRTUAL_HOME });
+    readGitBlobs(repo, ordinary, this.digests, (oid, bytes) => this.digests.set(oid, this.storeBlob(bytes)));
+    for (const { file, oid } of ordinary) {
+      const digest = this.digests.get(oid);
+      if (!digest) throw new Error(`Missing checkpoint blob ${oid}`);
+      files[`${BROWSER_VIRTUAL_HOME}/${file.slice('home/'.length)}`] = `../../blobs/${digest}`;
+    }
+    return { repo, objects };
   }
 
   private storeBlob(bytes: Buffer): string {
@@ -164,8 +212,9 @@ export class CheckpointWebsiteExport {
     staging: string,
     relativeBlobPrefix: string,
     files: Record<string, string>,
+    captured?: { repo: string; objects: Set<string> },
   ): void {
-    const homeGit = path.join(homeDirectory, '.git');
+    const homeGit = captured?.repo ?? path.join(homeDirectory, '.git');
     const bundlesDir = path.join(homeDirectory, 'bundles');
     if (!existsSync(homeGit) || !existsSync(bundlesDir)) return;
 
@@ -181,19 +230,29 @@ export class CheckpointWebsiteExport {
         if (!commit || !/^[a-f0-9]{40,64}$/.test(commit) || materialized.has(commit)) continue;
         materialized.add(commit);
 
-        try {
-          execFileSync('git', ['--git-dir', homeGit, 'rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { stdio: 'ignore' });
-        } catch {
-          continue;
+        if (captured && !captured.objects.has(commit)) continue;
+        if (!captured) {
+          try {
+            execFileSync('git', ['--git-dir', homeGit, 'rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { stdio: 'ignore' });
+          } catch {
+            continue;
+          }
         }
-        const treeExtract = path.join(staging, 'source-history', commit);
-        mkdirSync(treeExtract, { recursive: true });
-        const archive = path.join(staging, `${commit}.tar`);
-        execFileSync('git', ['--git-dir', homeGit, 'archive', '--format=tar', '--output', archive, commit]);
-        execFileSync('tar', ['-xf', archive, '-C', treeExtract]);
-        rmSync(archive, { force: true });
+        const existing = this.history.get(commit);
+        if (existing) Object.assign(files, existing);
+        else {
+          const sources: Record<string, string> = {};
+          const treeExtract = path.join(staging, 'source-history', commit);
+          mkdirSync(treeExtract, { recursive: true });
+          const archive = path.join(staging, `${commit}.tar`);
+          execFileSync('git', ['--git-dir', homeGit, 'archive', '--format=tar', '--output', archive, commit]);
+          execFileSync('tar', ['-xf', archive, '-C', treeExtract]);
+          rmSync(archive, { force: true });
 
-        this.collectDirectory(treeExtract, `/source-history/${commit}/source`, relativeBlobPrefix, files);
+          this.collectDirectory(treeExtract, `/source-history/${commit}/source`, relativeBlobPrefix, sources);
+          this.history.set(commit, sources);
+          Object.assign(files, sources);
+        }
         const manifest = Buffer.from(JSON.stringify({
           commit,
           tree: snapshot.git?.tree ?? commit,
@@ -204,6 +263,19 @@ export class CheckpointWebsiteExport {
       }
     }
   }
+}
+
+function omitHome(name: string) {
+  return /^(?:\.git|logs|cache\/source-index)(?:\/|$)/.test(name);
+}
+
+// Match the traversal order of the fully extracted directory.
+function directoryOrder(a: string, b: string) {
+  const left = a.split('/'), right = b.split('/');
+  for (let i = 0; i < left.length && i < right.length; i++) {
+    if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1;
+  }
+  return left.length - right.length;
 }
 
 /** SpecBench's readable scenario name: the linked name text, else the recorded test name. */

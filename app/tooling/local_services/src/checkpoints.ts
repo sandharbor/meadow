@@ -622,6 +622,15 @@ export function extractCheckpointHomeForTarget(options: {
   if (extractTree(options.repo, `${checkpoint.commit}:home.git`, homeGit) && checkpoint.metadata.version >= 2) {
     restoreHomeObjects(options.repo, checkpoint.commit, homeGit);
   }
+  relocateCheckpointFiles(options);
+  return checkpoint;
+}
+
+/** The browser exporter can materialize only configuration, sourcing and presentation files here. */
+export function relocateCheckpointFiles(options: {
+  checkpoint: CheckpointSummary; extractDirectory: string; targetHomeDirectory: string;
+}) {
+  const { checkpoint } = options;
   repointSourceDirectories(options.extractDirectory, checkpoint.metadata.homeDirectory, options.targetHomeDirectory);
   if (checkpoint.metadata.editorView) {
     if (!isEditorViewCheckpoint(checkpoint.metadata.editorView)) throw new Error('The checkpoint contains invalid presentation state');
@@ -635,7 +644,6 @@ export function extractCheckpointHomeForTarget(options: {
       }),
     );
   }
-  return checkpoint;
 }
 
 export type CheckpointMeadowConceptParticipations = [
