@@ -33,29 +33,58 @@ function StatusBadge({ item }: { item: Pick<ChangeItem, 'kind' | 'status'> }) {
   return <span className={`inline-block rounded border px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${statusTone[item.status]}`}>{statusLabel(item)}</span>;
 }
 
-/** Each side links to its own run's evidence and documentation context. */
-function SideLink({ item, side, runId, which }: { item: ChangeItem; side?: ChangeSide; runId: string; which: 'Before' | 'After' }) {
-  if (!side) return <span className="text-xs text-neutral-400">{which}: Not present</span>;
-  if (item.kind === 'document') return <Link to={documentUrl(item.identity, runId)} className="text-xs text-brand-600 underline">{which} document</Link>;
-  if (side.executed) return <Link to={`/${encodeURIComponent(runId)}/${encodeURIComponent(side.executed.slug)}`} className="text-xs text-brand-600 underline" title={`Result in this run: ${side.executed.status}`}>{which} scenario · {side.executed.status}</Link>;
-  return <span className="text-xs text-neutral-500" title="Declared in this run but not selected for execution">{which}: Not run</span>;
+/** Where one side of an item opens in its own run, or null when that run has nothing to open. */
+function sideUrl(item: ChangeItem, side: ChangeSide | undefined, runId: string): string | null {
+  if (!side) return null;
+  if (item.kind === 'document') return documentUrl(item.identity, runId);
+  return side.executed ? `/${encodeURIComponent(runId)}/${encodeURIComponent(side.executed.slug)}` : null;
 }
 
+/** Passing is expected, so a side only mentions its result when it is anything else. */
+function sideResult(item: ChangeItem, side: ChangeSide | undefined): { text: string; tone: string } | null {
+  if (item.kind !== 'scenario' || !side) return null;
+  if (!side.executed) return { text: 'not run', tone: 'text-neutral-500' };
+  return side.executed.status === 'passed' ? null : { text: side.executed.status, tone: side.executed.status === 'failed' ? 'text-red-700' : 'text-neutral-500' };
+}
+
+/** A short Before or After link to that side in its own run, with its result when it did not pass. */
+function SideLink({ item, side, runId, which }: { item: ChangeItem; side?: ChangeSide; runId: string; which: 'Before' | 'After' }) {
+  if (!side) return null;
+  const url = sideUrl(item, side, runId);
+  const result = sideResult(item, side);
+  const label = <>{which}{result && <span className={result.tone}> · {result.text}</span>}</>;
+  return url
+    ? <Link to={url} className="text-xs text-brand-600 underline" aria-label={`${which}${result ? `, ${result.text}` : ''}: ${item.title}`}>{label}</Link>
+    : <span className="text-xs text-neutral-500">{label}</span>;
+}
+
+/**
+ * The title opens what is most worth reading: the after side of an added or modified item. A removed item
+ * has no after side, so its title is plain text and Before opens what was removed.
+ */
 function ItemRow({ item, view, onOpen }: { item: ChangeItem; view: View; onOpen: (changeId: string) => void }) {
   const runs = { before: view.changeSet.beforeRunId, after: view.changeSet.afterRunId };
+  const titleUrl = item.status === 'removed' ? null : sideUrl(item, item.after, runs.after);
+  const titleClass = 'text-left font-medium text-neutral-900 hover:text-brand-700 hover:underline [overflow-wrap:anywhere]';
+  const showsBoth = item.status === 'modified' || item.status === 'unavailable';
+  // An added item only needs a note when its after side did not pass; the title already opens it.
+  const addedResult = item.status === 'added' ? sideResult(item, item.after) : null;
   return <li data-callout-target data-view-id={`change:${item.changeId}`} className="rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-sm md:grid md:grid-cols-[6.5rem_minmax(0,1fr)_auto] md:items-start md:gap-x-3">
     <div className="mb-1 md:mb-0"><StatusBadge item={item} /></div>
     <div className="min-w-0">
-      {comparable(item)
-        ? <button type="button" className="text-left font-medium text-neutral-900 hover:text-brand-700 hover:underline [overflow-wrap:anywhere]" onClick={() => onOpen(item.changeId)}>{item.title}</button>
-        : <span className="font-medium text-neutral-800 [overflow-wrap:anywhere]">{item.title}</span>}
+      {titleUrl
+        ? <Link to={titleUrl} className={titleClass}>{item.title}</Link>
+        : item.status !== 'removed' && comparable(item)
+          ? <button type="button" className={titleClass} onClick={() => onOpen(item.changeId)}>{item.title}</button>
+          : <span className="font-medium text-neutral-800 [overflow-wrap:anywhere]">{item.title}</span>}
       {item.notes.length > 0 && <p className="mt-0.5 text-xs text-neutral-500">{item.notes.join(' · ')}</p>}
       {item.before && item.after && item.before.detail && item.after.detail && item.before.detail !== item.after.detail && <p className="mt-0.5 text-xs text-neutral-500">Moved from <span className="font-mono">{item.before.detail}</span> to <span className="font-mono">{item.after.detail}</span></p>}
     </div>
     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 md:mt-0 md:justify-end">
-      <SideLink item={item} side={item.before} runId={runs.before} which="Before" />
-      <SideLink item={item} side={item.after} runId={runs.after} which="After" />
-      {comparable(item) && <button type="button" className="text-xs font-medium text-brand-700 underline" onClick={() => onOpen(item.changeId)}>Compare</button>}
+      {(showsBoth || item.status === 'removed') && <SideLink item={item} side={item.before} runId={runs.before} which="Before" />}
+      {showsBoth && <SideLink item={item} side={item.after} runId={runs.after} which="After" />}
+      {addedResult && <span className={`text-xs ${addedResult.tone}`}>{addedResult.text}</span>}
+      {item.status === 'modified' && comparable(item) && <button type="button" className="text-xs font-medium text-brand-700 underline" onClick={() => onOpen(item.changeId)}>Compare</button>}
     </div>
   </li>;
 }
