@@ -215,7 +215,7 @@ test('large tag rows preview ten choices and keep selections visible when collap
   const concepts = [false, true].flatMap(isContribution => Array.from({ length: 14 }, (_, index) => ({
     id: `${isContribution ? 'contributed' : 'base'}-preview-${index + 1}`,
     name: `${isContribution ? 'Contributed' : 'Base'} preview ${String(index + 1).padStart(2, '0')}`,
-    description: '', searchFacet: true, isContribution,
+    description: '', kind: index % 2 ? 'mechanism' : 'entity', searchFacet: index < 6, isContribution,
   })));
   await page.route(/\/api\/concepts(?:\?.*)?$/,  route => route.fulfill({ json: concepts }));
   await page.route('**/api/runs/filter-cascade', route => route.fulfill({ json: {
@@ -240,6 +240,7 @@ test('large tag rows preview ten choices and keep selections visible when collap
       await selected.click();
       await row.getByRole('button', { name: 'Show less', exact: true }).click();
       await expect(choices).toHaveCount(11);
+      await expect(choices.first()).toHaveText(`${prefix} preview 14`);
       await expect(selected).toBeVisible();
       await expect(selected).toHaveAttribute('aria-pressed', 'true');
       await expect(row.getByRole('button', { name: 'Show 3 more', exact: true })).toHaveAttribute('aria-expanded', 'false');
@@ -248,6 +249,40 @@ test('large tag rows preview ten choices and keep selections visible when collap
       await expect(selected).toHaveCount(0);
     }
   }
+});
+
+test('type tabs browse each source independently without changing filters or hiding selections behind the preview', async ({ page }) => {
+  const docs = [false, true].flatMap(isContribution => ['entity', 'state'].map(kind => ({
+    id: `${isContribution ? 'extra' : 'base'}-${kind}`, name: `${isContribution ? 'Extra' : 'Base'} ${kind}`, kind, isContribution, description: '',
+  })));
+  await page.route(/\/api\/concepts(?:\?.*)?$/, route => route.fulfill({ json: docs }));
+  await page.route('**/api/runs/filter-cascade', route => route.fulfill({ json: {
+    runId: 'filter-cascade', sourceLabel: 'Example source', scenarios: [{
+      slug: 'all-types', testName: 'All types', status: 'passed', duration: 1, bundleMode: 'single-file', executionSurface: 'browser',
+      conceptIds: docs.map(doc => doc.id), appAreaDocIds: [], bundleDocIds: [], keyFrames: [], hasIssues: false,
+    }],
+  } }));
+  await page.goto('/filter-cascade?view=details');
+  const base = page.getByRole('group', { name: 'Concept filters', exact: true });
+  const extra = page.getByRole('group', { name: 'Contributed concept filters', exact: true });
+  await expect(extra).toContainText('Example source');
+  await expect(page.getByLabel('Scenario metadata')).toContainText('Example source');
+  await base.getByRole('button', { name: 'Base entity', exact: true }).click();
+  await extra.getByRole('button', { name: 'Extra state', exact: true }).click();
+  const filtered = reportFilterAddress(page.url());
+  await base.getByRole('tab', { name: /^States/ }).click();
+  await expect(extra.getByRole('tab', { name: /^All/ })).toHaveAttribute('aria-selected', 'true');
+  await extra.getByRole('tab', { name: /^Entities/ }).click();
+  await page.reload();
+  await expect(base.getByRole('tab', { name: /^States/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(extra.getByRole('tab', { name: /^Entities/ })).toHaveAttribute('aria-selected', 'true');
+  for (const row of [base, extra]) await expect(row.getByRole('tab')).toHaveText(['All', 'Entities', 'States']);
+  await expect(base.getByRole('button', { name: 'Base entity', exact: true })).toHaveCount(0);
+  expect(reportFilterAddress(page.url())).toBe(filtered);
+  await base.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(base.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await extra.getByRole('tab', { name: /^All/ }).click();
+  await expect(extra.getByRole('button', { name: 'Extra state', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('both tag rows show co-occurring tags from the selected scenarios', async ({ page }) => {
@@ -530,4 +565,90 @@ test('interfaces overlap, combine like tags, and survive reload', async ({ page 
   await expect(cli).toHaveAttribute('aria-pressed', 'true');
   await interfaces.getByRole('button', { name: 'All', exact: true }).click();
   await expect.poll(() => reportFilterAddress(page.url())).not.toMatch(/[?&]surface=/);
+});
+
+test('To review depends on reviews for scenarios in this run, including completed reviews', async ({ page }) => {
+  const row = page.getByRole('region', { name: 'To review' });
+  const scenario = page.getByRole('link', { name: 'big file sourcing' });
+  const unrelated = { id: 'other', names: ['Other run only'], status: 'TOREVIEW' };
+  const completed = { id: 'done', names: ['big-file-sourcing'], status: 'REVIEWED' };
+  let reviews = [unrelated];
+  await page.route('**/api/scenario-reviews', route => route.fulfill({ json: { version: 1, reviews, events: [] } }));
+
+  await page.goto('/filter-cascade?view=list&review=logs');
+  await expect(scenario).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Review log' })).toHaveCount(0);
+
+  reviews = [unrelated, completed];
+  await page.reload();
+  await expect(row.getByRole('button', { name: 'Incomplete (0)' })).toBeVisible();
+  await row.getByRole('button', { name: 'Completed (1)', exact: true }).click();
+  await expect(scenario).toBeVisible();
+  await expect(page.getByRole('link', { name: 'small folder sourcing' })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Incomplete (0)' }).click();
+  await expect(scenario).toHaveCount(0);
+  await expect(row).toBeVisible();
+
+  reviews = [completed, { ...completed, id: 'second', names: ['small-folder-sourcing'] }, { ...unrelated, status: 'REVIEWED' }];
+  await page.reload();
+  await expect(row.getByRole('button', { name: 'Completed (2)', exact: true })).toBeVisible();
+
+  reviews = [{ ...completed, status: 'TOREVIEW' }];
+  await page.reload();
+  await expect(row.getByRole('button', { name: 'Incomplete (1)' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Completed', exact: true })).toBeVisible();
+  await expect(scenario).toBeVisible();
+
+  reviews = [];
+  await page.reload();
+  await expect(scenario).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
+test('deleting a review requires confirmation and removes it from the run', async ({ page }) => {
+  const review = { id: 'example', names: ['big-file-sourcing'], status: 'REVIEWED', note: 'Check the filters' };
+  const history = { version: 1, reviews: [review], events: [] };
+  await page.route('**/api/scenario-reviews', route => route.fulfill({ json: history }));
+  await page.route('**/api/scenario-reviews/example', route => {
+    expect(route.request().method()).toBe('DELETE');
+    history.reviews = [];
+    return route.fulfill({ json: history });
+  });
+  await page.goto('/filter-cascade?view=details');
+  const article = page.getByRole('article', { name: 'big file sourcing', exact: true });
+  const toggle = article.getByRole('button', { name: /Review actions for/ });
+  const note = article.getByRole('textbox', { name: 'Review note' });
+  const remove = article.getByRole('button', { name: 'Delete review', exact: true });
+  const confirmation = article.getByRole('alertdialog', { name: 'Delete review?' });
+  await expect(article).toContainText('Review note: Check the filters');
+  await toggle.click();
+  await expect(note).toHaveValue('Check the filters');
+  await expect(article.getByRole('button', { name: 'Save note' })).toBeDisabled();
+  await expect(article.getByRole('button', { name: 'Reopen review' })).toBeVisible();
+  await remove.click();
+  await confirmation.getByRole('button', { name: 'Cancel' }).click();
+  await expect(note).toHaveValue('Check the filters');
+  await expect(page.getByRole('button', { name: 'Completed (1)' })).toBeVisible();
+  await remove.click();
+  await confirmation.getByRole('button', { name: 'Delete review' }).click();
+  await expect(page.getByRole('region', { name: 'To review' })).toHaveCount(0);
+  await expect(article).not.toContainText('Check the filters');
+  await page.reload();
+  await toggle.click();
+  await expect(note).toHaveValue('');
+  await expect(remove).toHaveCount(0);
+  await expect(article.getByRole('button', { name: 'Mark for review' })).toBeVisible();
+  await note.press('Escape');
+  await expect(toggle).toBeFocused();
+
+  history.reviews = [{ ...review, status: 'TOREVIEW', note: '' }];
+  await page.setViewportSize({ width: 390, height: 810 });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Incomplete (1)' })).toBeVisible();
+  await toggle.click();
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await remove.click();
+  await confirmation.getByRole('button', { name: 'Delete review' }).click();
+  await expect(page.getByRole('region', { name: 'To review' })).toHaveCount(0);
 });

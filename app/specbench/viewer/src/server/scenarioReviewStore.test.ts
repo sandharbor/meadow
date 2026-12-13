@@ -57,3 +57,24 @@ test('short notes persist across runs and completion without changing review dat
   expect(reviews.update(capture, 'NOTE', '').reviews[0].note).toBe('');
   expect(() => reviews.update(capture, 'NOTE', 'x'.repeat(501))).toThrow(/500 characters/);
 });
+
+test('deleting a review removes only its history across runs and allows a fresh review', () => {
+  const { filename, reviews } = store();
+  const capture = { scenarioId: 'one', testName: 'Title', slug: 'example', runId: 'first' };
+  const first = reviews.update(capture, 'TOREVIEW', 'Check this').reviews[0];
+  const other = reviews.update({ ...capture, scenarioId: 'two', testName: 'Another scenario' }, 'TOREVIEW').reviews[1];
+  reviews.update({ ...capture, runId: 'second', testName: 'Renamed' }, 'NOTE', 'Changed');
+  reviews.update(capture, 'REVIEWED');
+  const deleted = reviews.delete(first.id);
+  expect(deleted.reviews).toEqual([other]);
+  expect(deleted.events.map(event => event.reviewId)).toEqual([other.id]);
+  const restarted = new ScenarioReviewStore(filename);
+  expect(restarted.read()).toEqual(deleted);
+  const fresh = restarted.update(capture, 'TOREVIEW');
+  const replacement = findReview(fresh, capture)!;
+  expect(replacement.id).not.toBe(first.id);
+  expect(replacement.note).toBeUndefined();
+  expect(restarted.delete(first.id)).toEqual(fresh);
+  expect(restarted.delete(replacement.id)).toEqual(deleted);
+  expect(restarted.delete(other.id)).toEqual({ version: 1, reviews: [], events: [] });
+});

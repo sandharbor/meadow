@@ -2,7 +2,7 @@ import { useRunChangeSets } from './RunChangeSets.tsx'
 import { featureFlagStates, featureFlagTerms, flagId, flagLabel, selectFlagState } from '../featureFlagFilters.ts'
 import { ReportLink as Link } from '../ReportLink.tsx';
 import { useScenarioSetting } from '../useScenarioViewState.ts';
-import { booleanView, numberView } from '../scenarioViewState.ts';
+import { booleanView, numberView, textView } from '../scenarioViewState.ts';
 import { useViewSearchParams } from '../useScenarioViewState.ts';
 import { reportAssetUrl } from '../staticExport.ts'
 /*
@@ -123,10 +123,15 @@ const AVAILABILITY_IGNORES: Record<ScenarioFilterSection, ScenarioFilterSection[
   sourcechange: ['sourcechange', 'sourcechangesubtype'], sourcechangesubtype: ['sourcechangesubtype'], doc: [], pressure: ['pressure'], bundle: ['bundle'],
 }
 
+// Keep documents represented by dedicated filters out of the general concept lists.
+const dedicatedFilterIds = new Set<string>([
+  ...Object.values(surfaceDocumentIds), ...startingSelectionConceptIds,
+  ...Object.values(sourceChangeDocumentIds), ...sourceChangeSubtypes.map(subtype => subtype.id),
+])
+
 interface ConceptView {
   documentKind?: string
   appAreaIds?: string[]
-  searchFacet: boolean
   subAreas?: { areaId: string; order: number }[]
   parentId?: string
   kind?: string
@@ -182,6 +187,7 @@ interface Scenario {
 }
 
 interface RunData {
+  sourceLabel?: string
   runId: string
   scenarios: Scenario[]
   targetedConceptIds?: string[]
@@ -206,10 +212,14 @@ function FilterOptions<T extends { id: string }>({ preferenceId, options, availa
   const visible = options.filter(option => availableIds.has(option.id) || selectedIds.includes(option.id))
   const unavailable = options.filter(option => !availableIds.has(option.id) && !selectedIds.includes(option.id))
   const preview = visible.filter((option, index) => previewLimit === undefined || index < previewLimit || selectedIds.includes(option.id))
+  if (previewLimit !== undefined) preview.sort((a, b) => Number(selectedIds.includes(b.id)) - Number(selectedIds.includes(a.id)))
   const previewIds = new Set(preview.map(option => option.id))
-  const hidden = [...visible.filter(option => !previewIds.has(option.id)), ...unavailable]
+  const overflow = visible.filter(option => !previewIds.has(option.id))
+  const hidden = [...overflow, ...unavailable]
   const limited = previewLimit !== undefined && options.length > previewLimit
-  const hiddenLabel = limited ? `Show ${hidden.length} more` : `${visible.length > 0 ? 'and ' : ''}${hidden.length} hidden`
+  const hiddenLabel = limited
+    ? [overflow.length && `Show ${overflow.length} more`, unavailable.length && `${unavailable.length} unavailable`].filter(Boolean).join(' · ')
+    : `${visible.length > 0 ? 'and ' : ''}${hidden.length} hidden`
   const renderOptions = (choices: readonly T[]) => choices.map((option, index) => {
     const heading = section?.(option)
     const startsSection = heading && (index === 0 || heading !== section?.(choices[index - 1]))
@@ -244,6 +254,62 @@ function FilterOptions<T extends { id: string }>({ preferenceId, options, availa
       </span>
     </div>
   </>
+}
+
+const conceptTypes: Record<string, string> = {
+  artifact: 'Artifacts', 'behavioral-rule': 'Behavioral rules', capability: 'Capabilities', entity: 'Entities',
+  interface: 'Interfaces', mechanism: 'Mechanisms', process: 'Processes', role: 'Roles', service: 'Services', state: 'States',
+}
+const conceptType = (doc: ConceptView) => doc.kind && Object.hasOwn(conceptTypes, doc.kind) ? doc.kind : 'other'
+
+function ConceptFilterRow({ label, contributed = false, options, selectedIds, availableIds, clear, children }: {
+  label: string
+  contributed?: boolean
+  options: ConceptView[]
+  selectedIds: readonly string[]
+  availableIds: ReadonlySet<string>
+  clear: () => void
+  children: (doc: ConceptView, available: boolean) => ReactNode
+}) {
+  const preference = contributed ? 'contributed-tags' : 'tags'
+  const [requested, choose] = useScenarioSetting(`type.${preference}`, 'all', textView)
+  const panelId = useId()
+  const types = [...new Set(options.map(conceptType))].sort()
+  const tabs = ['all', ...types]
+  const active = tabs.includes(requested) ? requested : 'all'
+  const choices = active === 'all' ? options : options.filter(doc => conceptType(doc) === active)
+  const hasSelection = options.some(doc => selectedIds.includes(doc.id))
+  const names: Record<string, string> = { all: 'All', ...conceptTypes, other: 'Other' }
+  return <div className={`filter-section filter-row max-sm:block ${contributed ? 'filter-contributed-tags' : 'filter-tags'} mb-1 w-full rounded-md px-3 py-1.5`}
+    role="group" aria-label={contributed ? 'Contributed concept filters' : 'Concept filters'}>
+    <span className="filter-label row-span-2 block max-w-24 text-xs font-medium text-neutral-500">{label}:</span>
+    <div role="tablist" aria-label={`${label} types`} className="col-start-2 col-end-[-1] max-sm:mb-1 flex flex-wrap items-center gap-x-1 gap-y-0.5">
+      {tabs.map((type, index) => {
+        return <button key={type} type="button" role="tab" id={`${panelId}-${type}`} aria-controls={panelId}
+          aria-selected={active === type} tabIndex={active === type ? 0 : -1}
+          className="concept-type-tab rounded px-1.5 py-1 text-xs font-medium text-neutral-600 hover:bg-white/60 aria-selected:bg-white aria-selected:text-neutral-900"
+          onClick={() => choose(type)} onKeyDown={event => {
+            const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+              : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
+              : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : undefined
+            if (next === undefined) return
+            event.preventDefault()
+            choose(tabs[next])
+            document.getElementById(`${panelId}-${tabs[next]}`)?.focus()
+          }}>
+          {names[type]}
+        </button>
+      })}
+    </div>
+    <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${active}`} className="filter-row sm:contents">
+      <FilterOptions preferenceId={active === 'all' ? preference : `${preference}.${active}`} options={choices}
+        availableIds={availableIds} selectedIds={selectedIds} previewLimit={10}
+        allOption={<button className="filter-default text-neutral-600 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors"
+          title={`Clear selections in ${label}`} aria-pressed={!hasSelection} onClick={clear}>All</button>}>
+        {children}
+      </FilterOptions>
+    </div>
+  </div>
 }
 
 function ScenarioPreviewVideo({ src, poster, name, onRef }: {
@@ -313,7 +379,6 @@ export default function RunDetail() {
   const [searchParams, setSearchParams] = useViewSearchParams()
   const [data, setData] = useState<RunData | null>(null)
   const reviews = useScenarioReviews()
-  const reviewMode = searchParams.get('review')
   const reviewSort = searchParams.get('reviewSort') ?? 'added-desc'
   const setReviewMode = (mode: string) => {
     const next = createSearchParams(searchParams)
@@ -329,9 +394,7 @@ export default function RunDetail() {
   const [documentError, setDocumentError] = useState('')
   const [docs, setDocs] = useState<ConceptView[]>([])
   const [conceptCatalog, setConceptCatalog] = useState<ConceptView[]>([])
-  const [conceptsExpanded, setConceptsExpanded] = useScenarioSetting('conceptsOpen', false, booleanView)
   const [conceptSidebarWidth, setConceptSidebarWidth] = useState(0)
-  const conceptsPanelId = useId()
   const [bundleDocs, setBundleDocs] = useState<BundleDoc[]>([])
   const [appAreas, setAppAreas] = useState<AppAreaView[]>([])
   const [loading, setLoading] = useState(true)
@@ -413,13 +476,10 @@ export default function RunDetail() {
   const presentAreaIds = new Set(
     (data?.scenarios ?? []).flatMap((s) => s.appAreaDocIds)
   )
-  const facetDocs = docs.filter(doc => doc.searchFacet && !doc.subAreas?.length && doc.kind !== 'ui-sub-area')
-  // Sub-areas live under their parents. Keep direct concept selections visible
-  // for bookmarked filters and links from concept documentation.
-  const detailedDocs = [...docs.filter(doc => !doc.searchFacet && !doc.subAreas?.length && doc.kind !== 'ui-sub-area'),
-    ...selectedDocs.filter(concept => concept.subAreas?.length || concept.kind === 'ui-sub-area' || !docs.some(doc => doc.id === concept.id))]
-  const selectedDetailedDocIds = selectedDocs.filter(doc => !doc.searchFacet || doc.subAreas?.length || doc.kind === 'ui-sub-area').map(doc => doc.id)
-  const isPartialRun = facetDocs.some(doc => !presentDocIds.has(doc.id))
+  const filterDocs = docs.filter(doc => !doc.subAreas?.length && doc.kind !== 'ui-sub-area' && doc.kind !== 'app-area'
+    && !dedicatedFilterIds.has(doc.id) && !appAreas.some(area => area.id === doc.id) && !bundleDocs.some(bundle => bundle.id === doc.id))
+  const contributionLabel = data?.sourceLabel || 'Contributed concepts'
+  const isPartialRun = declaredScenarios && declaredScenarios.length > (data?.scenarios.length ?? 0)
   const isPartialAreaRun = appAreas.length > 0 && presentAreaIds.size < appAreas.length
   const targetedDocIds = new Set(data?.targetedConceptIds ?? [])
   const targetedAreaIds = new Set(data?.targetedAppAreaIds ?? [])
@@ -623,6 +683,16 @@ export default function RunDetail() {
     )
   }
 
+  const runReviews = data.scenarios.map(scenario => findReview(reviews.data, scenario)).filter(review => review !== undefined)
+  const completedReviews = runReviews.filter(review => review.status === 'REVIEWED').length
+  const reviewLabels = {
+    '': 'All',
+    incomplete: `Incomplete (${runReviews.length - completedReviews})`,
+    completed: completedReviews ? `Completed (${completedReviews})` : 'Completed',
+    logs: 'Logs',
+  }
+  const reviewMode = runReviews.length ? searchParams.get('review') : null
+
   // Sort scenarios by slug descending (higher t-numbers = newer scenarios first)
   const sortedScenarios = [...data.scenarios].sort((a, b) => {
     if (reviewMode === 'incomplete' || reviewMode === 'completed') {
@@ -711,10 +781,7 @@ export default function RunDetail() {
       : allDocs.find(doc => doc.id === value)?.name
     return `${SCENARIO_FILTER_SECTION_LABELS[section]}: ${name ?? value}`
   }
-  const visibleFacetDocIds = new Set([
-    ...facetDocs,
-    ...(conceptsExpanded ? detailedDocs : []),
-  ].filter(doc => availableDocIds.has(doc.id)).map(doc => doc.id))
+  const availableConceptIds = new Set(filterDocs.filter(doc => availableDocIds.has(doc.id)).map(doc => doc.id))
   const rootAreas = appAreas.filter(area => !area.parentId || area.id === 'bundles')
   const bundleAreas = appAreas.filter(area => area.parentId === 'bundle' && area.id !== 'bundles')
   const visibleAreaIds = new Set([...rootAreas, ...bundleAreas].filter(area => availableAreaIds.has(area.id)).map(area => area.id))
@@ -791,11 +858,11 @@ export default function RunDetail() {
       </section>
       } />
       <BoundaryMap documents={documentCatalog} openDocument={openConcept} />
-      {(reviews.data.reviews.length > 0 || reviewMode) && <section aria-label="To review" className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-violet-50 px-3 py-2 text-xs">
+      {runReviews.length > 0 && <section aria-label="To review" className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-violet-50 px-3 py-2 text-xs">
         <span className="font-semibold text-neutral-600">To review:</span>
-        {(['', 'incomplete', 'completed', 'logs'] as const).map(mode => <button key={mode} aria-pressed={(reviewMode ?? '') === mode}
+        {Object.entries(reviewLabels).map(([mode, label]) => <button key={mode} aria-pressed={(reviewMode ?? '') === mode}
           className={`cursor-pointer rounded px-2 py-1 ${(reviewMode ?? '') === mode ? 'bg-violet-100 text-violet-800' : 'text-neutral-600 hover:bg-violet-100'}`}
-          onClick={() => setReviewMode(mode)}>{mode === '' ? 'All' : mode === 'incomplete' ? `Incomplete (${data.scenarios.filter(scenario => findReview(reviews.data, scenario)?.status === 'TOREVIEW').length})` : mode === 'completed' ? 'Completed' : 'Logs'}</button>)}
+          onClick={() => setReviewMode(mode)}>{label}</button>)}
         {(reviewMode === 'incomplete' || reviewMode === 'completed') && <label className="ml-auto">Sort <select aria-label="Review sort" value={reviewSort} onChange={event => {
           const next = createSearchParams(searchParams); next.set('reviewSort', event.target.value); setSearchParams(next)
         }} className="ml-1 rounded border bg-white px-1 py-1">
@@ -1078,13 +1145,10 @@ export default function RunDetail() {
         </div>
       </div>
 
-      {/* Concept filter chips — two rows: core, then contributions. */}
       {docs.length > 0 && (() => {
-        const baseDocs = facetDocs.filter((d) => !d.isContribution)
-        const extensionDocs = facetDocs.filter((d) => d.isContribution)
-        const extensionDocIds = extensionDocs.map((d) => d.id)
-        const selectedBaseDocIds = selectedDocs.filter(doc => doc.searchFacet && !doc.subAreas?.length && doc.kind !== 'ui-sub-area' && !doc.isContribution).map(doc => doc.id)
-        const selectedExtensionDocIds = selectedDocs.filter(doc => doc.searchFacet && !doc.subAreas?.length && doc.kind !== 'ui-sub-area' && doc.isContribution).map(doc => doc.id)
+        const baseDocs = filterDocs.filter(doc => !doc.isContribution)
+        const extensionDocs = filterDocs.filter(doc => doc.isContribution)
+        const clearRow = (row: ConceptView[]) => setFilters({ docIds: selectedDocIds.filter(id => !row.some(doc => doc.id === id)) })
 
         const renderDocPill = (doc: ConceptView, available: boolean) => {
           const isSelected = selectedDocIds.includes(doc.id)
@@ -1098,74 +1162,18 @@ export default function RunDetail() {
             : ''
           return (
             <DocumentFilterPill key={doc.id} document={doc} selected={isSelected} available={available} tone="brand" highlight={highlight}
-              title={!available ? 'No matching scenarios with the current filters.' : doc.isContribution ? 'Contributed Meadow concept' : undefined} onOpen={openConcept}
+              title={!available ? 'No matching scenarios with the current filters.' : doc.isContribution ? contributionLabel : undefined} onOpen={openConcept}
               onFilter={() => setFilters({ docIds: isSelected ? selectedDocIds.filter(id => id !== doc.id) : [...selectedDocIds, doc.id] })}>{doc.name}</DocumentFilterPill>
           )
         }
 
         return (
           <div className="mb-3">
-            {/* Base row */}
-            <div className="filter-section filter-tags mb-1 w-full rounded-md px-3 py-1.5 filter-row" role="group" aria-label="Concept filters">
-              <span className="filter-label text-xs text-neutral-400 font-medium">Concepts:</span>
-              <FilterOptions preferenceId="tags" options={baseDocs} availableIds={availableDocIds} selectedIds={selectedDocIds} previewLimit={10}
-                allOption={
-                  <button
-                    className="filter-default text-neutral-600 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors"
-                    aria-pressed={selectedBaseDocIds.length === 0}
-                    onClick={() => setFilters({ docIds: [...selectedExtensionDocIds, ...selectedDetailedDocIds] })}
-                  >
-                    All
-                  </button>
-                }>
-                {renderDocPill}
-              </FilterOptions>
-            </div>
-
-            {/* Contribution row — hidden when no scenario in this run uses one. */}
-            {extensionDocs.length > 0 && extensionDocIds.some((id) => presentDocIds.has(id)) && (
-              <div className="filter-section filter-contributed-tags mb-1 w-full rounded-md px-3 py-1.5 filter-row" role="group" aria-label="Contributed concept filters">
-                <span className="filter-label text-xs text-neutral-400 font-medium">meadow-extension:</span>
-                <FilterOptions preferenceId="contributed-tags" options={extensionDocs} availableIds={availableDocIds} selectedIds={selectedDocIds} previewLimit={10}
-                  allOption={
-                    <button
-                      className="filter-default text-neutral-600 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors"
-                      title="Clear contributed concept selections"
-                      aria-pressed={selectedExtensionDocIds.length === 0}
-                      onClick={() => setFilters({ docIds: [...selectedBaseDocIds, ...selectedDetailedDocIds] })}
-                    >
-                      All
-                    </button>
-                  }>
-                  {renderDocPill}
-                </FilterOptions>
-              </div>
-            )}
-
-            {detailedDocs.length > 0 && <div className="filter-section mb-1 w-full rounded-md px-3 py-1.5">
-              <button
-                type="button"
-                className="flex items-center gap-2 text-xs font-medium text-neutral-600"
-                aria-expanded={conceptsExpanded}
-                aria-controls={conceptsPanelId}
-                onClick={() => setConceptsExpanded(expanded => !expanded)}
-              >
-                <span aria-hidden="true">{conceptsExpanded ? '▾' : '▸'}</span>
-                Concepts
-                {selectedDetailedDocIds.length > 0 && <span className="rounded-full bg-brand-100 px-2 py-0.5 text-brand-700">{selectedDetailedDocIds.length} selected</span>}
-              </button>
-              <div id={conceptsPanelId} hidden={!conceptsExpanded} className={conceptsExpanded ? 'filter-row mt-2' : 'hidden'} role="group" aria-label="Detailed concept filters">
-                <span className="filter-label text-xs text-neutral-400 font-medium">Concepts:</span>
-                <FilterOptions preferenceId="concepts" options={detailedDocs} availableIds={availableDocIds} selectedIds={selectedDocIds}
-                  allOption={<button
-                    className="filter-default text-neutral-600 px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors"
-                    aria-pressed={selectedDetailedDocIds.length === 0}
-                    onClick={() => setFilters({ docIds: [...selectedBaseDocIds, ...selectedExtensionDocIds] })}
-                  >All</button>}>
-                  {renderDocPill}
-                </FilterOptions>
-              </div>
-            </div>}
+            {baseDocs.length > 0 && <ConceptFilterRow label="Concepts" options={baseDocs} availableIds={availableDocIds}
+              selectedIds={selectedDocIds} clear={() => clearRow(baseDocs)}>{renderDocPill}</ConceptFilterRow>}
+            {extensionDocs.some(doc => presentDocIds.has(doc.id) || selectedDocIds.includes(doc.id)) &&
+              <ConceptFilterRow label={contributionLabel} contributed options={extensionDocs} availableIds={availableDocIds}
+                selectedIds={selectedDocIds} clear={() => clearRow(extensionDocs)}>{renderDocPill}</ConceptFilterRow>}
 
             <ConceptExplorer linkedView concept={selectedDocs.length === 1 ? selectedDocs[0] : null} selectedConceptIds={selectedDocIds}
               onSelectConcept={(id, add, kind) => kind === 'design-pressure' ? setFilters({ pressureIds: add ? [...new Set([...selectedPressureIds, id])] : [id] }, true) : kind === 'fixture' ? setFilters({ bundleIds: add ? [...new Set([...selectedBundleIds, id])] : [id] }, true) : setFilters({ docIds: add ? [...new Set([...selectedDocIds, id])] : [id] }, true)}
@@ -1474,7 +1482,7 @@ export default function RunDetail() {
                                 runId={runId!} scenarioHref={`/${runId}/${scenario.slug}`} /></h2>
                               <CopyReferenceButton text={`SpecBench scenario ${scenario.slug}`} label="Copy scenario reference" />
                             </div>
-                            <ScenarioReviewMenu runId={runId!} scenario={scenario} reviews={reviews.data} update={reviews.update} />
+                            <ScenarioReviewMenu runId={runId!} scenario={scenario} reviews={reviews.data} update={reviews.update} remove={reviews.remove} />
                             <span className="shrink-0 text-xs text-neutral-500 tabular-nums">
                               {scenario.duration == null ? '—' : `${scenario.duration.toFixed(1)}s`}
                             </span>
@@ -1521,11 +1529,11 @@ export default function RunDetail() {
                               onChoose={(id, action) => chooseMetadataFilter({ pressureIds: [id] }, action)} />
                             <ScenarioMetadataGroup documents={[...documentCatalog, ...allDocs, ...appAreas, ...bundleDocs]} onOpen={openConcept} label="Concepts" accent="filter-tags"
                               options={docs.filter(doc => !doc.isContribution && !startingSelectionConceptIds.some(id => id === doc.id) && scenario.conceptIds.includes(doc.id))}
-                              availableIds={visibleFacetDocIds} selectedIds={selectedDocIds}
+                              availableIds={availableConceptIds} selectedIds={selectedDocIds}
                               onChoose={(id, action) => chooseMetadataFilter({ docIds: [id] }, action)} />
-                            <ScenarioMetadataGroup documents={[...documentCatalog, ...allDocs, ...appAreas, ...bundleDocs]} onOpen={openConcept} label="meadow-extension" accent="filter-contributed-tags"
+                            <ScenarioMetadataGroup documents={[...documentCatalog, ...allDocs, ...appAreas, ...bundleDocs]} onOpen={openConcept} label={contributionLabel} accent="filter-contributed-tags"
                               options={docs.filter(doc => doc.isContribution && scenario.conceptIds.includes(doc.id))}
-                              availableIds={visibleFacetDocIds} selectedIds={selectedDocIds}
+                              availableIds={availableConceptIds} selectedIds={selectedDocIds}
                               onChoose={(id, action) => chooseMetadataFilter({ docIds: [id] }, action)} />
                           </dl>
                           {isDocs && <ScenarioDocumentation onOpenConcept={openConcept} key={`${runId}/${scenario.slug}`} runId={runId!} scenario={scenario.slug}

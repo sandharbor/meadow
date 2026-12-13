@@ -26,7 +26,7 @@ test('generation workflows move under their area and filter declared evidence', 
   const customization = page.getByRole('group', { name: 'Bundle Customization sub-areas', exact: true });
   await expect(customization).toHaveCount(0);
   const concepts = page.getByRole('group', { name: 'Concept filters', exact: true });
-  await concepts.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  await concepts.getByRole('button', { name: /unavailable$/ }).click();
   await expect(concepts.getByRole('button', { name: customize.name, exact: true })).toHaveCount(0);
   for (const concept of [openKnowledgeFormat, sourcesExport, versioning]) {
     await expect(concepts.getByRole('button', { name: concept.name, exact: true })).toBeVisible();
@@ -80,10 +80,7 @@ test('pending declarations remain inspectable without appearing as passing evide
 });
 
 // Only the run is synthetic; concept metadata comes from the real registry/API.
-test('run filters use explicit category facets while rules remain directly navigable', async ({ page, request }) => {
-  const concepts = await (await request.get('/api/concepts')).json() as { id: string; searchFacet: boolean }[];
-  expect(concepts.find(concept => concept.id === 'frontier')?.searchFacet).toBe(true);
-  expect(concepts.find(concept => concept.id === 'frontier-pending-sources')?.searchFacet).toBe(false);
+test('concept type tabs include rules and preserve direct concept navigation', async ({ page }) => {
   const runId = 'facet-navigation';
   await page.route(`**/api/runs/${runId}`, route => route.fulfill({ json: {
     runId,
@@ -92,45 +89,41 @@ test('run filters use explicit category facets while rules remain directly navig
       appAreaDocIds: [], bundleDocIds: [], keyFrames: [], hasIssues: false }],
   } }));
   await page.goto(`/${runId}`);
-  const conceptsToggle = page.getByRole('button', { name: /^Concepts(?: \d+ selected)?$/ });
-  await expect(conceptsToggle).toHaveAttribute('aria-expanded', 'false');
-  const detailedConcepts = page.getByRole('group', { name: 'Detailed concept filters', exact: true });
-  await expect(detailedConcepts).not.toBeVisible();
+  await expect(page.getByRole('group', { name: 'Detailed concept filters' })).toHaveCount(0);
   const facets = page.getByRole('group', { name: 'Concept filters', exact: true });
   await expect(facets.getByRole('button', { name: 'Images', exact: true })).toHaveCount(0);
-  await facets.getByRole('button', { name: /^Show \d+ more$/ }).click();
+  await facets.getByRole('button', { name: /unavailable$/ }).click();
   await expect(facets.getByRole('button', { name: 'Images', exact: true })).toBeVisible();
-  await expect(facets.getByRole('button', { name: 'Publishing', exact: true })).toHaveCount(0);
+  for (const name of ['Publishing', 'Bundle Sourcing', 'Source Move', 'Single File', 'Starting Selection', 'Source Content Change', 'Web Client', 'Meadow Command-Line Interface', 'Changes Tray']) {
+    await expect(facets.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
   await expect(facets.getByRole('button', { name: 'HTML Generation', exact: true })).toBeVisible();
   await facets.getByRole('button', { name: 'Show less', exact: true }).click();
-  await expect(facets.getByRole('button', { name: 'Newer source material pauses frontier exploration', exact: true })).toHaveCount(0);
+  await expect(facets.getByRole('button', { name: 'Newer source material pauses frontier exploration', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Details', exact: true }).click();
   const metadata = page.getByRole('article', { name: 'Frontier rule evidence', exact: true }).locator('dl[aria-label="Scenario metadata"]');
   const ruleBadge = metadata.getByText('Newer source material pauses frontier exploration', { exact: true });
-  await expect(ruleBadge).toHaveCSS('opacity', '0.2');
-  await expect(ruleBadge).toHaveAttribute('title', 'Hidden in the filters above');
+  await expect(ruleBadge).toHaveCSS('opacity', '1');
   await expect(metadata.getByText('Frontier Bundle Page', { exact: true })).toHaveCSS('opacity', '1');
   await facets.getByRole('button', { name: 'Frontier Bundle Page', exact: true }).click();
   await ruleBadge.click();
   await page.getByRole('menuitem', { name: 'restart with this', exact: true }).click();
   await expect.poll(() => reportFilterAddress(page.url())).toMatch(/doc=frontier-pending-sources/);
   await expect(page.getByRole('heading', { name: 'Newer source material pauses frontier exploration', exact: true })).toBeVisible();
-  await expect(conceptsToggle).toHaveText('▸Concepts1 selected');
-  await conceptsToggle.click();
-  await expect(detailedConcepts).toBeVisible();
-  await expect(detailedConcepts.getByRole('button', { name: 'Newer source material pauses frontier exploration', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const rule = facets.getByRole('button', { name: 'Newer source material pauses frontier exploration', exact: true });
+  await expect(rule).toHaveAttribute('aria-pressed', 'true');
   const filteredUrl = page.url();
-  await conceptsToggle.click();
-  await expect(detailedConcepts).not.toBeVisible();
+  await facets.getByRole('tab', { name: /^States/ }).click();
+  await expect(rule).toHaveCount(0);
   expect(reportFilterAddress(page.url())).toBe(reportFilterAddress(filteredUrl));
-  await expect(conceptsToggle).toHaveText('▸Concepts1 selected');
   await expect(ruleBadge).toHaveAttribute('data-selected', 'true');
   await expect(ruleBadge).toHaveCSS('opacity', '1');
   await expect(ruleBadge).toHaveCSS('outline-width', '3px');
   await expect(page.getByText('Frontier rule evidence', { exact: true }).first()).toBeVisible();
   await page.reload();
-  await expect(conceptsToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(conceptsToggle).toContainText('1 selected');
+  await expect(facets.getByRole('tab', { name: /^States/ })).toHaveAttribute('aria-selected', 'true');
+  await facets.getByRole('tab', { name: /^Behavioral rules/ }).click();
+  await expect(rule).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Newer source material pauses frontier exploration', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Show concept details', exact: true }).click();
   await page.getByRole('navigation', { name: 'Related concepts', exact: true }).getByRole('link', { name: 'Frontier Bundle Page', exact: true }).click();
@@ -157,7 +150,7 @@ test('run filters use explicit category facets while rules remain directly navig
   }
 });
 
-test('detailed concepts follow matching scenarios and retain visible counts for hidden selections', async ({ page }) => {
+test('concept type labels stay unchanged while filtering and switching tabs', async ({ page }) => {
   const runId = 'detailed-concept-filtering';
   await page.route(`**/api/runs/${runId}`, route => route.fulfill({ json: {
     runId,
@@ -168,9 +161,10 @@ test('detailed concepts follow matching scenarios and retain visible counts for 
       executionSurface: 'browser', appAreaDocIds: [], bundleDocIds: [], keyFrames: [], hasIssues: false })),
   } }));
   await page.goto(`/${runId}?view=list`);
-  const toggle = page.getByRole('button', { name: /^Concepts(?: \d+ selected)?$/ });
-  await toggle.click();
-  const concepts = page.getByRole('group', { name: 'Detailed concept filters', exact: true });
+  const concepts = page.getByRole('group', { name: 'Concept filters', exact: true });
+  const rules = concepts.getByRole('tab', { name: /^Behavioral rules/ });
+  await expect(rules).toHaveText('Behavioral rules');
+  await expect(concepts.getByRole('tab', { name: /^All/ })).toHaveText('All');
   const modes = page.getByRole('group', { name: 'Starts with', exact: true });
   await modes.getByRole('button', { name: 'Single file', exact: true }).click();
   const pending = concepts.getByRole('button', { name: 'Newer source material pauses frontier exploration', exact: true });
@@ -179,20 +173,19 @@ test('detailed concepts follow matching scenarios and retain visible counts for 
   await pending.click();
   const available = concepts.getByRole('button', { name: 'Frontier exploration checks live sources', exact: true });
   await available.click();
-  await expect(toggle).toContainText('2 selected');
-  await toggle.click();
-  await expect(concepts).not.toBeVisible();
-  await expect(toggle).toContainText('2 selected');
+  await expect(concepts.getByRole('tablist')).not.toContainText(/\d/);
+  await concepts.getByRole('tab', { name: /^States/ }).click();
+  await expect(pending).toHaveCount(0);
+  await expect(rules).toHaveText('Behavioral rules');
   await expect(page.getByRole('link', { name: /file review/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /folder review/ })).toHaveCount(0);
-  await toggle.click();
+  await rules.click();
   await modes.getByRole('button', { name: 'All', exact: true }).click();
   await modes.getByRole('button', { name: /^and \d+ hidden$/ }).click();
   await modes.getByRole('button', { name: 'Single folder', exact: true }).click();
   await expect(pending).toBeVisible();
   await expect(pending).toHaveAttribute('aria-pressed', 'true');
   await concepts.getByRole('button', { name: 'All', exact: true }).click();
-  await expect(toggle).not.toContainText('selected');
   await expect(concepts.getByRole('button', { name: 'Disabling the frontier clears its unavailable notice', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: /folder review/ })).toBeVisible();
 });

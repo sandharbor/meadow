@@ -68,15 +68,10 @@ coverage from imports and connects each rule to its keyframes. Concept navigatio
 links to child rules and back to the parent. Evidence always belongs to the
 selected run and scenario result. This pilot does not reclassify existing tests.
 
-## Search facets
+## Concept filters
 
-Set `searchFacet: true` on concepts that are useful category-level filters in
-acceptance reports, such as Images, HTML Generation, and Frontier Bundle
-Page. Facet eligibility is explicit and independent of concept kind or test
-coverage; omission defaults to false. Behavioral rules use `searchFacet: false`
-and remain accessible through their parent concept and direct evidence links.
-The report keeps every concept available for documentation and screenshot
-navigation, while only opted-in facets appear in the run filter pills.
+Choose the concept’s `kind` for what it describes. The run overview groups
+concepts by kind and ignores the legacy `searchFacet` flag.
 
 Use `subAreas: [{ areaId, order }]` to expose an existing concept as a workflow
 sub-area strictly contained within its single app area. Registry validation rejects
@@ -423,7 +418,7 @@ Documents may belong to several app areas and appear in each area's browser.
 Area association does not make a concept a workflow sub-area; that still requires
 `subAreas` and containment within a single area. The viewer shows kind and area links under the title and distinguishes
 browsing from explicit scenario selection. Concepts are documented ideas; tagging
-is their use as filters, with `searchFacet` retaining the curated filter list.
+is their use as filters.
 
 ## Captured document history
 

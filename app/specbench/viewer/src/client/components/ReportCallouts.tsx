@@ -8,12 +8,6 @@ import { updateViewQuery, useScenarioSetting, useViewSearchParams } from '../use
 import { elementReference, findViewElement } from '../viewElements.ts';
 import { calloutsEnabled } from '../staticExport.ts';
 
-export function CopyViewLink() {
-  const [copied, setCopied] = useState(false);
-  return <button aria-label="Copy view link" title="Copy this exact view" className="rounded border px-2 py-1 text-xs hover:bg-neutral-100"
-    onClick={() => { window.dispatchEvent(new Event('report-flush-view')); void navigator.clipboard.writeText(window.location.href).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1800); }); }}>{copied ? 'Link copied' : 'Copy view link'}</button>;
-}
-
 export default function ReportCallouts() { return calloutsEnabled() ? <CalloutEditor /> : null; }
 
 /** Keep a URL-only tour across ordinary in-app links. A reload still needs its shared URL. */

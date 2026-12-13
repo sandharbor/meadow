@@ -1,4 +1,5 @@
 import { currentArtifactsDirectory } from '../../../../shared_code/shared_dev/toolingConfig.ts';
+import { createWorkflowLanguage } from '../../../../concepts/workflows.ts';
 import { reportFilterAddress } from '../pages/reportFilterAddress.ts';
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 import { test, expect } from '@playwright/test';
@@ -34,6 +35,17 @@ test('captured documents connect pressure, area, prose, backlinks and explicit s
     scenarios: [...cases, { scenarioId: 'absent', designPressureIds: [pressureId] }].map(scenario => ({ ...scenario,
       testFile: `${scenario.scenarioId}.spec.ts`, conceptIds: ['sensitive'], bundleDocIds: [], subAreaDocIds: [], appAreaDocIds: [] })),
   };
+  const { defineWorkflow, defineWorkflowStep } = createWorkflowLanguage<string>();
+  const description = { segments: [{ kind: 'text', text: 'Example' }] } as const;
+  const step = { appAreaIds: ['bundle/sourcing'], description, actor: description, behavior: description, workflowId: 'example-flow' };
+  const start = defineWorkflowStep({ ...step, id: 'example-start', name: 'Start example' });
+  const finish = defineWorkflowStep({ ...step, id: 'example-finish', name: 'Finish example' });
+  const workflow = defineWorkflow({ id: step.workflowId, name: 'Example workflow', appAreaIds: step.appAreaIds, description,
+    purpose: description, trigger: description, participants: description, outcomes: description, steps: [start, finish] });
+  const crossStep = defineWorkflowStep({ ...step, id: 'cross-step', name: 'Cross-area step', workflowId: 'cross-flow', appAreaIds: ['bundle/review'] });
+  const crossWorkflow = defineWorkflow({ id: crossStep.workflowId, name: 'Cross-area workflow', appAreaIds: ['bundle/curation', 'bundle/review'],
+    description, purpose: description, trigger: description, participants: description, outcomes: description, steps: [crossStep] });
+  snapshot.documents.push(workflow, finish, start, crossWorkflow, crossStep);
   writeFileSync(path.join(run, 'documents.json'), JSON.stringify(snapshot));
   try {
     await page.goto(`/${runId}?view=details&surface=browser`);
@@ -51,7 +63,41 @@ test('captured documents connect pressure, area, prose, backlinks and explicit s
     await expect(curation.getByRole('button', { name: 'Proposal Tracking Sensitivity', exact: true })).toBeVisible();
     await expect(curation.getByRole('button', { name: 'Captured sensitive page', exact: true })).toBeVisible();
     await expect(sourcing.getByRole('button', { name: 'Captured sensitive page', exact: true })).toHaveCount(0);
-    await expect(sourcing.getByRole('button', { name: 'Source Review Workspace', exact: true }).locator('..')).toContainText('(workflow sub-area)');
+    const docs = page.getByRole('tabpanel', { name: 'App areas', exact: true });
+    await expect(docs).not.toContainText(/\((workflow|UI) sub-area\)/);
+    await expect(sourcing.getByRole('heading')).toHaveText(['Bundle Sourcing', 'Workflows', 'Workflow subareas', 'UI areas', 'Other documents']);
+    const tray = sourcing.getByRole('button', { name: 'Changes Tray', exact: true }).locator('..');
+    await expect(tray.getByRole('list').getByRole('button', { name: 'Page Changes Panel' })).toBeVisible();
+    await expect(tray).not.toContainText('Page Changes Filters');
+    await expect(sourcing.getByRole('button', { name: 'Source Review Workspace', exact: true })).toBeVisible();
+    await expect(sourcing.getByRole('button', { name: 'Steps for Example workflow' })).toHaveAttribute('aria-expanded', 'false');
+    const generation = page.getByRole('region', { name: 'Bundle Generation documents', exact: true });
+    const customization = generation.getByRole('button', { name: 'Bundle Customization', exact: true }).locator('..');
+    await expect(customization.getByRole('list').getByRole('button')).toHaveText(['Generation Hooks', 'Generated Bundle Search', 'Tag Page Generation']);
+    await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
+    const lanes = page.getByRole('region', { name: 'Workflow area swim lanes' });
+    await expect(lanes).not.toContainText(/Source Review Workspace|Changes Tray|Bundle Customization|Generation Hooks|Publishing/);
+    const single = lanes.getByRole('group', { name: 'Example workflow', exact: true });
+    const cross = lanes.getByRole('group', { name: 'Cross-area workflow', exact: true });
+    await expect(single).toContainText('Bundle Sourcing');
+    await expect(cross).toHaveCount(1);
+    await expect(cross.locator('[data-applicable="true"]')).toHaveCount(2);
+    await expect(cross.locator('[data-area-id="bundle/generation"]')).toHaveAttribute('data-applicable', 'false');
+    await expect(lanes.getByRole('list')).toHaveCount(0);
+    const toggle = single.getByRole('button', { name: 'Steps for Example workflow' });
+    await toggle.click();
+    await expect(single.getByRole('list').getByRole('button')).toHaveText(['Start example', 'Finish example']);
+    await expect(cross.getByRole('list')).toHaveCount(0);
+    await page.reload();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await toggle.click();
+    await expect(single.getByRole('list')).toHaveCount(0);
+    await page.getByRole('tab', { name: 'UI areas', exact: true }).click();
+    await page.reload();
+    await expect(page.getByRole('tab', { name: 'UI areas', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(tray.getByRole('button', { name: 'Page Changes Panel' })).toBeVisible();
+    await expect(sourcing).not.toContainText('Source Review Workspace');
+    await expect(generation).toHaveCount(0);
     await page.getByRole('tab', { name: 'Design pressures', exact: true }).click();
     await row.getByRole('button', { name: pressureName, exact: true }).click();
     const panel = page.getByRole('dialog', { name: 'Floating concept details', exact: true });

@@ -125,7 +125,9 @@ export function validateWorkflowStructure(documents: readonly MeadowDocument[]):
 }
 
 /** The ordered step documents of a workflow in the given catalog. */
-export function workflowStepDocuments(workflow: MeadowDocument, documents: readonly MeadowDocument[]): MeadowDocument[] {
+export function workflowStepDocuments<Doc extends { id: string }>(
+  workflow: Pick<MeadowDocument, 'stepIds'>, documents: readonly Doc[],
+): Doc[] {
   return (workflow.stepIds ?? []).flatMap(id => documents.find(document => document.id === id) ?? []);
 }
 

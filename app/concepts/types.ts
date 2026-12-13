@@ -55,7 +55,7 @@ export interface MeadowConcept<
   readonly name: string;
   readonly semanticTitle?: ConceptText<KnownId>;
   readonly kind: MeadowConceptKind;
-  /** Opt in to category-level search filters in acceptance reports. */
+  /** @deprecated Legacy catalog metadata. Run filters group concepts by kind. */
   readonly searchFacet?: boolean;
   /** Ordered workflow filter strictly contained within one owning app area. */
   readonly subAreas?: readonly { readonly areaId: KnownId; readonly order: number }[];

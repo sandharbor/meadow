@@ -36,6 +36,18 @@ export class ScenarioReviewStore {
     }
     if (nextNote !== undefined) review.note = nextNote;
     data.events.push({ ...capture, note: review.note, id: randomUUID(), reviewId: review.id, action, timestamp });
+    return this.write(data);
+  }
+
+  delete(reviewId: string): ReviewData {
+    const data = this.read();
+    if (!data.reviews.some(review => review.id === reviewId)) return data;
+    data.reviews = data.reviews.filter(review => review.id !== reviewId);
+    data.events = data.events.filter(event => event.reviewId !== reviewId);
+    return this.write(data);
+  }
+
+  private write(data: ReviewData): ReviewData {
     mkdirSync(path.dirname(this.filename), { recursive: true });
     const temporary = `${this.filename}.${randomUUID()}.tmp`;
     writeFileSync(temporary, JSON.stringify(data, null, 2));

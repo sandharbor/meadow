@@ -30,7 +30,7 @@ import SharedReports from './components/SharedReports.tsx'
 import ChangeSets from './components/ChangeSets.tsx'
 import ChangeSetDetail from './components/ChangeSetDetail.tsx'
 import RunDetail from './components/RunDetail.tsx'
-import ReportCallouts, { CopyViewLink, ReportTourNavigation } from './components/ReportCallouts.tsx'
+import ReportCallouts, { ReportTourNavigation } from './components/ReportCallouts.tsx'
 import ScenarioViewer from './components/ScenarioViewer.tsx'
 import AgentRunsList from './components/AgentRunsList.tsx'
 import AgentRunDetail from './components/AgentRunDetail.tsx'
@@ -113,7 +113,7 @@ const Breadcrumbs: React.FC = () => {
 
   return (
     <nav className={`${testSlug ? 'contents lg:flex' : 'flex'} min-w-0 items-center gap-1 text-sm`}>
-      <span className={`flex min-w-0 items-center gap-1 ${testSlug ? 'whitespace-nowrap lg:whitespace-normal' : ''}`}>
+      <span className={`flex min-w-0 items-center gap-1 ${testSlug ? 'whitespace-nowrap max-lg:[&>a:last-child]:truncate lg:whitespace-normal' : ''}`}>
         <Link to="/" className="text-brand-500 hover:text-brand-700 font-medium">
           Reports
         </Link>
@@ -218,7 +218,7 @@ const LiveAppActionsMenu: React.FC = () => {
 
   return (
     <div ref={ref} className="relative flex items-center">
-      {reviewNote && <button title={reviewNote} onClick={() => setOpen(true)} className="mr-2 max-w-64 cursor-pointer truncate text-xs text-violet-800">Review note: {reviewNote}</button>}
+      {reviewNote && <button title={reviewNote} onClick={() => setOpen(true)} className="mr-2 hidden max-w-40 cursor-pointer truncate text-xs text-violet-800 sm:block lg:max-w-64">Review note: {reviewNote}</button>}
       {feedback && (
         <span className="text-[11px] text-neutral-500 mr-2">{feedback}</span>
       )}
@@ -230,7 +230,8 @@ const LiveAppActionsMenu: React.FC = () => {
         …
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-1 bg-white border border-neutral-200 rounded shadow-lg z-30 py-1 min-w-[200px]">
+        <div className="absolute top-full right-0 mt-1 max-h-[calc(100vh-5rem)] overflow-auto rounded-xl border border-neutral-200 bg-white shadow-xl z-30 py-1 min-w-[200px] max-sm:fixed max-sm:inset-x-2 max-sm:top-14"
+          onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false) } }}>
           {mountedBase() && <a href="/" className="block px-3 py-1 text-xs hover:bg-neutral-50">All reviews</a>}
           {onScenario && (
             <button
@@ -240,7 +241,9 @@ const LiveAppActionsMenu: React.FC = () => {
               Copy path
             </button>
           )}
-          {onScenario && reviewScenario && <ReviewActions runId={runId!} scenario={{ ...reviewScenario, slug: testSlug! }} reviews={reviews.data} update={reviews.update} onDone={() => setOpen(false)} />}
+          {onScenario && reviewScenario && <div className="my-1 border-y border-neutral-100">
+            <ReviewActions runId={runId!} scenario={{ ...reviewScenario, slug: testSlug! }} reviews={reviews.data} update={reviews.update} remove={reviews.remove} onDone={() => setOpen(false)} />
+          </div>}
           {reviews.error && <p role="alert" className="px-3 text-xs text-red-700">{reviews.error}</p>}
           <button
             className="w-full text-left px-3 py-1 text-xs hover:bg-neutral-50 cursor-pointer"
@@ -296,7 +299,7 @@ const AppHeader: React.FC = () => {
         <Route path="/:runId/:testSlug" element={<Breadcrumbs />} />
       </Routes>
       <div className={`ml-auto flex shrink-0 items-center gap-2 lg:gap-4 ${onScenario ? 'col-start-2 row-start-1' : ''}`}>
-        <CopyViewLink /><ReportCallouts />
+        <ReportCallouts />
         <AppActionsMenu />
         {!isStaticExport() && <><ToolingProfile /><ToolMenu /></>}
       </div>

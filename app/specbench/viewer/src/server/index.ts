@@ -134,6 +134,10 @@ app.get('/api/scenario-reviews', (_req, res) => {
   try { res.json(scenarioReviews.read()); }
   catch (error) { res.status(500).json({ error: String(error) }); }
 });
+app.delete('/api/scenario-reviews/:reviewId', (req, res) => {
+  try { res.json(scenarioReviews.delete(req.params.reviewId)); }
+  catch (error) { res.status(500).json({ error: String(error) }); }
+});
 app.post('/api/:runId/:testSlug/review', (req, res) => {
   const dir = safeScenarioDir(req.params.runId, req.params.testSlug);
   if (!dir) return res.status(404).json({ error: 'Scenario not found' });
@@ -741,10 +745,11 @@ app.get("/api/runs", (req, res) => {
 
 // GET /api/runs/:runId — list scenarios in a run
 app.get("/api/runs/:runId", (req, res) => {
-  const runDir = safeRunDir(req.params.runId);
-  if (!runDir) {
+  const run = resolveArtifactRun(req.params.runId, toolingConfig);
+  if (!run) {
     return res.status(404).json({ error: "Run not found" });
   }
+  const runDir = run.directory;
 
   let runMeta: Record<string, { hasIssues: boolean }> | null = null;
   const runMetaPath = path.join(runDir, "run-report-meta.json");
@@ -937,7 +942,7 @@ app.get("/api/runs/:runId", (req, res) => {
     }
   }
 
-  res.json({ runId: req.params.runId, scenarios, targetedConceptIds, targetedAppAreaIds, highlightedTestBasenames });
+  res.json({ runId: req.params.runId, sourceLabel: run.source.label, scenarios, targetedConceptIds, targetedAppAreaIds, highlightedTestBasenames });
 });
 
 // GET /api/runs/:runId/health — health summaries for all scenarios in a run
