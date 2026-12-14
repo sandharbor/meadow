@@ -20,7 +20,7 @@ import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`A failed update download stays retryable without offering installation`);
+const name = linkedScenarioName(conceptText`A failed ${conceptLink(softwareUpdate.id, "update")} download stays retryable without offering installation`);
 
 const description = linkedScenarioDescription(conceptText`The ${conceptLink(desktopHost.id, 'Desktop Host')} reports that downloading an offered release failed. Opening ${conceptLink(softwareUpdate.id, 'Software Update')} from the application menu explains that Meadow is unchanged and offers Try Again, never Restart to Update. Try Again asks the host to download the release again.`);
 const sections = scenarioSections({
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '08283c70-204
     await sourceCommand(() => dialog.expectAction('Try Again'));
     await sourceCommand(() => dialog.expectNoAction('Restart to Update'));
     await sourceCommand(() => dialog.expectNoAction('Download'));
-    await sourceCommand(() => checkpoint('the failed download is explained, Meadow is unchanged, and only Try Again is offered', { keyFrames: [softwareUpdate] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "failed download")} is explained, Meadow is unchanged, and only Try Again is offered`, { keyFrames: [softwareUpdate] }));
   });
 
   await test.step(sections.steps.retryDownload, async () => {
@@ -77,7 +77,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '08283c70-204
     await sourceCommand(() => dialog.expectDownloadProgress(10));
     await sourceCommand(() => indicator.expectLabel('Downloading 10%'));
     await sourceCommand(() => dialog.expectNoAction('Restart to Update'));
-    await sourceCommand(() => checkpoint('the retried download is in progress and installation is still not offered'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "retried download")} is in progress and installation is still not offered`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

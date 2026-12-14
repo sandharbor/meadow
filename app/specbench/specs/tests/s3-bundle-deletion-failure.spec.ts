@@ -22,18 +22,18 @@ import { MeadowHomeProviderSettings } from '../src/run/utils/MeadowHomeProviderS
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, PublishToS3Tab } from "../src/run/pages/index.js";
 import { Bundle, Workflows } from "../src/run/workflows.js";
-import { scenarioSections, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles, bundleSharing } from '../../../concepts/index.js';
+import { conceptLink, deletion, publicationRevision, bundle, scenarioSections, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles, bundleSharing } from '../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`D04 D05 L02 provider cleanup failure preserves the whole local bundle and retry completes`);
+const name = linkedScenarioName(conceptText`D04 D05 L02 ${conceptLink(deletion.id, "provider cleanup failure")} preserves the whole local bundle and retry completes`);
 
-const description = linkedScenarioDescription(conceptText`Publish two revisions, remove S3 credentials, and try deleting the bundle. Failed
+const description = linkedScenarioDescription(conceptText`Publish two ${conceptLink(publicationRevision.id, "publication revisions")}, remove S3 credentials, and try deleting the bundle. Failed
 cleanup must preserve local files; restoring credentials should make the retry complete.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: two published revisions have remote files.` },
-  removeCredentialsTryDeletingBundle: { type: 'test', text: conceptText`Remove credentials and try deleting the bundle.` },
-  restoreCredentialsRetryDeletion: { type: 'test', text: conceptText`Restore credentials and retry deletion.` },
+  setup: { type: 'setup', text: conceptText`Two ${conceptLink(publicationRevision.id, "publication revisions")} have remote files.` },
+  removeCredentialsTryDeletingBundle: { type: 'test', text: conceptText`Remove credentials and try deleting the ${conceptLink(bundle.id, "bundle")}.` },
+  restoreCredentialsRetryDeletion: { type: 'test', text: conceptText`Restore credentials and retry ${conceptLink(deletion.id, "deletion")}.` },
 });
 const areas = scenarioAreas([bundles, bundleSharing]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'd81c197a-003f-471d-a728-1a6a91d1479c' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd81c197a-003
     await sourceCommand(() => minioS3.expectHasFiles(`${publishSlug}-${firstVersionId}/`));
     await sourceCommand(() => minioS3.expectHasFiles(`${publishSlug}-${secondVersionId}/`));
 
-    await sourceCommand(() => checkpoint("two published revisions have remote files"));
+    await sourceCommand(() => checkpoint(conceptText`two ${conceptLink(publicationRevision.id, "publication revisions")} have remote files`));
     return { publishSlug };
   });
 
@@ -89,7 +89,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd81c197a-003
     expect(fs.existsSync(bundleDirectory)).toBe(true);
     expect(new MeadowHomeBundleConfig(testServer.configDir, Bundle.Big, expect).readText()).toEqual(sentinelConfig);
     await sourceCommand(() => minioS3.expectHasFiles(`${publishSlug}-`));
-    await sourceCommand(() => checkpoint("provider cleanup failure preserves every local bundle file"));
+    await sourceCommand(() => checkpoint(conceptText`provider cleanup failure preserves every local ${conceptLink(bundle.id, "bundle")} file`));
     return { bundleDirectory, restoreCredentials, list };
   });
 
@@ -99,7 +99,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd81c197a-003
     await sourceCommand(() => list.waitForBundleGone(Bundle.Big));
     expect(fs.existsSync(bundleDirectory)).toBe(false);
     await sourceCommand(() => minioS3.expectEmpty(`${publishSlug}-`));
-    await sourceCommand(() => checkpoint("cleanup retry succeeds before local bundle deletion"));
+    await sourceCommand(() => checkpoint(conceptText`cleanup retry succeeds before local ${conceptLink(deletion.id, "bundle deletion")}`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

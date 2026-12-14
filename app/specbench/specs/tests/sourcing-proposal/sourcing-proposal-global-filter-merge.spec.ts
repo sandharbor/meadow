@@ -5,22 +5,22 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { configurationConflictsDialog, changesTray, scenarioSections, pendingSourceProposal, proposalConfigurationDraft, pendingProposalRevalidation, sourceReviewConfigurationMerge, filters, filterSensitivity, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { conceptLink, bundleCuration, configurationConflictsDialog, changesTray, scenarioSections, pendingSourceProposal, proposalConfigurationDraft, pendingProposalRevalidation, sourceReviewConfigurationMerge, filters, filterSensitivity, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Sourcing global filter drafts preserve unrelated edits and resolve competing shared changes`);
+const name = linkedScenarioName(conceptText`Sourcing global ${conceptLink(proposalConfigurationDraft.id, "filter drafts")} preserve unrelated edits and resolve competing shared changes`);
 
-const description = linkedScenarioDescription(conceptText`Stage global definitions, enablement, creation and default-filter deletion. After Later, accepted
+const description = linkedScenarioDescription(conceptText`Stage global definitions, enablement, creation and default-${conceptLink(filters.id, "filter")} deletion. After Later, accepted
 curation independently changes another field and creates/deletes filters, then competes on one
-definition. Resolve that conflict without replacing unrelated global edits or default metadata.`);
+definition. Resolve that ${conceptLink(sourceReviewConfigurationMerge.id, "conflict")} without replacing unrelated global edits or default metadata.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: accepted global filters are available to both editor modes.` },
-  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Prepare the scenario and verify its starting state.` },
-  sensitivityPolicySavesImmediatelyOrdinaryPresentationDrafts: { type: 'test', text: conceptText`Sensitivity policy saves immediately; ordinary presentation drafts stay isolated.` },
-  keptProposalHasNoSourceChangesYet: { type: 'test', text: conceptText`The kept proposal has no source changes, yet stays reachable from the toolbar.` },
-  fieldLevelConflictNamesSharedDefinitionWhile: { type: 'test', text: conceptText`The field-level conflict names the shared definition while preserving compatible changes.` },
+  setup: { type: 'setup', text: conceptText`Accepted ${conceptLink(filters.id, "global filters")} are available to both editor modes.` },
+  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Stage changes to shared filters in the ${conceptLink(pendingSourceProposal.id, "proposal")}.` },
+  sensitivityPolicySavesImmediatelyOrdinaryPresentationDrafts: { type: 'test', text: conceptText`Sensitivity policy saves immediately; ordinary presentation ${conceptLink(proposalConfigurationDraft.id, "drafts")} stay isolated.` },
+  keptProposalHasNoSourceChangesYet: { type: 'test', text: conceptText`The kept ${conceptLink(pendingSourceProposal.id, "proposal")} has no source changes, yet stays reachable from the toolbar.` },
+  fieldLevelConflictNamesSharedDefinitionWhile: { type: 'test', text: conceptText`The field-level ${conceptLink(sourceReviewConfigurationMerge.id, "conflict")} names the shared definition while preserving compatible changes.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'fe6156b8-57d9-4872-81f7-a9ce26abbe8e' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, checkpoint, assertMeadowHomeState }) => {
@@ -42,7 +42,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fe6156b8-57d
     const defaultId = globals().find(filter => filter.name === 'Daily Notes (Sensitive)')!.id;
     const original = globals();
     await sourceCommand(() => sourcing.openByLink('sourcing-review'));
-    await sourceCommand(() => checkpoint('accepted global filters are available to both editor modes'));
+    await sourceCommand(() => checkpoint(conceptText`accepted ${conceptLink(filters.id, "global filters")} are available to both editor modes`));
     return { editor, panel, sourcing, globals, create, defaultId, original };
   });
 
@@ -58,7 +58,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fe6156b8-57d
 
   await test.step(sections.steps.sensitivityPolicySavesImmediatelyOrdinaryPresentationDrafts, async () => {
     expect(globals()).toEqual(original.filter((filter: { id: string }) => filter.id !== defaultId));
-    await sourceCommand(() => checkpoint('presentation drafts stay isolated while sensitivity default deletion saves immediately', { keyFrames: [proposalConfigurationDraft] }));
+    await sourceCommand(() => checkpoint(conceptText`presentation ${conceptLink(proposalConfigurationDraft.id, "drafts")} stay isolated while sensitivity default deletion saves immediately`, { keyFrames: [proposalConfigurationDraft] }));
     await sourceCommand(() => sourcing.later());
     await sourceCommand(() => panel.editCustomFilter('Independent review'));
     await sourceCommand(() => panel.saveCustomFilterEdits({ note: 'Independent accepted description' }));
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fe6156b8-57d
 
   await test.step(sections.steps.keptProposalHasNoSourceChangesYet, async () => {
     await sourceCommand(() => expect(page.getByTestId('sourcing-status').getByRole('button', { name: 'Changes pending – Review', exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint('accepted curation has independent global changes and one competing definition', { keyFrames: [pendingSourceProposal] }));
+    await sourceCommand(() => checkpoint(conceptText`accepted ${conceptLink(bundleCuration.id, "curation")} has independent global changes and one competing definition`, { keyFrames: [pendingSourceProposal] }));
   });
 
   await test.step(sections.steps.fieldLevelConflictNamesSharedDefinitionWhile, async () => {
@@ -80,7 +80,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fe6156b8-57d
     await sourceCommand(() => expect(dialog).toContainText('Shared review'));
     await sourceCommand(() => expect(dialog).toContainText('Competing accepted definition'));
     await sourceCommand(() => expect(dialog).toContainText('Proposed shared definition'));
-    await sourceCommand(() => checkpoint('the global definition conflict is open and unresolved', { keyFrames: [sourceReviewConfigurationMerge] }));
+    await sourceCommand(() => checkpoint(conceptText`the global definition ${conceptLink(sourceReviewConfigurationMerge.id, "conflict")} is open and unresolved`, { keyFrames: [sourceReviewConfigurationMerge] }));
     await sourceCommand(() => dialog.getByRole('button', { name: 'Use proposed', exact: true }).click());
     await sourceCommand(() => expect(dialog).toContainText('All conflicts resolved.'));
     await sourceCommand(() => dialog.getByRole('button', { name: 'Close', exact: true }).click());
@@ -96,7 +96,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fe6156b8-57d
     await sourceCommand(() => panel.expectFilterVisible('Created in proposal'));
     await sourceCommand(() => panel.expectFilterVisible('Created in curation'));
     await sourceCommand(() => expect(page.getByRole('checkbox', { name: /^Daily Notes/ })).toHaveCount(0));
-    await sourceCommand(() => checkpoint('merged acceptance preserves both creations independent fields deletion and default metadata'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceReviewConfigurationMerge.id, "merged")} acceptance preserves both creations independent fields deletion and default metadata`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

@@ -11,24 +11,24 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { trackAddedPages, changesTray, scenarioSections, sourceReviewAcceptance, proposalConfigurationDraft, pendingProposalRevalidation, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { conceptLink, sourceMove, pendingSourceProposal, sourceSnapshot, sourceReviewCleanup, trackAddedPages, changesTray, scenarioSections, sourceReviewAcceptance, proposalConfigurationDraft, pendingProposalRevalidation, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ fixtureHome: Fixture.SourcingReview, _backendExtraEnv: {
   NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import=${pathToFileURL(path.resolve(import.meta.dirname, '../../src/run/scripts/sourcing_acceptance_fault.mjs')).href}`,
 } });
 
-const name = linkedScenarioName(conceptText`Failed proposal acceptance preserves accepted state and recoverable node and filter drafts`);
+const name = linkedScenarioName(conceptText`Failed ${conceptLink(sourceReviewAcceptance.id, "proposal acceptance")} preserves accepted state and recoverable node and ${conceptLink(proposalConfigurationDraft.id, "filter drafts")}`);
 
 const description = linkedScenarioDescription(conceptText`Stage captured material, node/tracking changes, bundle and shared filters, default-policy removal,
-and cleanup. Fail an actual document rename after partial installation, then interrupt the process
+and cleanup. Fail an actual document ${conceptLink(sourceMove.id, "rename")} after partial installation, then interrupt the process
 at that same boundary. Restart the owned Runtime and verify exact rollback plus a recoverable
 proposal before accepting the whole change successfully.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: a complete isolated proposal includes source node filter policy and cleanup changes.` },
-  failedWriteAfterNodeSharedPolicyInstallation: { type: 'test', text: conceptText`A failed write after node and shared-policy installation rolls every document back.` },
-  killOnlyScenarioServiceDuringInstallationThen: { type: 'test', text: conceptText`Kill only the scenario service during installation, then restart against its journal and home.` },
-  recoveredProposalRemainsActionableIncludingBothKinds: { type: 'test', text: conceptText`The recovered proposal remains actionable, including both kinds of mandatory cleanup.` },
+  setup: { type: 'setup', text: conceptText`A complete isolated ${conceptLink(pendingSourceProposal.id, "proposal")} includes source node filter policy and cleanup changes.` },
+  failedWriteAfterNodeSharedPolicyInstallation: { type: 'test', text: conceptText`A ${conceptLink(sourceReviewAcceptance.id, "failed write")} after node and shared-policy installation rolls every document back.` },
+  killOnlyScenarioServiceDuringInstallationThen: { type: 'test', text: conceptText`Kill only the scenario service during ${conceptLink(sourceReviewAcceptance.id, "installation")}, then restart against its journal and home.` },
+  recoveredProposalRemainsActionableIncludingBothKinds: { type: 'test', text: conceptText`The recovered ${conceptLink(pendingSourceProposal.id, "proposal")} remains actionable, including both kinds of mandatory cleanup.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '585e9b0e-3c46-47c8-b5d3-e0cf71bb3d8e' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, assertMeadowHomeState, expectLogErrors }) => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '585e9b0e-3c4
     const before = documents();
     const pending = proposal.serialized;
     const proposed = proposal.current;
-    await sourceCommand(() => checkpoint('a complete isolated proposal includes source node filter policy and cleanup changes'));
+    await sourceCommand(() => checkpoint(conceptText`a complete isolated ${conceptLink(pendingSourceProposal.id, "proposal")} includes source node filter policy and cleanup changes`));
     return { list, editor, sourcing, proposal, filters, home, bundle, journalPath, faultPath, read, documents, arm, acceptedSourceRefs, beforeRefs, before, pending, proposed };
   });
 
@@ -89,7 +89,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '585e9b0e-3c4
     expect(acceptedSourceRefs()).toEqual(beforeRefs);
     expect(proposal.serialized).toBe(pending);
     endFailure();
-    await sourceCommand(() => checkpoint('a real partial application failure restores accepted documents and preserves every draft', { keyFrames: [sourceReviewAcceptance] }));
+    await sourceCommand(() => checkpoint(conceptText`a real partial application failure restores accepted documents and preserves every ${conceptLink(proposalConfigurationDraft.id, "draft")}`, { keyFrames: [sourceReviewAcceptance] }));
   });
 
   await test.step(sections.steps.killOnlyScenarioServiceDuringInstallationThen, async () => {
@@ -114,7 +114,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '585e9b0e-3c4
     await sourceCommand(() => sourcing.open());
     await sourceCommand(() => filters.expectFilterVisible('Recovered bundle rule'));
     await sourceCommand(() => filters.expectFilterVisible('Recovered shared rule'));
-    await sourceCommand(() => checkpoint('process restart recovers the original accepted state and reopens the complete pending proposal', { keyFrames: [proposalConfigurationDraft] }));
+    await sourceCommand(() => checkpoint(conceptText`process restart recovers the original ${conceptLink(sourceSnapshot.id, "accepted state")} and reopens the complete pending proposal`, { keyFrames: [proposalConfigurationDraft] }));
   });
 
   await test.step(sections.steps.recoveredProposalRemainsActionableIncludingBothKinds, async () => {
@@ -133,7 +133,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '585e9b0e-3c4
     expect(new MeadowHomeFilters(home, 'sourcing-review').globalText()).toContain('Recovered shared rule');
     expect(new MeadowHomeFilters(testServer.configDir, 'sourcing-review').deletedDefaultFilterIds()).toContain('default-daily-notes-sensitive');
     expect(new AcceptedSourcingState(testServer.configDir, 'sourcing-review').acceptanceHistory).toHaveLength(1);
-    await sourceCommand(() => checkpoint('successful retry accepts the reviewed capture settings shared policy tracking and cleanup together', { keyFrames: [pendingProposalRevalidation] }));
+    await sourceCommand(() => checkpoint(conceptText`successful retry accepts the reviewed capture settings shared policy tracking and ${conceptLink(sourceReviewCleanup.id, "cleanup")} together`, { keyFrames: [pendingProposalRevalidation] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md'] }));

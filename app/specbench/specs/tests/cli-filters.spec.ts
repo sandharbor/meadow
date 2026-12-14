@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { scenarioSections, bundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, filters as filtersConcept, filterMixing, scenarioSections, bundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { cli } from "../../../concepts/index.js";
 import { expect, test } from "../src/run/test-fixtures.js";
@@ -24,14 +24,14 @@ test.use({ bundleMode: "single-file" });
 test.use({ executionSurface: "cli" });
 test.use({ recordVideo: false });
 
-const name = linkedScenarioName(conceptText`CLI lists filters and applies default and explicit set operations as exact JSON`);
+const name = linkedScenarioName(conceptText`${conceptLink(cli.id, "CLI")} lists filters and applies default and explicit set operations as exact JSON`);
 
-const description = linkedScenarioDescription(conceptText`Read the available filters through the CLI, then query nodes with default and explicit
+const description = linkedScenarioDescription(conceptText`Read the available filters through the ${conceptLink(cli.id, "CLI")}, then query nodes with default and explicit
 combinations. Each JSON result should match the expected set of pages.`);
 const sections = scenarioSections({
-  inspectAvailableFilters: { type: 'test', text: conceptText`Inspect available filters.` },
-  applyDefaultCombination: { type: 'test', text: conceptText`Apply the default combination.` },
-  applyExplicitIntersection: { type: 'test', text: conceptText`Apply an explicit intersection.` },
+  inspectAvailableFilters: { type: 'test', text: conceptText`Inspect available ${conceptLink(filtersConcept.id, "filters")}.` },
+  applyDefaultCombination: { type: 'test', text: conceptText`Apply the ${conceptLink(filterMixing.id, "default combination")}.` },
+  applyExplicitIntersection: { type: 'test', text: conceptText`Apply an explicit ${conceptLink(filterMixing.id, "intersection")}.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'a2b621ca-663b-4ca5-a6a8-432abbbe713e' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a2b621ca-663
     ));
     expect(filters).toBe(readCliFixture("big-bundle-filters.json"));
 
-    await sourceCommand(() => checkpoint("available filters match the expected definitions"));
+    await sourceCommand(() => checkpoint(conceptText`available ${conceptLink(filtersConcept.id, "filters")} match the expected definitions`));
   });
 
   await test.step(sections.steps.applyDefaultCombination, async () => {
@@ -60,7 +60,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a2b621ca-663
     ));
     expect(defaultFilteredNodes).toBe(readCliFixture("big-bundle-default-filtered-nodes.json"));
 
-    await sourceCommand(() => checkpoint("default filters return the expected nodes"));
+    await sourceCommand(() => checkpoint(conceptText`default ${conceptLink(filtersConcept.id, "filters")} return the expected nodes`));
   });
 
   await test.step(sections.steps.applyExplicitIntersection, async () => {
@@ -78,7 +78,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a2b621ca-663
     void cli;
     void bundles;
     void bigBundle;
-    await sourceCommand(() => checkpoint("explicit intersection returns the expected nodes"));
+    await sourceCommand(() => checkpoint(conceptText`explicit ${conceptLink(filterMixing.id, "intersection")} returns the expected nodes`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

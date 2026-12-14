@@ -20,7 +20,7 @@ import YAML from "yaml";
 import { test as baseTest, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage } from "../src/run/pages/index.js";
 import { MeadowHomeMigrations } from "../src/run/utils/index.js";
-import { scenarioSections, migration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, migration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { bundles } from "../../../concepts/index.js";
 
@@ -52,13 +52,13 @@ const test = baseTest.extend({
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Migration runner applies an E2E-only migration at startup`);
+const name = linkedScenarioName(conceptText`${conceptLink(migration.id, "Migration")} runner applies an E2E-only migration at startup`);
 
-const description = linkedScenarioDescription(conceptText`Start Meadow with a test migration installed. Verify that startup applies the migration
+const description = linkedScenarioDescription(conceptText`Start Meadow with a test ${conceptLink(migration.id, "migration")} installed. Verify that startup applies the migration
 and records its result.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Prepare the scenario and verify its starting state.` },
-  verifyStartupMigrationOpenApp: { type: 'test', text: conceptText`Verify the startup migration and open the app.` },
+  setup: { type: 'setup', text: conceptText`Prepare to inspect the Meadow Home ${conceptLink(migration.id, "migration")}.` },
+  verifyStartupMigrationOpenApp: { type: 'test', text: conceptText`Verify the startup ${conceptLink(migration.id, "migration")} and open the app.` },
 });
 const areas = scenarioAreas([]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec8d200b-55aa-49e5-894f-8c6145d1865c' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -87,7 +87,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec8d200b-55a
     const bundleList = new BundleListPage(page, expect);
     await sourceCommand(() => bundleList.goto());
     await sourceCommand(() => bundleList.expectHeadingVisible());
-    await sourceCommand(() => checkpoint("app ready after E2E-only startup migration", { keyFrames: [migration] }));
+    await sourceCommand(() => checkpoint(conceptText`app ready after E2E-only startup ${conceptLink(migration.id, "migration")}`, { keyFrames: [migration] }));
   });
 
   void bigBundle;

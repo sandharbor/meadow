@@ -6,7 +6,7 @@ import { Fixture } from '../src/run/workflows.js';
 import { ActionButton, BundleEditorPage, BundleListPage, CreateAndEditBundleModal, Pill, SelectedPageDetailComponent } from '../src/run/pages/index.js';
 import { MeadowBundleFiles, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
-  scenarioSections, meadowBundleStart, mixedStartingSelections, collectionNode, bundleSource, tracking,
+  fileNode, folderNode, scenarioSections, meadowBundleStart, mixedStartingSelections, collectionNode, bundleSource, tracking,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
   bundles, bundleSourcing, sourceSetupNew,
 } from '../../../concepts/index.js';
@@ -15,8 +15,8 @@ test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: ['meadow-bundle', 'mixed-starts'] });
 test.use({ fixtureHome: Fixture.MultiSource });
 
-const name = linkedScenarioName(conceptText`A Meadow bundle and a local folder combine as separate sources`);
-const description = linkedScenarioDescription(conceptText`Combine a local folder with a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} imported from its site URL, then start from a page in one and a folder in the other with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}. Both contain pages with the same names; they stay separate and are curated independently.`);
+const name = linkedScenarioName(conceptText`A ${conceptLink(meadowBundleStart.id, "Meadow bundle")} and a local folder combine as separate sources`);
+const description = linkedScenarioDescription(conceptText`Combine a local folder with a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} imported from its site URL, then start from a ${conceptLink(fileNode.id, "page")} in one and a ${conceptLink(folderNode.id, "folder")} in the other with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}. Both contain pages with the same names; they stay separate and are curated independently.`);
 const sections = scenarioSections({
   registerSources: { type: 'setup', text: conceptText`Under Multiple sources, add a local folder and import a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} as a second ${conceptLink(bundleSource.id, 'Source')}. Its suggested name stays distinct from the local one.` },
   chooseStarts: { type: 'test', text: conceptText`Order the starts: a page from the local folder, then a folder inside the imported bundle, as ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')}.` },
@@ -44,14 +44,14 @@ test(name.name, { annotation: [
       await sourceCommand(() => create.addMeadowBundleSource(2, site.siteUrl));
       await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: bundleFiles.bundleFolderName, fileCount: 11, folders: ['sources/notes', 'sources/reference', 'sources/research'] }));
       await sourceCommand(() => create.expectSourceName(2, 'multi-source-mixed'));
-      await sourceCommand(() => checkpoint('a local folder and an imported Meadow bundle are registered as two sources', { keyFrames: [meadowBundleStart, bundleSource] }));
+      await sourceCommand(() => checkpoint(conceptText`a local folder and an imported ${conceptLink(meadowBundleStart.id, "Meadow bundle")} are registered as two sources`, { keyFrames: [meadowBundleStart, bundleSource] }));
       return { create };
     });
 
     await test.step(sections.steps.chooseStarts, async () => {
       await sourceCommand(() => create.setStartingSelection(1, { source: 'notebook', kind: 'file', query: 'Sta', suggestion: 'Start', path: 'Start.md' }));
       await sourceCommand(() => create.setStartingSelection(2, { source: 'multi-source-mixed', kind: 'folder', query: 'resea', suggestion: 'research', path: 'sources/research' }));
-      await sourceCommand(() => checkpoint('a local page and an imported folder are ordered starts', { keyFrames: [mixedStartingSelections] }));
+      await sourceCommand(() => checkpoint(conceptText`a local page and an imported folder are ${conceptLink(mixedStartingSelections.id, "ordered starts")}`, { keyFrames: [mixedStartingSelections] }));
     });
 
     const { editor, importedId, localId } = await test.step(sections.steps.createBundle, async () => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [
       await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${local.id}/Overview.md`, 'notebook', '/'));
       await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${imported.id}/sources/research/Overview.md`, 'multi-source-mixed', 'sources/research'));
       await sourceCommand(() => editor.expectListViewLocation(`file:_mw_sources/${imported.id}/sources/research/Incoming.md`, 'multi-source-mixed', 'sources/research'));
-      await sourceCommand(() => checkpoint('the collection keeps both starts in order and same-named pages stay in their own sources', { keyFrames: [collectionNode] }));
+      await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(collectionNode.id, "collection")} keeps both starts in order and same-named pages stay in their own sources`, { keyFrames: [collectionNode] }));
       return { editor, importedId: imported.id, localId: local.id };
     });
 
@@ -87,7 +87,7 @@ test(name.name, { annotation: [
       await sourceCommand(() => card(importedOverview).expectPill(Pill.Tracked));
       await sourceCommand(() => editor.clickListViewRowByNodeKey(localOverview));
       await sourceCommand(() => card(localOverview).expectPill(Pill.NotTracked));
-      await sourceCommand(() => checkpoint('tracking the imported overview leaves the local overview untracked', { keyFrames: [tracking] }));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "tracking")} the imported overview leaves the local overview untracked`, { keyFrames: [tracking] }));
     });
 
     expect(site.manifestRequests).toBe(1);

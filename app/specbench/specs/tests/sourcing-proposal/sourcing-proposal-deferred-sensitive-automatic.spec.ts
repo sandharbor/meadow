@@ -7,20 +7,20 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { scenarioSections, pendingProposalRevalidation, sourceReviewSensitivity, sensitive, filterSensitivity, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { conceptLink, scenarioSections, pendingProposalRevalidation, sourceReviewSensitivity, sensitive, filterSensitivity, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
 import { scenarioDesignPressures, preventAccidentalSharing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Deferred proposals stop tracking additions that accepted sensitivity policy now marks sensitive`);
+const name = linkedScenarioName(conceptText`Deferred proposals stop ${conceptLink(tracking.id, "tracking additions")} that accepted ${conceptLink(sensitive.id, "sensitivity")} policy now marks sensitive`);
 
-const description = linkedScenarioDescription(conceptText`Defer a proposal whose safe additions Track added pages tracks, change accepted sensitivity policy, and reopen the
+const description = linkedScenarioDescription(conceptText`Defer a proposal whose safe additions ${conceptLink(tracking.id, "Track")} added pages tracks, change accepted ${conceptLink(sensitive.id, "sensitivity")} policy, and reopen the
 same capture. The additions the policy now marks sensitive become untracked without requiring explicit confirmation.
 Checkpoints preserve the pending decisions and their current sensitivity evidence.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: safe additions are tracked by Track added pages.` },
-  reopeningMustAssessSavedPolicyAgainstOriginal: { type: 'test', text: conceptText`Reopening must assess saved policy against the original capture.` },
+  setup: { type: 'setup', text: conceptText`Safe additions are ${conceptLink(tracking.id, "tracked")} by Track added pages.` },
+  reopeningMustAssessSavedPolicyAgainstOriginal: { type: 'test', text: conceptText`Reopening must assess ${conceptLink(sourceReviewSensitivity.id, "saved policy")} against the original capture.` },
 });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
@@ -44,7 +44,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3e04d1b9-c0b
     }
     for (const name of ['Safe One', 'Safe Two']) expect(proposal.current.tracking[`file:Additions/${name}.md`]).toMatchObject({ track: true, origin: 'additions' });
     const captured = proposal.current.candidateSnapshotId;
-    await sourceCommand(() => checkpoint('safe additions are tracked by Track added pages'));
+    await sourceCommand(() => checkpoint(conceptText`safe additions are ${conceptLink(tracking.id, "tracked")} by Track added pages`));
     return { editor, sourcing, proposal, filters, captured };
   });
 
@@ -52,7 +52,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3e04d1b9-c0b
     await sourceCommand(() => sourcing.later());
     await sourceCommand(() => filters.clickAddCustomFilter());
     await sourceCommand(() => filters.fillAndSaveCustomFilter({ name: 'Restricted review material', field: 'title', matchType: 'substring', value: 'Safe', markSensitive: true, scope: 'bundle' }));
-    await sourceCommand(() => checkpoint('accepted bundle sensitivity policy changes while the proposal is deferred'));
+    await sourceCommand(() => checkpoint(conceptText`accepted bundle ${conceptLink(sensitive.id, "sensitivity")} policy changes while the proposal is deferred`));
     await sourceCommand(() => page.reload());
     await sourceCommand(() => editor.waitForLoad('sourcing-review'));
     await sourceCommand(() => sourcing.open());
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3e04d1b9-c0b
     }
     await sourceCommand(() => sourcing.expectNoTrackingConfirmations());
     await sourceCommand(() => expect(sourcing.root.getByTestId('track-additions-sensitive')).toContainText('sensitive skipped'));
-    await sourceCommand(() => checkpoint('newly sensitive additions are untracked without an explicit-choice confirmation', { keyFrames: [sourceReviewSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`newly ${conceptLink(sensitive.id, "sensitive additions")} are untracked without an explicit-choice confirmation`, { keyFrames: [sourceReviewSensitivity] }));
     await sourceCommand(() => sourcing.accept());
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
     expect(nodeConfig.findNode({ bundleNodeName: 'Safe One' })).toBeUndefined();
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3e04d1b9-c0b
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe One'));
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe Two'));
     await sourceCommand(() => filters.expectFilterVisible('Restricted review material'));
-    await sourceCommand(() => checkpoint('accepted curation contains the reviewed material and the resolved tracking choices'));
+    await sourceCommand(() => checkpoint(conceptText`accepted curation contains the reviewed material and the resolved ${conceptLink(sourceReviewSensitivity.id, "tracking choices")}`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md'] }));

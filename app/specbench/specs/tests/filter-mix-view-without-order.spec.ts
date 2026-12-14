@@ -17,12 +17,12 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { FilterPanelComponent, BundleEditorPage } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, filterMixing, conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { tracking, scenarioSections, filterMixing, conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Without terms can be reordered by dropping one directly onto the other`);
+const name = linkedScenarioName(conceptText`${conceptLink(filterMixing.id, "Without terms")} can be reordered by dropping one directly onto the other`);
 
 const description = linkedScenarioDescription(conceptText`Select all pages and use ${conceptLink(filterMixing.id, "Filter Mixing")} to subtract Untracked from Selection Solo, leaving a nonempty graph. Drop Selection Solo directly onto Untracked to reverse the terms. Untracked without Selection Solo then leaves the graph empty, demonstrating that term order changes the result.`);
 const sections = scenarioSections({
@@ -44,7 +44,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a8a5d08-d31
     const editor = new BundleEditorPage(page, expect);
     const filterPanel = new FilterPanelComponent(page, expect);
 
-    await sourceCommand(() => checkpoint("The bundle is open before selecting pages or combining filters."));
+    await sourceCommand(() => checkpoint(conceptText`The bundle is open before selecting pages or combining ${conceptLink(filterMixing.id, "filters")}.`));
     return { editor, filterPanel };
   });
 
@@ -58,20 +58,20 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a8a5d08-d31
     await sourceCommand(() => filterPanel.chooseMixOperator("Without"));
     await sourceCommand(() => filterPanel.closeMixFilters());
     await sourceCommand(() => editor.expectGraphViewHasPages());
-    await sourceCommand(() => checkpoint("Selection Solo without Untracked leaves a nonempty graph."));
+    await sourceCommand(() => checkpoint(conceptText`Selection Solo without ${conceptLink(tracking.id, "Untracked")} leaves a nonempty graph.`));
   });
 
   await test.step(sections.steps.reverseFilterOrder, async () => {
     await sourceCommand(() => filterPanel.openMixFilters());
     await sourceCommand(() => filterPanel.dragMixTermOnto("Selection Solo", "Untracked"));
     await sourceCommand(() => filterPanel.expectMixTermOrder(["Untracked", "Selection Solo"]));
-    await sourceCommand(() => checkpoint("The Without expression now lists Untracked before Selection Solo.", { keyFrames: [filterMixing] }));
+    await sourceCommand(() => checkpoint(conceptText`The Without expression now lists ${conceptLink(tracking.id, "Untracked")} before Selection Solo.`, { keyFrames: [filterMixing] }));
   });
 
   await test.step(sections.steps.checkReversedResult, async () => {
     await sourceCommand(() => filterPanel.closeMixFilters());
     await sourceCommand(() => editor.expectGraphViewPageCount(0));
-    await sourceCommand(() => checkpoint("Untracked without Selection Solo leaves the graph empty."));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "Untracked")} without Selection Solo leaves the graph empty.`));
   });
 
   void bigBundle;

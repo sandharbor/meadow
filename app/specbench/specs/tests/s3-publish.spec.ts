@@ -25,32 +25,32 @@ import { MeadowHomeFiles } from '../src/run/utils/index.js';
 import path from "path";
 import { PreviewPublishModal, PublishToS3Tab, PublishedBundlePage } from "../src/run/pages/index.js";
 import { Workflows, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, publishing, s3, deletion, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSharing } from "../../../concepts/index.js";
+import { conceptLink, newerVersionLink, bundleSlug, generationRecord, publicationRevision, scenarioSections, publishing, s3, deletion, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSharing } from "../../../concepts/index.js";
 import { smallBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`R02 R04 R05 R06 R07 R08 P02 P06 D02 L01 S3 version publication and reader awareness lifecycle`);
+const name = linkedScenarioName(conceptText`R02 R04 R05 R06 R07 R08 P02 P06 D02 L01 ${conceptLink(s3.id, "S3")} version ${conceptLink(publishing.id, "publication")} and reader awareness lifecycle`);
 
-const description = linkedScenarioDescription(conceptText`Publish successive generated versions to S3 with different reader connections and
+const description = linkedScenarioDescription(conceptText`${conceptLink(publishing.id, "Publish")} successive generated versions to ${conceptLink(s3.id, "S3")} with different reader connections and
 cleanup choices. Check version links, remote files, publication history, and deletion
 behavior.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Swap the active provider to S3PublishingProvider before the frontend fetches /api/sharing/publishing-providers.` },
-  choosePublicationSlug: { type: 'test', text: conceptText`Choose a publication slug.` },
-  publishS3: { type: 'test', text: conceptText`Publish to S3.` },
-  inspectBrowsePublication: { type: 'test', text: conceptText`Inspect and browse the publication.` },
-  sameSavedGenerationAtSameAddressRemains: { type: 'test', text: conceptText`The same saved generation at the same address remains one revision.` },
-  keepMeadowPageOpenWhileCheckingPublished: { type: 'test', text: conceptText`Keep the Meadow page open while checking the published site. Navigating the only app page away correctly closes its browser-session heartbeat, which would make the later authenticated API setup depend on close-grace timing rather than the publication behavior under test.` },
-  publishConnectedSuccessor: { type: 'test', text: conceptText`Publish a connected successor.` },
-  checkSuccessorRouteMappingRemoveStableIdentity: { type: 'test', text: conceptText`Check the successor route mapping. Remove the stable identity from the successor route index: the old page must offer only the successor entry page, never a nonexistent equivalent.` },
-  removeMatchingSuccessorPage: { type: 'test', text: conceptText`Remove the matching successor page.` },
-  deleteSuccessorPublication: { type: 'test', text: conceptText`Delete the successor publication.` },
-  lookupFailuresAreDeliberatelySilentRecoverWhen: { type: 'test', text: conceptText`Lookup failures are deliberately silent and recover when the destination manifest becomes readable again.` },
-  publishedButDisconnectedThirdVersionMustNot: { type: 'test', text: conceptText`A published but disconnected third version must not notify the second lineage even though it is later in manifest order.` },
-  returnAppExerciseSettingsDeletePublishedFlow: { type: 'test', text: conceptText`Return to the app to exercise the Settings → Delete Published flow.` },
-  confirmRemoteDeletion: { type: 'test', text: conceptText`Confirm remote deletion.` },
-  checkRetainedHistory: { type: 'test', text: conceptText`Check the retained history.` },
+  setup: { type: 'setup', text: conceptText`Swap the active provider to S3PublishingProvider before the frontend fetches /api/sharing/${conceptLink(publishing.id, "publishing")}-providers.` },
+  choosePublicationSlug: { type: 'test', text: conceptText`Choose a publication ${conceptLink(bundleSlug.id, "slug")}.` },
+  publishS3: { type: 'test', text: conceptText`Publish to ${conceptLink(s3.id, "S3")}.` },
+  inspectBrowsePublication: { type: 'test', text: conceptText`Inspect and browse the ${conceptLink(publishing.id, "publication")}.` },
+  sameSavedGenerationAtSameAddressRemains: { type: 'test', text: conceptText`The same ${conceptLink(generationRecord.id, "saved generation")} at the same address remains one revision.` },
+  keepMeadowPageOpenWhileCheckingPublished: { type: 'test', text: conceptText`Keep the Meadow page open while checking the ${conceptLink(publishing.id, "published")} site. Navigating the only app page away correctly closes its browser-session heartbeat, which would make the later authenticated API setup depend on close-grace timing rather than the publication behavior under test.` },
+  publishConnectedSuccessor: { type: 'test', text: conceptText`${conceptLink(publishing.id, "Publish")} a connected successor.` },
+  checkSuccessorRouteMappingRemoveStableIdentity: { type: 'test', text: conceptText`Move the matching page in the route index and check that the ${conceptLink(newerVersionLink.id, "Newer Version Link")} follows it.` },
+  removeMatchingSuccessorPage: { type: 'test', text: conceptText`Remove the page mapping and check that the ${conceptLink(newerVersionLink.id, "Newer Version Link")} opens the newer bundle’s entry page.` },
+  deleteSuccessorPublication: { type: 'test', text: conceptText`Delete the successor ${conceptLink(publishing.id, "publication")}.` },
+  lookupFailuresAreDeliberatelySilentRecoverWhen: { type: 'test', text: conceptText`Check that an unreadable successor manifest leaves the older page without a ${conceptLink(newerVersionLink.id, "Newer Version Link")}.` },
+  publishedButDisconnectedThirdVersionMustNot: { type: 'test', text: conceptText`Publish a disconnected third ${conceptLink(publicationRevision.id, "publication revision")} and check that the second offers no ${conceptLink(newerVersionLink.id, "Newer Version Link")}.` },
+  returnAppExerciseSettingsDeletePublishedFlow: { type: 'test', text: conceptText`Return to the app to exercise the Settings → Delete ${conceptLink(publishing.id, "Published")} flow.` },
+  confirmRemoteDeletion: { type: 'test', text: conceptText`Confirm remote ${conceptLink(deletion.id, "deletion")}.` },
+  checkRetainedHistory: { type: 'test', text: conceptText`Check the ${conceptLink(publicationRevision.id, "retained history")}.` },
 });
 const areas = scenarioAreas([bundleSharing], { subAreas: [publishing, deletion] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c07-4621-bf2a-b753ee1038b7' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -80,7 +80,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
     await sourceCommand(() => expect(page.getByText(/saved values cannot be shown/i)).toBeVisible());
     expect(await sourceCommand(() => page.content())).not.toContain(E2E_S3_ACCESS_KEY_ID);
     expect(await sourceCommand(() => page.content())).not.toContain(E2E_S3_SECRET_ACCESS_KEY);
-    await sourceCommand(() => checkpoint('saved S3 credentials represented only by presence'));
+    await sourceCommand(() => checkpoint(conceptText`saved ${conceptLink(s3.id, "S3")} credentials represented only by presence`));
     return { wf, publishPage };
   });
 
@@ -91,7 +91,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
 
     const publishSlug = `${Bundle.Small}-s3`;
     await sourceCommand(() => publishPage.setPublishSlug(publishSlug));
-    await sourceCommand(() => checkpoint("S3 publish slug saved"));
+    await sourceCommand(() => checkpoint(conceptText`S3 publish ${conceptLink(bundleSlug.id, "slug")} saved`));
     return { publishSlug };
   });
 
@@ -101,7 +101,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
     await sourceCommand(() => publishPage.clickPublish());
     const publishedUrl = await sourceCommand(() => publishPage.expectPublishSuccess());
     await sourceCommand(() => publishPage.expectNoError());
-    await sourceCommand(() => checkpoint("S3 publish succeeded", { keyFrames: [publishing, s3] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(s3.id, "S3")} publish succeeded`, { keyFrames: [publishing, s3] }));
     return { publishedUrl };
   });
 
@@ -170,7 +170,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
     await sourceCommand(() => publishedBundle.goto(publishedUrl));
     await sourceCommand(() => publishedBundle.expectMainHeadingVisible());
     await sourceCommand(() => publishedBundle.expectNoNewerVersionNotice());
-    await sourceCommand(() => checkpoint("browsed S3-published bundle"));
+    await sourceCommand(() => checkpoint(conceptText`browsed ${conceptLink(s3.id, "S3")}-published bundle`));
     return { readerPage, publishedBundle };
   });
 
@@ -200,7 +200,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
 
     await sourceCommand(() => publishedBundle.goto(publishedUrl));
     await sourceCommand(() => publishedBundle.expectNewerPageLink(successorUrl));
-    await sourceCommand(() => checkpoint("older page links to its connected successor"));
+    await sourceCommand(() => checkpoint(conceptText`The older page offers a ${conceptLink(newerVersionLink.id, "Newer Version Link")} to the connected ${conceptLink(publicationRevision.id, "publication revision")}.`));
     return { successorVersionId, successorUrl, successorNamespace, successorManifest };
   });
 
@@ -233,7 +233,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
     const movedUrl = new URL(movedPath, successorUrl).toString();
     await sourceCommand(() => publishedBundle.goto(publishedUrl));
     await sourceCommand(() => publishedBundle.expectNewerPageLink(movedUrl));
-    await sourceCommand(() => checkpoint("stable page identity follows a moved successor route"));
+    await sourceCommand(() => checkpoint(conceptText`The ${conceptLink(newerVersionLink.id, "Newer Version Link")} follows the matching page to its new path.`));
     return { successorRouteKey, routeIndex };
   });
 
@@ -244,7 +244,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
     })));
     await sourceCommand(() => publishedBundle.goto(publishedUrl));
     await sourceCommand(() => publishedBundle.expectMissingPageNotice(successorUrl));
-    await sourceCommand(() => checkpoint("missing-page reader callout links only to successor entry"));
+    await sourceCommand(() => checkpoint(conceptText`The notice explains that the page is missing. The ${conceptLink(newerVersionLink.id, "Newer Version Link")} points to the newer bundle’s entry page.`));
   });
 
   await test.step(sections.steps.deleteSuccessorPublication, async () => {
@@ -299,12 +299,12 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
 
     await sourceCommand(() => publishPage.openSettingsDropdown());
     await sourceCommand(() => publishPage.clickDeletePublished());
-    await sourceCommand(() => checkpoint("S3 delete confirm shown"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(s3.id, "S3")} delete confirm shown`));
   });
 
   await test.step(sections.steps.confirmRemoteDeletion, async () => {
     await sourceCommand(() => publishPage.confirmDelete());
-    await sourceCommand(() => checkpoint("S3 published files deleted", { keyFrames: [deletion] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(s3.id, "S3")} published files deleted`, { keyFrames: [deletion] }));
   });
 
   await test.step(sections.steps.checkRetainedHistory, async () => {
@@ -337,7 +337,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f133eb45-0c0
       .toMatch(/\[operation ([0-9a-f-]+)] \[s3-publish] Started[\s\S]*\[operation \1] \[s3-publish] Published version/));
     void smallBundle;
 
-    await sourceCommand(() => checkpoint("the deleted successor retains its history and the older publication survives"));
+    await sourceCommand(() => checkpoint(conceptText`the deleted successor retains its history and the older ${conceptLink(publishing.id, "publication")} survives`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

@@ -6,23 +6,23 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, PreviewPublishModal } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { scenarioSections, pendingSourceProposal, pendingProposalRevalidation, sourceChangesDuringReview, sourceReviewAcceptance, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleGeneration, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { conceptLink, scenarioSections, pendingSourceProposal, pendingProposalRevalidation, sourceChangesDuringReview, sourceReviewAcceptance, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleGeneration, sourceReviewWorkspace } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.Example });
 
-const name = linkedScenarioName(conceptText`Sourcing accepts the exact reviewed capture while newer live sources remain available`);
+const name = linkedScenarioName(conceptText`Sourcing accepts the exact ${conceptLink(pendingSourceProposal.id, "reviewed capture")} while newer live sources remain available`);
 
 const description = linkedScenarioDescription(conceptText`Review a captured text and diagram revision B, then edit both live files again to C. A background
-check reports newer material while the comparison stays on B. Accept and generate B, then open
-the subsequent C proposal. Each phase preserves the exact capture that its review displays.`);
+check reports ${conceptLink(sourceChangesDuringReview.id, "newer material")} while the comparison stays on B. Accept and generate B, then open
+the subsequent C ${conceptLink(pendingSourceProposal.id, "proposal")}. Each phase preserves the exact capture that its review displays.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: accepted text and diagram are the original revision A.` },
-  captureBReviewBothTextImageBefore: { type: 'test', text: conceptText`Capture B and review both its text and image before any further source edits.` },
-  secondEditDuringReviewDeliberatelyEphemeralIt: { type: 'test', text: conceptText`A second edit during the review is deliberately ephemeral: it races the retained capture.` },
-  acceptanceGenerationUseBIncludingImageWhile: { type: 'test', text: conceptText`Acceptance and generation use B, including its image, while live C waits.` },
-  cOfferedSeparatelyBAsComparisonBaseline: { type: 'test', text: conceptText`C is offered separately, with B as its comparison baseline.` },
-  finishThisScenarioSubsequentProposalAcceptedAll: { type: 'test', text: conceptText`Finish this scenario with the subsequent proposal accepted and all business state saved.` },
+  setup: { type: 'setup', text: conceptText`Accepted text and diagram are the original ${conceptLink(sourceSnapshot.id, "revision")} A.` },
+  captureBReviewBothTextImageBefore: { type: 'test', text: conceptText`Capture B and review both its text and image before any ${conceptLink(sourceChangesDuringReview.id, "further source edits")}.` },
+  secondEditDuringReviewDeliberatelyEphemeralIt: { type: 'test', text: conceptText`A second edit during the review is deliberately ephemeral: it races the ${conceptLink(pendingSourceProposal.id, "retained capture")}.` },
+  acceptanceGenerationUseBIncludingImageWhile: { type: 'test', text: conceptText`${conceptLink(sourceReviewAcceptance.id, "Acceptance")} and generation use B, including its image, while live C waits.` },
+  cOfferedSeparatelyBAsComparisonBaseline: { type: 'test', text: conceptText`C is offered separately, with B as its ${conceptLink(pendingSourceProposal.id, "comparison baseline")}.` },
+  finishThisScenarioSubsequentProposalAcceptedAll: { type: 'test', text: conceptText`Finish this scenario with the subsequent ${conceptLink(pendingSourceProposal.id, "proposal")} accepted and all business state saved.` },
 });
 const areas = scenarioAreas([bundleSourcing, bundleGeneration], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'a1240dd2-45c4-4c32-a1e7-6fc8ff7e2786' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, sourceChanges, testServer, checkpoint, addKeyFrame, assertMeadowHomeState }) => {
@@ -36,7 +36,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a1240dd2-45c
     await sourceCommand(() => editor.waitForLoad('example-bundle'));
 
     const state = () => new AcceptedSourcingState(testServer.configDir, "example-bundle").current;
-    await sourceCommand(() => checkpoint('accepted text and diagram are the original revision A'));
+    await sourceCommand(() => checkpoint(conceptText`accepted text and diagram are the original ${conceptLink(sourceSnapshot.id, "revision")} A`));
     return { editor, sourcing, state };
   });
 
@@ -53,7 +53,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a1240dd2-45c
     await sourceCommand(() => expect.poll(() => proposedImage.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0));
     await sourceCommand(() => addKeyFrame(sourceSnapshot));
     await sourceCommand(() => sourcing.closeComparison());
-    await sourceCommand(() => checkpoint('revision B text and diagram are captured and reviewable'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(pendingSourceProposal.id, "revision")} B text and diagram are captured and reviewable`));
     return { candidateB };
   });
 
@@ -69,7 +69,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a1240dd2-45c
     await sourceCommand(() => sourcing.compare('Cognitive Biases'));
     await sourceCommand(() => expect(sourcing.comparison).toContainText('Reviewed revision B explains'));
     await sourceCommand(() => expect(sourcing.comparison).not.toContainText('Live revision C'));
-    await sourceCommand(() => checkpoint('B remains under review while the newer C revision is available', { keyFrames: [sourceChangesDuringReview] }));
+    await sourceCommand(() => checkpoint(conceptText`B remains under review while the newer C ${conceptLink(sourceChangesDuringReview.id, "revision")} is available`, { keyFrames: [sourceChangesDuringReview] }));
   });
 
   const { preview } = await test.step(sections.steps.acceptanceGenerationUseBIncludingImageWhile, async () => {
@@ -86,7 +86,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a1240dd2-45c
     const imageResponse = await sourceCommand(() => page.request.get('/api/bundles/example-bundle/generation/source-file/images%2FMental%20Models%20Diagram.svg'));
     expect(imageResponse.ok()).toBe(true);
     expect(await sourceCommand(() => imageResponse.text())).toContain('Reviewed revision B');
-    await sourceCommand(() => checkpoint('accepted and generated material use the reviewed B capture'));
+    await sourceCommand(() => checkpoint(conceptText`accepted and ${conceptLink(bundleGeneration.id, "generated")} material use the reviewed B capture`));
     return { preview };
   });
 
@@ -98,13 +98,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a1240dd2-45c
     await sourceCommand(() => sourcing.compare('Cognitive Biases'));
     await sourceCommand(() => expect(sourcing.comparison).toContainText('Reviewed revision B'));
     await sourceCommand(() => expect(sourcing.comparison).toContainText('Live revision C'));
-    await sourceCommand(() => checkpoint('a subsequent proposal compares C against accepted B'));
+    await sourceCommand(() => checkpoint(conceptText`a subsequent ${conceptLink(pendingSourceProposal.id, "proposal")} compares C against accepted B`));
   });
 
   await test.step(sections.steps.finishThisScenarioSubsequentProposalAcceptedAll, async () => {
     await sourceCommand(() => sourcing.closeComparison());
     await sourceCommand(() => sourcing.accept());
-    await sourceCommand(() => checkpoint('both revisions have distinct accepted source history entries'));
+    await sourceCommand(() => checkpoint(conceptText`both revisions have distinct ${conceptLink(sourceSnapshot.id, "accepted source")} history entries`));
     // Preview outputs and the externally edited fixture sources are intentionally uncommitted;
     // proposal, accepted configuration, and tracking metadata must all be saved.
   });

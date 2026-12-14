@@ -2,21 +2,21 @@
 
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../src/run/pages/index.js';
-import { scenarioSections, bundleSource, folderBundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from '../../../concepts/index.js';
+import { conceptLink, filters as filtersConcept, scenarioSections, bundleSource, folderBundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Multi-source list view sorts canonical source names in flat and structural views`);
+const name = linkedScenarioName(conceptText`${conceptLink(bundleSource.id, "Multi-source")} list view sorts canonical source names in flat and structural views`);
 
-const description = linkedScenarioDescription(conceptText`Sort a multi-source bundle by its Source column in flat and structural lists. Source
+const description = linkedScenarioDescription(conceptText`Sort a ${conceptLink(bundleSource.id, "multi-source bundle")} by its Source column in flat and structural lists. Source
 names should remain separate from folders and stay visible when filtering to one source.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the flat list identifies each source separately from its folder.` },
-  sortSourcesInFlatList: { type: 'test', text: conceptText`Sort sources in the flat list.` },
-  reverseSourceOrder: { type: 'test', text: conceptText`Reverse the source order.` },
-  checkStructuralList: { type: 'test', text: conceptText`Check the structural list.` },
-  filterOneSource: { type: 'test', text: conceptText`Filter to one source.` },
+  setup: { type: 'setup', text: conceptText`The flat list identifies each ${conceptLink(bundleSource.id, "source")} separately from its folder.` },
+  sortSourcesInFlatList: { type: 'test', text: conceptText`Sort ${conceptLink(bundleSource.id, "sources")} in the flat list.` },
+  reverseSourceOrder: { type: 'test', text: conceptText`Reverse the ${conceptLink(bundleSource.id, "source order")}.` },
+  checkStructuralList: { type: 'test', text: conceptText`Check the ${conceptLink(bundleSource.id, "structural list")}.` },
+  filterOneSource: { type: 'test', text: conceptText`${conceptLink(filtersConcept.id, "Filter")} to one source.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '47643e99-1c78-4bf4-8431-3f8bc651479e' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, skipMeadowHomeStateCheck, checkpoint }) => {
@@ -32,7 +32,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '47643e99-1c7
     await sourceCommand(() => editor.expectListViewLocation('file:_mw_sources/source000001/Overview.md', 'notes', '/'));
     await sourceCommand(() => editor.expectListViewLocation('file:_mw_sources/source000002/Overview.md', 'research', '/'));
     await sourceCommand(() => editor.expectListViewLocation('file:_mw_sources/source000002/Same/Inside.md', 'research', 'Same'));
-    await sourceCommand(() => checkpoint("the flat list identifies each source separately from its folder"));
+    await sourceCommand(() => checkpoint(conceptText`the flat list identifies each ${conceptLink(bundleSource.id, "source")} separately from its folder`));
     return { editor };
   });
 
@@ -45,7 +45,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '47643e99-1c7
     ];
     await sourceCommand(() => editor.clickListSort('Source'));
     await sourceCommand(() => editor.expectListViewSourceOrder(ascendingSources, 'ascending'));
-    await sourceCommand(() => checkpoint("flat rows are sorted by ascending source name", { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`flat rows are sorted by ascending ${conceptLink(bundleSource.id, "source name")}`, { keyFrames: [bundleSource] }));
     return { ascendingSources };
   });
 
@@ -53,7 +53,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '47643e99-1c7
     await sourceCommand(() => editor.clickListSort('Source'));
     await sourceCommand(() => editor.expectListViewSourceOrder([...ascendingSources].reverse(), 'descending'));
 
-    await sourceCommand(() => checkpoint("flat rows are sorted by descending source name"));
+    await sourceCommand(() => checkpoint(conceptText`flat rows are sorted by descending ${conceptLink(bundleSource.id, "source name")}`));
   });
 
   await test.step(sections.steps.checkStructuralList, async () => {
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '47643e99-1c7
     await sourceCommand(() => editor.expectListViewSourceOrder(['—', 'notes', 'research', 'research'], 'ascending', 'selected-folders'));
     await sourceCommand(() => editor.expectListViewSourceOrder(outsideSources, 'ascending', 'outside'));
 
-    await sourceCommand(() => checkpoint("both structural groups sort by canonical source name", { keyFrames: [bundleSource, folderBundles] }));
+    await sourceCommand(() => checkpoint(conceptText`both structural groups sort by ${conceptLink(bundleSource.id, "canonical source name")}`, { keyFrames: [bundleSource, folderBundles] }));
   });
 
   await test.step(sections.steps.filterOneSource, async () => {
@@ -79,7 +79,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '47643e99-1c7
     await sourceCommand(() => filters.soloFolder('notes://'));
     await sourceCommand(() => editor.expectListViewSourceColumn(true));
     await sourceCommand(() => editor.expectListViewSourceOrder(Array<string>(5).fill('notes'), 'ascending'));
-    await sourceCommand(() => checkpoint("the source column stays visible when filtering a multi-source bundle"));
+    await sourceCommand(() => checkpoint(conceptText`the source column stays visible when filtering a ${conceptLink(bundleSource.id, "multi-source bundle")}`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

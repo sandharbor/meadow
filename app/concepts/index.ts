@@ -27,6 +27,7 @@ export * from "./contributions.js";
 
 export * from "./bundle/appAreas.js";
 export * from "./bundle/nodeIdentity.js";
+export * from "./bundle/nodeKinds.js";
 export * from "./bundle/bundles/concepts.js";
 export * from "./bundle/sourcing/concepts.js";
 export * from "./bundle/sourcing/proposedReview.js";
@@ -40,6 +41,7 @@ export * from "./runtime/concepts.js";
 export * from "./development/concepts.js";
 export * from "./development/proposedReviewTooling.js";
 
+import { nodeKindConcepts } from "./bundle/nodeKinds.js";
 import { bundleIdentityConcepts } from "./bundle/nodeIdentity.js";
 import { applicationConcepts } from "./application/concepts.js";
 import { appAreaConcepts } from "./bundle/appAreas.js";
@@ -60,6 +62,7 @@ import type { Workflow, WorkflowStep } from "./workflows.js";
 
 export const acceptanceConcepts = [
   ...bundleIdentityConcepts,
+  ...nodeKindConcepts,
   ...bundleCollectionConcepts,
   ...sourcingConcepts,
   ...proposedSourceReviewConcepts,

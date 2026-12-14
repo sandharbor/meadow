@@ -19,7 +19,7 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { PreviewPublishModal, ChangesTab, CustomizeTab } from "../src/run/pages/index.js";
 import { Workflows, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, customize, sourcesExport, openKnowledgeFormat, changesTab as changesTabDoc, git, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, bundleReview } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, customize, sourcesExport, openKnowledgeFormat, changesTab as changesTabDoc, git, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, bundleReview } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { MeadowHomeGit, seedTrackedAndLinkedFile } from "../src/run/utils/index.js";
 
@@ -41,21 +41,21 @@ test.use({
   },
 });
 
-const name = linkedScenarioName(conceptText`OKF: enable, inspect reserved rename indicator, save, export ZIP, and browse bundle index`);
+const name = linkedScenarioName(conceptText`${conceptLink(openKnowledgeFormat.id, "OKF")}: enable, inspect reserved rename indicator, save, export ZIP, and browse bundle index`);
 
-const description = linkedScenarioDescription(conceptText`Enable Open Knowledge Format and review its reserved-name changes. Save, export a ZIP,
+const description = linkedScenarioDescription(conceptText`Enable ${conceptLink(openKnowledgeFormat.id, "Open Knowledge Format")} and review its reserved-name changes. Save, export a ZIP,
 and browse the resulting bundle index.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: preview loaded.` },
-  configureSourcesKnowledgeExports: { type: 'test', text: conceptText`Configure sources and knowledge exports.` },
-  saveExportSettings: { type: 'test', text: conceptText`Save the export settings.` },
-  waitForPackageGeneration: { type: 'test', text: conceptText`Wait for package generation.` },
-  inspectReservedNameHandling: { type: 'test', text: conceptText`Inspect reserved-name handling.` },
-  reviewGeneratedFiles: { type: 'test', text: conceptText`Review the generated files.` },
-  saveGeneratedVersion: { type: 'test', text: conceptText`Save the generated version.` },
-  openReaderDownloadMenu: { type: 'test', text: conceptText`Open the reader download menu.` },
-  downloadKnowledgePackage: { type: 'test', text: conceptText`Download the knowledge package.` },
-  inspectBrowsePackage: { type: 'test', text: conceptText`Inspect and browse the package.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} loaded.` },
+  configureSourcesKnowledgeExports: { type: 'test', text: conceptText`Configure sources and knowledge ${conceptLink(openKnowledgeFormat.id, "exports")}.` },
+  saveExportSettings: { type: 'test', text: conceptText`Save the ${conceptLink(openKnowledgeFormat.id, "export")} settings.` },
+  waitForPackageGeneration: { type: 'test', text: conceptText`Wait for package ${conceptLink(bundleGeneration.id, "generation")}.` },
+  inspectReservedNameHandling: { type: 'test', text: conceptText`Inspect ${conceptLink(openKnowledgeFormat.id, "reserved-name handling")}.` },
+  reviewGeneratedFiles: { type: 'test', text: conceptText`Review the ${conceptLink(bundleGeneration.id, "generated")} files.` },
+  saveGeneratedVersion: { type: 'test', text: conceptText`Save the ${conceptLink(bundleGeneration.id, "generated")} version.` },
+  openReaderDownloadMenu: { type: 'test', text: conceptText`Open the ${conceptLink(openKnowledgeFormat.id, "reader download menu")}.` },
+  downloadKnowledgePackage: { type: 'test', text: conceptText`Download the ${conceptLink(openKnowledgeFormat.id, "knowledge package")}.` },
+  inspectBrowsePackage: { type: 'test', text: conceptText`Inspect and browse the ${conceptLink(openKnowledgeFormat.id, "package")}.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleReview], { subAreas: [customize, changesTabDoc] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-6325-4dad-879a-53665bd280c7' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
     await sourceCommand(() => wf.navigateToBigBundlePreview());
     const modal = new PreviewPublishModal(page, expect);
     const generatedBundle = modal.generatedBundle;
-    await sourceCommand(() => checkpoint("preview loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} loaded`));
     return { modal, generatedBundle };
   });
 
@@ -81,13 +81,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
     const okf = await sourceCommand(() => customizeTab.generationOptions.openOpenKnowledgeFormatSettings());
     await sourceCommand(() => okf.expectAutomaticLog(rootLogPageName, "root"));
     await sourceCommand(() => okf.chooseGeneratedIndex());
-    await sourceCommand(() => checkpoint("okf settings default to root log"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} settings default to root log`));
     return { customizeTab, okf };
   });
 
   await test.step(sections.steps.saveExportSettings, async () => {
     await sourceCommand(() => okf.save());
-    await sourceCommand(() => checkpoint("sources zip and okf enabled", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`sources zip and ${conceptLink(openKnowledgeFormat.id, "okf")} enabled`, { keyFrames: [customize] }));
   });
 
   const { changesTab } = await test.step(sections.steps.waitForPackageGeneration, async () => {
@@ -95,7 +95,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
     await sourceCommand(() => changesTab.waitForRegenerationComplete());
     await sourceCommand(() => addKeyFrame(sourcesExport));
     await sourceCommand(() => customizeTab.generationOptions.expectOpenKnowledgeFormatRenameIndicatorVisible(2));
-    await sourceCommand(() => checkpoint("okf generation complete with reserved rename indicator", { keyFrames: [openKnowledgeFormat] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} generation complete with reserved rename indicator`, { keyFrames: [openKnowledgeFormat] }));
     return { changesTab };
   });
 
@@ -107,7 +107,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
       "t001/log.md",
       "t001/log-original.md",
     ]));
-    await sourceCommand(() => checkpoint("okf reserved rename details"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} reserved rename details`));
   });
 
   await test.step(sections.steps.reviewGeneratedFiles, async () => {
@@ -118,14 +118,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
     await sourceCommand(() => changesTab.expandFolder("_mw_assets"));
     await sourceCommand(() => changesTab.expectFileInChanges("okf-download-manifest.json"));
     await sourceCommand(() => changesTab.expectFileInChanges("index-original.md"));
-    await sourceCommand(() => checkpoint("changes include okf files", { keyFrames: [changesTabDoc] }));
+    await sourceCommand(() => checkpoint(conceptText`changes include ${conceptLink(openKnowledgeFormat.id, "okf")} files`, { keyFrames: [changesTabDoc] }));
   });
 
   await test.step(sections.steps.saveGeneratedVersion, async () => {
     await sourceCommand(() => modal.clickBundlePreviewTab());
     await sourceCommand(() => modal.clickSaveChanges());
     await sourceCommand(() => modal.waitForSaveComplete());
-    await sourceCommand(() => checkpoint("save completed"));
+    await sourceCommand(() => checkpoint(conceptText`The version with the ${conceptLink(openKnowledgeFormat.id, "Open Knowledge Format")} package is saved.`));
   });
 
   await test.step(sections.steps.openReaderDownloadMenu, async () => {
@@ -140,7 +140,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
     await sourceCommand(() => generatedBundle.sources.openOkfMenuWithoutShiftingPage());
     await sourceCommand(() => generatedBundle.sources.dismissOkfMenu());
     await sourceCommand(() => generatedBundle.sources.openOkfMenu());
-    await sourceCommand(() => checkpoint("okf website package menu open"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} website package menu open`));
   });
 
   const { okfZipPath } = await test.step(sections.steps.downloadKnowledgePackage, async () => {
@@ -148,7 +148,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
     expect(download.suggestedFilename()).toBe("meadow-test-bundle-big-okf.zip");
     const okfZipPath = await sourceCommand(() => download.path());
     expect(okfZipPath).toBeTruthy();
-    await sourceCommand(() => checkpoint("okf zip downloaded from website button"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} zip downloaded from website button`));
     return { okfZipPath };
   });
 
@@ -161,7 +161,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0da48f7e-632
 
     await sourceCommand(() => generatedBundle.sources.openOkfBundleIndex());
     await sourceCommand(() => modal.expectPreviewIframeUrlContains("_mw_assets/cust/okf/bundle/index.md"));
-    await sourceCommand(() => checkpoint("okf bundle index browsed from website button"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} bundle index browsed from website button`));
   });
 
   void bigBundle;

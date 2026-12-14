@@ -17,23 +17,23 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { CustomizeTab, GeneratedBundle, PreviewPublishModal } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, bundle, scenarioSections, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle, smallBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`folder navigation defaults can be global or per bundle and reader choices stay isolated on one host`);
+const name = linkedScenarioName(conceptText`${conceptLink(customize.id, "folder navigation defaults")} can be global or per bundle and reader choices stay isolated on one host`);
 
-const description = linkedScenarioDescription(conceptText`Set global and per-bundle folder navigation defaults. Reader choices should persist for
+const description = linkedScenarioDescription(conceptText`Set global and per-${conceptLink(bundle.id, "bundle")} folder navigation defaults. Reader choices should persist for
 each bundle without leaking into another bundle on the same host.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: small bundle remembers the reader opening navigation.` },
-  checkAnotherBundleNoReaderPreference: { type: 'test', text: conceptText`Check another bundle with no reader preference.` },
-  reopenFirstBundle: { type: 'test', text: conceptText`Reopen the first bundle.` },
-  publisherChangingDefaultDoesNotOverrideReturning: { type: 'test', text: conceptText`A publisher changing the default does not override a returning reader.` },
-  checkNewReaderSession: { type: 'test', text: conceptText`Check a new reader session.` },
-  localPreviewsRequireReadOnlyAccessCookies: { type: 'test', text: conceptText`Local previews require read-only access cookies. Leave local storage empty so this browser still represents a first-time bundle reader.` },
-  verifyScenarioNewReaderReceivesBundleDefault: { type: 'test', text: conceptText`Verify the scenario: a new reader receives the bundle default while returning readers retain their choice.` },
+  setup: { type: 'setup', text: conceptText`Small ${conceptLink(bundle.id, "bundle")} remembers the reader opening navigation.` },
+  checkAnotherBundleNoReaderPreference: { type: 'test', text: conceptText`Check another ${conceptLink(bundle.id, "bundle")} with no reader preference.` },
+  reopenFirstBundle: { type: 'test', text: conceptText`Reopen the ${conceptLink(bundle.id, "first bundle")}.` },
+  publisherChangingDefaultDoesNotOverrideReturning: { type: 'test', text: conceptText`A publisher changing the default does not ${conceptLink(customize.id, "override")} a returning reader.` },
+  checkNewReaderSession: { type: 'test', text: conceptText`Check a ${conceptLink(customize.id, "new reader session")}.` },
+  localPreviewsRequireReadOnlyAccessCookies: { type: 'test', text: conceptText`Local previews require read-only access cookies. Leave local storage empty so this browser still represents a first-time ${conceptLink(bundle.id, "bundle")} reader.` },
+  verifyScenarioNewReaderReceivesBundleDefault: { type: 'test', text: conceptText`Check that a new reader receives the ${conceptLink(bundle.id, "bundle")} default while returning readers retain their choice.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed1db37f-0e07-43db-af7c-bda2a5d6fdee' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -59,7 +59,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed1db37f-0e0
     await sourceCommand(() => navigation.open());
     await sourceCommand(() => navigation.reload());
     await sourceCommand(() => navigation.expectOpen());
-    await sourceCommand(() => checkpoint('small bundle remembers the reader opening navigation'));
+    await sourceCommand(() => checkpoint(conceptText`small ${conceptLink(bundle.id, "bundle")} remembers the reader opening navigation`));
     return { workflows, modal, options, navigation };
   });
 
@@ -75,7 +75,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed1db37f-0e0
     await sourceCommand(() => navigation.expectOpen());
     const bigUrl = await sourceCommand(() => modal.generatedBundle.getUrl());
     await sourceCommand(() => navigation.close());
-    await sourceCommand(() => checkpoint('big bundle override opens navigation without borrowing the small bundle preference'));
+    await sourceCommand(() => checkpoint(conceptText`big bundle ${conceptLink(customize.id, "override")} opens navigation without borrowing the small bundle preference`));
     return { bigUrl };
   });
 
@@ -96,7 +96,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed1db37f-0e0
     await sourceCommand(() => options.openFolderNavigationSettings());
     await sourceCommand(() => options.expectFolderNavigationDefaults('open', 'closed'));
     await sourceCommand(() => options.cancelFolderNavigationSettings());
-    await sourceCommand(() => checkpoint('returning reader choice takes precedence over the new closed default', { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(customize.id, "returning reader choice")} takes precedence over the new closed default`, { keyFrames: [htmlGeneration] }));
   });
 
   const { newVisitor } = await test.step(sections.steps.checkNewReaderSession, async () => {
@@ -133,7 +133,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed1db37f-0e0
   await test.step(sections.steps.verifyScenarioNewReaderReceivesBundleDefault, async () => {
     void bigBundle;
     void smallBundle;
-    await sourceCommand(() => checkpoint("a new reader receives the bundle default while returning readers retain their choice"));
+    await sourceCommand(() => checkpoint(conceptText`a new reader receives the ${conceptLink(bundle.id, "bundle")} default while returning readers retain their choice`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

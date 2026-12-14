@@ -17,7 +17,7 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage, PreviewPublishModal } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles as bundlesArea, bundleReview } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, bundle, bundleCuration, bundleGeneration, scenarioSections, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles as bundlesArea, bundleReview } from "../../../concepts/index.js";
 import { exampleBundle } from "../src/bundle-docs/index.js";
 import { bundles } from "../../../concepts/index.js";
 
@@ -25,16 +25,16 @@ test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`add example bundle from empty state and preview it`);
+const name = linkedScenarioName(conceptText`add example bundle from empty state and ${conceptLink(previewBrowser.id, "preview")} it`);
 
-const description = linkedScenarioDescription(conceptText`Add the example bundle to an empty MeadowHome and generate its preview. The example
+const description = linkedScenarioDescription(conceptText`Add the example bundle to an empty MeadowHome and generate its ${conceptLink(previewBrowser.id, "preview")}. The example
 should open with its expected content.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: empty bundle list.` },
-  addExampleBundle: { type: 'test', text: conceptText`Add the example bundle.` },
-  waitForNavigationIntoExampleBundleEditor: { type: 'test', text: conceptText`Wait for navigation into the example bundle editor` },
-  previewBundle: { type: 'test', text: conceptText`Preview the bundle.` },
-  checkGeneratedHomePage: { type: 'test', text: conceptText`Check the generated home page.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundles.id, "Empty bundle list")}.` },
+  addExampleBundle: { type: 'test', text: conceptText`Add the ${conceptLink(bundle.id, "example bundle")}.` },
+  waitForNavigationIntoExampleBundleEditor: { type: 'test', text: conceptText`Wait for navigation into the example ${conceptLink(bundleCuration.id, "bundle editor")}.` },
+  previewBundle: { type: 'test', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} the bundle.` },
+  checkGeneratedHomePage: { type: 'test', text: conceptText`Check the ${conceptLink(bundleGeneration.id, "generated")} home page.` },
 });
 const areas = scenarioAreas([bundlesArea, bundleReview]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'a309795d-d7b8-4abd-8ca6-74c7f5ea2ea9' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -47,7 +47,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a309795d-d7b
 
     // Start at empty bundle list
     await sourceCommand(() => bundleList.goto());
-    await sourceCommand(() => checkpoint("empty bundle list"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundles.id, "empty bundle list")}`));
     return { bundleList, editor, previewModal };
   });
 
@@ -57,19 +57,19 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a309795d-d7b
 
   await test.step(sections.steps.waitForNavigationIntoExampleBundleEditor, async () => {
     await sourceCommand(() => editor.waitForLoad("example-bundle"));
-    await sourceCommand(() => checkpoint("example bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`example ${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
   });
 
   await test.step(sections.steps.previewBundle, async () => {
     await sourceCommand(() => editor.clickPreview());
     await sourceCommand(() => previewModal.waitForPreviewComplete());
     await sourceCommand(() => previewModal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint("preview complete"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} complete`));
   });
 
   await test.step(sections.steps.checkGeneratedHomePage, async () => {
     await sourceCommand(() => previewModal.expectPreviewIframeHeading("Notable Mental Models"));
-    await sourceCommand(() => checkpoint("example bundle preview visible", { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`example bundle ${conceptLink(previewBrowser.id, "preview")} visible`, { keyFrames: [htmlGeneration] }));
   });
 
   void exampleBundle;

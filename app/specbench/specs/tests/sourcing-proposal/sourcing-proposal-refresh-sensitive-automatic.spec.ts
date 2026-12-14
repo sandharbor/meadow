@@ -7,20 +7,20 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { scenarioSections, pendingProposalRevalidation, sourceChangesDuringReview, sourceReviewSensitivity, sensitive, filterSensitivity, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { conceptLink, scenarioSections, pendingProposalRevalidation, sourceChangesDuringReview, sourceReviewSensitivity, sensitive, filterSensitivity, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
 import { scenarioDesignPressures, preventAccidentalSharing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Refreshing source material stops tracking additions that become sensitive`);
+const name = linkedScenarioName(conceptText`${conceptLink(pendingProposalRevalidation.id, "Refreshing")} source material stops tracking additions that become ${conceptLink(sensitive.id, "sensitive")}`);
 
-const description = linkedScenarioDescription(conceptText`Review additions that Track added pages tracks, then refresh after their content starts matching sensitivity policy. The
+const description = linkedScenarioDescription(conceptText`Review additions that Track added pages tracks, then ${conceptLink(pendingProposalRevalidation.id, "refresh")} after their content starts matching ${conceptLink(sensitive.id, "sensitivity")} policy. The
 newly sensitive additions become untracked without requiring explicit confirmation, and are listed as skipped.
 Checkpoints preserve the pending decisions and their current sensitivity evidence.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: safe additions are tracked by Track added pages.` },
-  refreshIncorporatesChangedBytesRevalidatesExistingTracking: { type: 'test', text: conceptText`Refresh incorporates changed bytes and revalidates the existing tracking decisions.` },
+  setup: { type: 'setup', text: conceptText`Safe additions are ${conceptLink(tracking.id, "tracked")} by Track added pages.` },
+  refreshIncorporatesChangedBytesRevalidatesExistingTracking: { type: 'test', text: conceptText`${conceptLink(pendingProposalRevalidation.id, "Refresh")} incorporates changed bytes and revalidates the existing tracking decisions.` },
 });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '63b363d7-248
     }
     for (const name of ['Safe One', 'Safe Two']) expect(proposal.current.tracking[`file:Additions/${name}.md`]).toMatchObject({ track: true, origin: 'additions' });
     const captured = proposal.current.candidateSnapshotId;
-    await sourceCommand(() => checkpoint('safe additions are tracked by Track added pages'));
+    await sourceCommand(() => checkpoint(conceptText`safe additions are ${conceptLink(tracking.id, "tracked")} by Track added pages`));
     return { editor, sourcing, proposal, filters, captured };
   });
 
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '63b363d7-248
     }
     await sourceCommand(() => sourcing.expectNoTrackingConfirmations());
     await sourceCommand(() => expect(sourcing.root.getByTestId('track-additions-sensitive')).toContainText('sensitive skipped'));
-    await sourceCommand(() => checkpoint('newly sensitive additions are untracked without an explicit-choice confirmation', { keyFrames: [sourceReviewSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`newly ${conceptLink(sensitive.id, "sensitive additions")} are untracked without an explicit-choice confirmation`, { keyFrames: [sourceReviewSensitivity] }));
     await sourceCommand(() => sourcing.accept());
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
     expect(nodeConfig.findNode({ bundleNodeName: 'Safe One' })).toBeUndefined();
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '63b363d7-248
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe One'));
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe Two'));
     await sourceCommand(() => filters.expectFilterVisible('Restricted review material'));
-    await sourceCommand(() => checkpoint('accepted curation contains the reviewed material and the resolved tracking choices'));
+    await sourceCommand(() => checkpoint(conceptText`accepted curation contains the reviewed material and the resolved ${conceptLink(sourceReviewSensitivity.id, "tracking choices")}`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md', 'source_graphs/sourcing-review-data/Additions/Safe One.md', 'source_graphs/sourcing-review-data/Additions/Safe Two.md'] }));

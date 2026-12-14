@@ -21,7 +21,7 @@ import {
   PreviewPublishModal,
 } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 const NORMALIZATION_HOOK_SOURCE = `function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
@@ -67,20 +67,20 @@ async function navigateWithFolderNavigationHydrationPaused(
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`generated-bundle folder navigation uses normalized filenames and persists its UI state`);
+const name = linkedScenarioName(conceptText`generated-bundle ${conceptLink(htmlGeneration.id, "folder navigation")} uses normalized filenames and persists its UI state`);
 
-const description = linkedScenarioDescription(conceptText`Browse generated pages through the folder navigation. Check normalized filenames and
+const description = linkedScenarioDescription(conceptText`Browse ${conceptLink(htmlGeneration.id, "generated pages")} through the folder navigation. Check normalized filenames and
 persistence of the reader's navigation settings.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: mobile generated bundle header without breadcrumbs.` },
-  openInspectFolderTree: { type: 'test', text: conceptText`Open and inspect the folder tree.` },
-  directFilesInEachFolderAreSorted: { type: 'test', text: conceptText`Direct files in each folder are sorted by their normalized filenames, and clicking one navigates to that generated file.` },
-  navigateBeforeFolderTreeFinishesLoadingHold: { type: 'test', text: conceptText`Navigate before the folder tree finishes loading. Hold the deferred data script during navigation. The external controller has already applied persisted state, but DOM hydration cannot start yet.` },
-  reloadSelectedPage: { type: 'test', text: conceptText`Reload the selected page.` },
-  closeNavigationPanelExplicitCloseAlsoApplied: { type: 'test', text: conceptText`Close the navigation panel. An explicit close is also applied before hydration on the next generated page, then remains durable across refreshes.` },
-  navigatePanelClosed: { type: 'test', text: conceptText`Navigate with the panel closed.` },
-  checkMobileHeaderReopenCustomizePanelExercise: { type: 'test', text: conceptText`Check the mobile header. Reopen the Customize panel to exercise the mobile layout on a child page. The controls share one row, breadcrumbs sit beneath without overlap, and selecting a page closes the overlay before the next page loads.` },
-  selectPageMobileNavigation: { type: 'test', text: conceptText`Select a page from mobile navigation.` },
+  setup: { type: 'setup', text: conceptText`Mobile ${conceptLink(bundleGeneration.id, "generated")} bundle header without breadcrumbs.` },
+  openInspectFolderTree: { type: 'test', text: conceptText`Open and inspect the ${conceptLink(htmlGeneration.id, "folder tree")}.` },
+  directFilesInEachFolderAreSorted: { type: 'test', text: conceptText`Direct files in each folder are sorted by their normalized filenames, and clicking one navigates to that ${conceptLink(htmlGeneration.id, "generated file")}.` },
+  navigateBeforeFolderTreeFinishesLoadingHold: { type: 'test', text: conceptText`Navigate before the ${conceptLink(htmlGeneration.id, "folder tree")} finishes loading. Hold the deferred data script during navigation. The external controller has already applied persisted state, but DOM hydration cannot start yet.` },
+  reloadSelectedPage: { type: 'test', text: conceptText`Reload the ${conceptLink(htmlGeneration.id, "selected page")}.` },
+  closeNavigationPanelExplicitCloseAlsoApplied: { type: 'test', text: conceptText`Close the navigation panel. An explicit close is also applied before hydration on the next ${conceptLink(htmlGeneration.id, "generated page")}, then remains durable across refreshes.` },
+  navigatePanelClosed: { type: 'test', text: conceptText`Navigate with the ${conceptLink(htmlGeneration.id, "panel")} closed.` },
+  checkMobileHeaderReopenCustomizePanelExercise: { type: 'test', text: conceptText`Check the mobile header. Reopen the ${conceptLink(customize.id, "Customize")} panel to exercise the mobile layout on a child page. The controls share one row, breadcrumbs sit beneath without overlap, and selecting a page closes the overlay before the next page loads.` },
+  selectPageMobileNavigation: { type: 'test', text: conceptText`Select a page from ${conceptLink(htmlGeneration.id, "mobile navigation")}.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc5-469e-b131-ee051d4de4b4' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -133,7 +133,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
     await sourceCommand(() => folderNavigation.close());
     await sourceCommand(() => folderNavigation.expectMobileHeaderControlsAligned());
     await sourceCommand(() => folderNavigation.expectNoBreadcrumbs());
-    await sourceCommand(() => checkpoint("mobile generated bundle header without breadcrumbs", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`mobile ${conceptLink(bundleGeneration.id, "generated")} bundle header without breadcrumbs`, { keyFrames: [customize] }));
     return { modal, generatedBundle, folderNavigation };
   });
 
@@ -150,7 +150,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
       "normalized t001 ---- child 1.html",
       "normalized t001 ---- child 3 in same dir as child 1.html",
     ]));
-    await sourceCommand(() => checkpoint("normalized folder navigation open and sorted"));
+    await sourceCommand(() => checkpoint(conceptText`normalized ${conceptLink(htmlGeneration.id, "folder navigation")} open and sorted`));
   });
 
   await test.step(sections.steps.navigateBeforeFolderTreeFinishesLoadingHold, async () => {
@@ -167,7 +167,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
     ));
     await sourceCommand(() => generatedBundle.expectHeading("normalized t001 ---- child 1"));
     await sourceCommand(() => folderNavigation.expectSelectedFile("normalized t001 ---- child 1.html"));
-    await sourceCommand(() => checkpoint("folder navigation selected page", { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(htmlGeneration.id, "folder navigation")} selected page`, { keyFrames: [htmlGeneration] }));
   });
 
   await test.step(sections.steps.reloadSelectedPage, async () => {
@@ -175,13 +175,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
     await sourceCommand(() => folderNavigation.expectOpen());
     await sourceCommand(() => folderNavigation.expectFolderOpen("t001"));
     await sourceCommand(() => folderNavigation.expectSelectedFile("normalized t001 ---- child 1.html"));
-    await sourceCommand(() => checkpoint("folder and sidebar remain open after refresh"));
+    await sourceCommand(() => checkpoint(conceptText`folder and ${conceptLink(htmlGeneration.id, "sidebar")} remain open after refresh`));
   });
 
   await test.step(sections.steps.closeNavigationPanelExplicitCloseAlsoApplied, async () => {
     await sourceCommand(() => folderNavigation.close());
     await sourceCommand(() => folderNavigation.expectDesktopTriggerFixedAtViewportEdge());
-    await sourceCommand(() => checkpoint("desktop folder navigation trigger at viewport edge"));
+    await sourceCommand(() => checkpoint(conceptText`desktop ${conceptLink(htmlGeneration.id, "folder navigation")} trigger at viewport edge`));
   });
 
   await test.step(sections.steps.navigatePanelClosed, async () => {
@@ -208,14 +208,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
     await sourceCommand(() => folderNavigation.expectSelectedFile(
       "normalized t001 ---- child 3 in same dir as child 1.html",
     ));
-    await sourceCommand(() => checkpoint("folder navigation remains closed after refresh"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(htmlGeneration.id, "folder navigation")} remains closed after refresh`));
   });
 
   await test.step(sections.steps.checkMobileHeaderReopenCustomizePanelExercise, async () => {
     await sourceCommand(() => modal.openCustomizeSidebar());
     await sourceCommand(() => folderNavigation.expectMobileHeaderControlsAligned());
     await sourceCommand(() => folderNavigation.expectBreadcrumbsBelowHeaderControls());
-    await sourceCommand(() => checkpoint("mobile generated bundle header with breadcrumbs"));
+    await sourceCommand(() => checkpoint(conceptText`mobile ${conceptLink(bundleGeneration.id, "generated")} bundle header with breadcrumbs`));
   });
 
   await test.step(sections.steps.selectPageMobileNavigation, async () => {
@@ -228,7 +228,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
     await sourceCommand(() => generatedBundle.expectHeading("normalized t001 ---- child 1"));
     await sourceCommand(() => folderNavigation.expectClosed());
     await sourceCommand(() => folderNavigation.expectSelectedFile("normalized t001 ---- child 1.html"));
-    await sourceCommand(() => checkpoint("mobile folder navigation closes after page selection"));
+    await sourceCommand(() => checkpoint(conceptText`mobile ${conceptLink(htmlGeneration.id, "folder navigation")} closes after page selection`));
   });
 
   void bigBundle;

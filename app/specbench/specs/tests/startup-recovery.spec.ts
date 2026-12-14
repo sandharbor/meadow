@@ -16,7 +16,7 @@ limitations under the License.
 
 import type { StartupFailureDiagnostic } from '../../../contracts/types/shared/app-shell/startupRecovery.js';
 import { renderStartupRecoveryHtml } from '../../../shared_code/utils/startupRecoveryHtml.js';
-import { scenarioSections, callout, startupRecovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
+import { conceptLink, meadowHome, migration, scenarioSections, callout, startupRecovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
 import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ fixtureHome: 'home_fixture_minimal' });
@@ -36,14 +36,14 @@ const commonDiagnostic: Omit<StartupFailureDiagnostic, 'category' | 'title' | 's
   checkpointAvailable: false,
 };
 
-const name = linkedScenarioName(conceptText`Startup recovery surfaces remain actionable and secret-free`);
+const name = linkedScenarioName(conceptText`${conceptLink(startupRecovery.id, "Startup recovery")} surfaces remain actionable and secret-free`);
 
-const description = linkedScenarioDescription(conceptText`Exercise startup failure and recovery states. The screens should offer actionable
+const description = linkedScenarioDescription(conceptText`Exercise ${conceptLink(startupRecovery.id, "startup")} failure and recovery states. The screens should offer actionable
 choices without exposing secrets.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: invalid bootstrap recovery screen.` },
-  checkUnsupportedHomeFormat: { type: 'test', text: conceptText`Check an unsupported Home format.` },
-  checkIncompleteMigration: { type: 'test', text: conceptText`Check an incomplete migration.` },
+  setup: { type: 'setup', text: conceptText`Invalid bootstrap ${conceptLink(startupRecovery.id, "recovery")} screen.` },
+  checkUnsupportedHomeFormat: { type: 'test', text: conceptText`Check an unsupported ${conceptLink(meadowHome.id, "Home format")}.` },
+  checkIncompleteMigration: { type: 'test', text: conceptText`Check an incomplete ${conceptLink(migration.id, "migration")}.` },
 });
 const areas = scenarioAreas([]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'f367e5cb-e72f-4b64-b120-ba1012226a1b' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -73,7 +73,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f367e5cb-e72
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Restore verified checkpoint' })).toHaveCount(0));
     await sourceCommand(() => page.evaluate(() => window.scrollTo(0, 0)));
     await sourceCommand(() => expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0));
-    await sourceCommand(() => checkpoint('invalid bootstrap recovery screen', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`invalid bootstrap ${conceptLink(startupRecovery.id, "recovery")} screen`, { keyFrames: [startupRecovery, callout] }));
     return { show };
   });
 
@@ -89,7 +89,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f367e5cb-e72
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Show this Home' })).toBeVisible());
     await sourceCommand(() => page.evaluate(() => window.scrollTo(0, 0)));
     await sourceCommand(() => expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0));
-    await sourceCommand(() => checkpoint('unsupported Home recovery screen', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`unsupported Home ${conceptLink(startupRecovery.id, "recovery")} screen`, { keyFrames: [startupRecovery, callout] }));
   });
 
   await test.step(sections.steps.checkIncompleteMigration, async () => {
@@ -110,7 +110,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f367e5cb-e72
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Restore verified checkpoint' })).toHaveCount(0));
     await sourceCommand(() => page.evaluate(() => window.scrollTo(0, 0)));
     await sourceCommand(() => expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0));
-    await sourceCommand(() => checkpoint('incomplete migration recovery screen', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`incomplete migration ${conceptLink(startupRecovery.id, "recovery")} screen`, { keyFrames: [startupRecovery, callout] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

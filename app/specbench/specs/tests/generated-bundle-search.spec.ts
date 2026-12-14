@@ -24,22 +24,22 @@ import {
   PreviewPublishModal,
 } from "../src/run/pages/index.js";
 import { Bundle, Workflows } from "../src/run/workflows.js";
-import { scenarioSections, customize, generatedBundleSearch, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, htmlGeneration, scenarioSections, customize, generatedBundleSearch, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`generated bundle search finds titles and contents, navigates, and can be disabled`);
+const name = linkedScenarioName(conceptText`${conceptLink(generatedBundleSearch.id, "generated bundle search")} finds titles and contents, navigates, and can be disabled`);
 
-const description = linkedScenarioDescription(conceptText`Search generated page titles and content, then follow a result. Disable search and
+const description = linkedScenarioDescription(conceptText`Search ${conceptLink(bundleGeneration.id, "generated")} page titles and content, then follow a result. Disable search and
 verify that the generated bundle removes the search controls.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: generated bundle search and sources controls align.` },
-  searchByPageTitle: { type: 'test', text: conceptText`Search by page title.` },
-  followTitleResultSearchContent: { type: 'test', text: conceptText`Follow the title result and search content.` },
-  followContentResult: { type: 'test', text: conceptText`Follow the content result.` },
-  checkSearchWhenOpenedDiskSameScript: { type: 'test', text: conceptText`Check search when opened from disk. The same script-shard loader works when the self-contained HTML is opened directly from disk, without an HTTP server.` },
-  fetchThroughActiveBrowserPageSoChromium: { type: 'test', text: conceptText`Fetch through the active browser page so Chromium owns stale keep-alive recovery. Playwright's APIRequestContext can reuse an idle proxy socket here and surface a sporadic ECONNRESET instead of retrying this safe GET.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(generatedBundleSearch.id, "Generated bundle search")} and sources controls align.` },
+  searchByPageTitle: { type: 'test', text: conceptText`${conceptLink(generatedBundleSearch.id, "Search")} by page title.` },
+  followTitleResultSearchContent: { type: 'test', text: conceptText`Follow the ${conceptLink(generatedBundleSearch.id, "title result")} and search content.` },
+  followContentResult: { type: 'test', text: conceptText`Follow the ${conceptLink(generatedBundleSearch.id, "content result")}.` },
+  checkSearchWhenOpenedDiskSameScript: { type: 'test', text: conceptText`Check search when opened from disk. The same script-shard loader works when the self-contained ${conceptLink(htmlGeneration.id, "HTML")} is opened directly from disk, without an HTTP server.` },
+  fetchThroughActiveBrowserPageSoChromium: { type: 'test', text: conceptText`Check ${conceptLink(generatedBundleSearch.id, "generated bundle search")} in a local file, then disable search and inspect the changes.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize, generatedBundleSearch] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'becacc26-9e46-40a8-98b7-701c607af0f7' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -58,7 +58,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'becacc26-9e4
     await sourceCommand(() => modal.openCustomizeSidebar());
     await sourceCommand(() => customizeTab.generationOptions.enableSourcesExport());
     await sourceCommand(() => generatedBundle.search.expectSameHeightAsSources());
-    await sourceCommand(() => checkpoint("generated bundle search and sources controls align"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(generatedBundleSearch.id, "generated bundle search")} and sources controls align`));
     return { modal, generatedBundle, customizeTab };
   });
 
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'becacc26-9e4
       "t021 ---- inlink gap",
       "t021 ---- outlink gap",
     ]));
-    await sourceCommand(() => checkpoint("generated bundle title search results", { keyFrames: [generatedBundleSearch] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleGeneration.id, "generated")} bundle title search results`, { keyFrames: [generatedBundleSearch] }));
   });
 
   await test.step(sections.steps.followTitleResultSearchContent, async () => {
@@ -83,13 +83,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'becacc26-9e4
       "t006 - embedded media",
       "Animated GIF",
     ));
-    await sourceCommand(() => checkpoint("generated bundle content search results"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleGeneration.id, "generated")} bundle content search results`));
   });
 
   await test.step(sections.steps.followContentResult, async () => {
     await sourceCommand(() => generatedBundle.search.clickResult("content", "t006 - embedded media"));
     await sourceCommand(() => generatedBundle.expectHeading("t006 - embedded media"));
-    await sourceCommand(() => checkpoint("navigated from generated bundle search"));
+    await sourceCommand(() => checkpoint(conceptText`navigated from ${conceptLink(generatedBundleSearch.id, "generated bundle search")}`));
   });
 
   const { localPage } = await test.step(sections.steps.checkSearchWhenOpenedDiskSameScript, async () => {
@@ -138,7 +138,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'becacc26-9e4
     const changesTab = new ChangesTab(page, expect);
     await sourceCommand(() => changesTab.waitForRegenerationComplete());
     await sourceCommand(() => generatedBundle.search.expectUnavailable());
-    await sourceCommand(() => checkpoint("generated bundle search disabled", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(generatedBundleSearch.id, "generated bundle search")} disabled`, { keyFrames: [customize] }));
   });
 
   void bigBundle;

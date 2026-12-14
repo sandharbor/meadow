@@ -17,7 +17,7 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { Workflows } from "../src/run/workflows.js";
 import { BundleEditorPage, PreviewPublishModal } from "../src/run/pages/index.js";
-import { scenarioSections, excalidraw, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, svg, tracking, scenarioSections, excalidraw, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
@@ -34,26 +34,26 @@ test.use({ trackBigBundleExcalidrawPages: true });
  *   3. Clicking the embed takes the reader to the standalone Excalidraw HTML
  *      page where the drawing renders at full size.
  */
-const name = linkedScenarioName(conceptText`excalidraw thumbnail in list view, embedded in preview, and standalone page`);
+const name = linkedScenarioName(conceptText`${conceptLink(excalidraw.id, "excalidraw")} thumbnail in list view, embedded in preview, and standalone page`);
 
-const description = linkedScenarioDescription(conceptText`Inspect an Excalidraw thumbnail in the list, then view the drawing embedded and on its
+const description = linkedScenarioDescription(conceptText`Inspect an ${conceptLink(excalidraw.id, "Excalidraw")} thumbnail in the list, then view the drawing embedded and on its
 own. All three representations should render correctly.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Excalidraw's exportToSvg tries to use a Web Worker for font subsetting; our vendor bundle doesn't define a Worker URL (we don't need worker-based font subsetting for read-only rendering), so it logs an expected error and falls back to the main thread. The fallback works fine and the drawings render correctly — suppress this expected log noise.` },
-  inspectDrawingThumbnailFindExcalidrawRowBig: { type: 'test', text: conceptText`Inspect the drawing thumbnail. Find the excalidraw row. The big bundle also has a same-title \`.svg\` page (\`t006 --- meadow-flower.svg\`); narrow on the file-type cell to pick the excalidraw entry specifically. The list-view thumbnail renders lazily on intersection — scroll it in. First fetch + lz-string decompress + exportToSvg can take a couple of seconds the first time the vendor bundle loads.` },
-  openHoverPreviewHoverThumbnailTriggerHover: { type: 'test', text: conceptText`Open the hover preview. Hover the thumbnail to trigger the hover-preview popup. The popup is a fixed-position div outside the row; we don't bind to it directly — the keyframe screenshot captures it, and we just give it a moment to render.` },
-  previewBundle: { type: 'test', text: conceptText`Preview the bundle.` },
-  openBundlePreview: { type: 'test', text: conceptText`Open the bundle preview.` },
-  openPageContainingDrawing: { type: 'test', text: conceptText`Open the page containing the drawing.` },
-  scrollEmbedIntoViewItSNear: { type: 'test', text: conceptText`Scroll the embed into view (it's near the bottom of the page) so the client renderer kicks in if it hadn't already. Wait for the SVG to land inside the embed placeholder.` },
-  inspectDirectedDrawingLinks: { type: 'test', text: conceptText`Inspect the directed drawing links.` },
-  openDrawingFullscreen: { type: 'test', text: conceptText`Open the drawing fullscreen.` },
-  followDirectedDrawingLink: { type: 'test', text: conceptText`Follow a directed drawing link.` },
-  openStandaloneDrawing: { type: 'test', text: conceptText`Open the standalone drawing.` },
-  clickEmbedThumbnailItSLinkStandalone: { type: 'test', text: conceptText`Click the embed thumbnail — it's an \`<a>\` link to the standalone page.` },
-  waitForStandalonePageSDrawingRender: { type: 'test', text: conceptText`Wait for the standalone page's drawing to render.` },
-  followTrackedImageLink: { type: 'test', text: conceptText`Follow the tracked image link.` },
-  checkDrawingLinksInNewTabs: { type: 'test', text: conceptText`Check drawing links in new tabs.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(excalidraw.id, "Excalidraw")}'s exportToSvg tries to use a Web Worker for font subsetting; our vendor bundle doesn't define a Worker URL (we don't need worker-based font subsetting for read-only rendering), so it logs an expected error and falls back to the main thread. The fallback works fine and the drawings render correctly — suppress this expected log noise.` },
+  inspectDrawingThumbnailFindExcalidrawRowBig: { type: 'test', text: conceptText`Inspect the drawing thumbnail. Find the ${conceptLink(excalidraw.id, "excalidraw")} row. The big bundle also has a same-title \`.svg\` page (\`t006 --- meadow-flower.svg\`); narrow on the file-type cell to pick the excalidraw entry specifically. The list-view thumbnail renders lazily on intersection — scroll it in. First fetch + lz-string decompress + exportToSvg can take a couple of seconds the first time the vendor bundle loads.` },
+  openHoverPreviewHoverThumbnailTriggerHover: { type: 'test', text: conceptText`Open the hover ${conceptLink(previewBrowser.id, "preview")}. Hover the thumbnail to trigger the hover-preview popup. The popup is a fixed-position div outside the row; we don't bind to it directly — the keyframe screenshot captures it, and we just give it a moment to render.` },
+  previewBundle: { type: 'test', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} the bundle.` },
+  openBundlePreview: { type: 'test', text: conceptText`Open the bundle ${conceptLink(previewBrowser.id, "preview")}.` },
+  openPageContainingDrawing: { type: 'test', text: conceptText`Open the page containing the ${conceptLink(excalidraw.id, "drawing")}.` },
+  scrollEmbedIntoViewItSNear: { type: 'test', text: conceptText`Scroll the embed into view (it's near the bottom of the page) so the client renderer kicks in if it hadn't already. Wait for the ${conceptLink(svg.id, "SVG")} to land inside the embed placeholder.` },
+  inspectDirectedDrawingLinks: { type: 'test', text: conceptText`Inspect the ${conceptLink(excalidraw.id, "directed drawing links")}.` },
+  openDrawingFullscreen: { type: 'test', text: conceptText`Open the ${conceptLink(excalidraw.id, "drawing")} fullscreen.` },
+  followDirectedDrawingLink: { type: 'test', text: conceptText`Follow a ${conceptLink(excalidraw.id, "directed drawing link")}.` },
+  openStandaloneDrawing: { type: 'test', text: conceptText`Open the ${conceptLink(excalidraw.id, "standalone drawing")}.` },
+  clickEmbedThumbnailItSLinkStandalone: { type: 'test', text: conceptText`Click the ${conceptLink(excalidraw.id, "embed thumbnail")} — it's an \`<a>\` link to the standalone page.` },
+  waitForStandalonePageSDrawingRender: { type: 'test', text: conceptText`Wait for the standalone page's ${conceptLink(excalidraw.id, "drawing")} to render.` },
+  followTrackedImageLink: { type: 'test', text: conceptText`Follow the ${conceptLink(tracking.id, "tracked")} image link.` },
+  checkDrawingLinksInNewTabs: { type: 'test', text: conceptText`Check ${conceptLink(excalidraw.id, "drawing links")} in new tabs.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a7-4fba-96e2-3d1b28ea265f' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -80,7 +80,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
 
     await sourceCommand(() => wf.navigateToBigBundle());
     await sourceCommand(() => editor.switchToListView());
-    await sourceCommand(() => checkpoint("list view loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "list view")} loaded`));
     return { releaseWorkerWarning, releaseFontWarning, editor, modal, generatedBundle };
   });
 
@@ -89,13 +89,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
       "t006 --- meadow-flower",
       "excalidraw",
     ));
-    await sourceCommand(() => checkpoint("excalidraw thumbnail rendered inline in list view"));
+    await sourceCommand(() => checkpoint(conceptText`excalidraw thumbnail rendered inline in ${conceptLink(bundleCuration.id, "list view")}`));
   });
 
   await test.step(sections.steps.openHoverPreviewHoverThumbnailTriggerHover, async () => {
     await sourceCommand(() => editor.hoverListViewThumbnail("t006 --- meadow-flower", "excalidraw"));
     await sourceCommand(() => page.waitForTimeout(750));
-    await sourceCommand(() => checkpoint("excalidraw hover preview visible", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(excalidraw.id, "excalidraw")} hover preview visible`, { keyFrames: [excalidraw] }));
   });
 
   await test.step(sections.steps.previewBundle, async () => {
@@ -106,7 +106,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
     await sourceCommand(() => editor.clickPreview());
     await sourceCommand(() => modal.waitForPreviewComplete());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint("preview modal opened"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} modal opened`));
   });
 
   await test.step(sections.steps.openPageContainingDrawing, async () => {
@@ -141,7 +141,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
 
   await test.step(sections.steps.scrollEmbedIntoViewItSNear, async () => {
     await sourceCommand(() => generatedBundle.excalidraw.expectEmbedVisible());
-    await sourceCommand(() => checkpoint("excalidraw drawing rendered inline in preview page", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(excalidraw.id, "excalidraw drawing")} rendered inline in preview page`, { keyFrames: [excalidraw] }));
   });
 
   const { directedDrawingHref } = await test.step(sections.steps.inspectDirectedDrawingLinks, async () => {
@@ -156,14 +156,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
     await sourceCommand(() => generatedBundle.excalidraw.expectDirectedDrawingLink(directedNonTextHref));
     await sourceCommand(() => generatedBundle.excalidraw.expectDirectedDrawingLink(directedSunflowerHref));
     await sourceCommand(() => generatedBundle.excalidraw.expectDirectedStandaloneLinkAbsent());
-    await sourceCommand(() => checkpoint("directed excalidraw embed rendered with live links", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`directed ${conceptLink(excalidraw.id, "excalidraw")} embed rendered with live links`, { keyFrames: [excalidraw] }));
     return { directedDrawingHref };
   });
 
   await test.step(sections.steps.openDrawingFullscreen, async () => {
     await sourceCommand(() => generatedBundle.excalidraw.openDirectedFullscreen());
     await sourceCommand(() => page.waitForTimeout(750));
-    await sourceCommand(() => checkpoint("directed excalidraw embed fullscreen open", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`directed ${conceptLink(excalidraw.id, "excalidraw")} embed fullscreen open`, { keyFrames: [excalidraw] }));
   });
 
   await test.step(sections.steps.followDirectedDrawingLink, async () => {
@@ -171,7 +171,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
 
     await sourceCommand(() => generatedBundle.excalidraw.clickDirectedDrawingLink(directedDrawingHref));
     await sourceCommand(() => generatedBundle.expectHeading("t006 --- linked-from-excalidraw"));
-    await sourceCommand(() => checkpoint("directed excalidraw embed link opened target", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`directed ${conceptLink(excalidraw.id, "excalidraw")} embed link opened target`, { keyFrames: [excalidraw] }));
   });
 
   await test.step(sections.steps.openStandaloneDrawing, async () => {
@@ -186,7 +186,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
 
   await test.step(sections.steps.waitForStandalonePageSDrawingRender, async () => {
     await sourceCommand(() => generatedBundle.excalidraw.expectStandaloneDrawingVisible());
-    await sourceCommand(() => checkpoint("standalone excalidraw page with full drawing", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`standalone ${conceptLink(excalidraw.id, "excalidraw")} page with full drawing`, { keyFrames: [excalidraw] }));
   });
 
   const { standaloneDrawingHref, nonTextElementHref } = await test.step(sections.steps.followTrackedImageLink, async () => {
@@ -209,7 +209,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
     await sourceCommand(() => generatedBundle.expectHeading(
       "page linked from tracked sunflower image in Excalidraw",
     ));
-    await sourceCommand(() => checkpoint("standalone excalidraw tracked image link opened target", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`standalone ${conceptLink(excalidraw.id, "excalidraw")} tracked image link opened target`, { keyFrames: [excalidraw] }));
     return { standaloneDrawingHref, nonTextElementHref };
   });
 
@@ -247,7 +247,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5cc5229f-f7a
     releaseFontWarning();
     void bigBundle;
 
-    await sourceCommand(() => checkpoint("drawing links open the expected pages in both the same tab and new tabs"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(excalidraw.id, "drawing links")} open the expected pages in both the same tab and new tabs`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

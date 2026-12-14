@@ -3,21 +3,21 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleEditorPage, FilterPanelComponent } from '../src/run/pages/index.js';
 import { Workflows } from '../src/run/workflows.js';
-import { scenarioSections, filters, filterSensitivity, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from '../../../concepts/index.js';
+import { conceptLink, sensitive, scenarioSections, filters, filterSensitivity, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from '../../../concepts/index.js';
 import { bigBundle } from '../src/bundle-docs/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Adding Highlight to a saved sensitivity filter immediately highlights its matching nodes`);
-const description = linkedScenarioDescription(conceptText`In Big, save a custom filter that marks matching nodes sensitive. Reopen the filter,
+const name = linkedScenarioName(conceptText`Adding Highlight to a saved sensitivity ${conceptLink(filters.id, "filter")} immediately highlights its matching nodes`);
+const description = linkedScenarioDescription(conceptText`In Big, save a ${conceptLink(filters.id, "custom filter")} that marks matching nodes sensitive. Reopen the filter,
 add a Highlight action, and save again. The matching nodes should immediately show highlight rings
 while retaining their sensitivity.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: Big is ready to create a sensitivity filter.` },
-  saveSensitivityOnlyFilterInspectSevenMatching: { type: 'test', text: conceptText`Save a sensitivity-only filter and inspect its seven matching nodes.` },
-  deferTrackingReviewOpenedBySensitivityPolicy: { type: 'test', text: conceptText`Defer the tracking review opened by the sensitivity policy.` },
-  reopenSavedFilterAddHighlightAlongsideMark: { type: 'test', text: conceptText`Reopen the saved filter and add Highlight alongside Mark Sensitive.` },
-  saveCaptureGraphBeforeAssertingExpectedImmediate: { type: 'test', text: conceptText`Save and capture the graph before asserting the expected immediate highlight.` },
+  setup: { type: 'setup', text: conceptText`Big is ready to create a sensitivity ${conceptLink(filters.id, "filter")}.` },
+  saveSensitivityOnlyFilterInspectSevenMatching: { type: 'test', text: conceptText`Save a sensitivity-only ${conceptLink(filters.id, "filter")} and inspect its seven matching nodes.` },
+  deferTrackingReviewOpenedBySensitivityPolicy: { type: 'test', text: conceptText`Defer the tracking review opened by the ${conceptLink(sensitive.id, "sensitivity")} policy.` },
+  reopenSavedFilterAddHighlightAlongsideMark: { type: 'test', text: conceptText`Reopen the saved ${conceptLink(filters.id, "filter")} and add Highlight alongside Mark Sensitive.` },
+  saveCaptureGraphBeforeAssertingExpectedImmediate: { type: 'test', text: conceptText`Save and capture the graph before asserting the expected immediate ${conceptLink(filters.id, "highlight")}.` },
 });
 const areas = scenarioAreas([bundleCuration], { subAreas: [filters] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '488196c6-95c0-4d4b-999b-596b56cf2732' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -27,7 +27,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '488196c6-95c
     const filterName = 'Private inlinks';
     await sourceCommand(() => new Workflows(page, expect).navigateToBigBundle());
     await sourceCommand(() => editor.waitForSourceCheck());
-    await sourceCommand(() => checkpoint('Big is ready to create a sensitivity filter'));
+    await sourceCommand(() => checkpoint(conceptText`Big is ready to create a sensitivity ${conceptLink(filters.id, "filter")}`));
     return { editor, filterPanel, filterName };
   });
 
@@ -58,13 +58,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '488196c6-95c
     await sourceCommand(() => editor.switchToGraphView());
     await sourceCommand(() => editor.expectGraphHighlightCount('#FFD700', 0));
     await sourceCommand(() => filterPanel.scrollFilterIntoView(filterName));
-    await sourceCommand(() => checkpoint('the saved filter marks seven nodes sensitive without highlighting them', { keyFrames: [filters, filterSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`the saved ${conceptLink(filters.id, "filter")} marks seven nodes sensitive without highlighting them`, { keyFrames: [filters, filterSensitivity] }));
   });
 
   await test.step(sections.steps.reopenSavedFilterAddHighlightAlongsideMark, async () => {
     await sourceCommand(() => filterPanel.editCustomFilter(filterName));
     await sourceCommand(() => filterPanel.addHighlightToSensitivityFilterEdits());
-    await sourceCommand(() => checkpoint('the reopened filter contains both Mark Sensitive and Highlight before saving', { keyFrames: [filters] }));
+    await sourceCommand(() => checkpoint(conceptText`the reopened ${conceptLink(filters.id, "filter")} contains both Mark Sensitive and Highlight before saving`, { keyFrames: [filters] }));
   });
 
   await test.step(sections.steps.saveCaptureGraphBeforeAssertingExpectedImmediate, async () => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '488196c6-95c
     await sourceCommand(() => editor.sourceReview.close());
     await sourceCommand(() => editor.expectGraphViewPageCount(7));
     await sourceCommand(() => filterPanel.scrollFilterIntoView(filterName));
-    await sourceCommand(() => checkpoint('the filter is saved with the added Highlight action', { keyFrames: [filters, filterSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(filters.id, "filter")} is saved with the added Highlight action`, { keyFrames: [filters, filterSensitivity] }));
     await sourceCommand(() => editor.expectGraphHighlightCount('#FFD700', 7));
   });
 

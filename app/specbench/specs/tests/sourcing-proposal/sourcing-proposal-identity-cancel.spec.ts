@@ -6,18 +6,18 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { pageIdentityPanel, changesTray, scenarioSections, sourceReviewIdentity, pendingSourceProposal, conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
+import { sourceReviewWorkspace, pageIdentityPanel, changesTray, scenarioSections, sourceReviewIdentity, pendingSourceProposal, conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Sourcing review preserves partial review on Cancel`);
+const name = linkedScenarioName(conceptText`${conceptLink(sourceReviewWorkspace.id, "Sourcing review")} preserves partial review on Cancel`);
 
 const description = linkedScenarioDescription(conceptText`Cancel a partially completed ${conceptLink(sourceReviewIdentity.id, 'identity review')} to return to accepted curation. Reload and reopen the ${conceptLink(pendingSourceProposal.id, 'pending proposal')} to find the saved choice under Already decided, with the other identities still unresolved.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Open a rename review and save one identity decision, leaving the others unresolved.` },
-  cancelPartialReview: { type: 'test', text: conceptText`Cancel returns to accepted curation and preserves the partial proposal without applying it.` },
-  restorePartialReview: { type: 'test', text: conceptText`Reload and reopen review to restore the saved choice and the remaining unresolved identities.` },
+  setup: { type: 'setup', text: conceptText`Open a rename review and save one ${conceptLink(sourceReviewIdentity.id, "identity decision")}, leaving the others unresolved.` },
+  cancelPartialReview: { type: 'test', text: conceptText`Cancel returns to accepted curation and preserves the partial ${conceptLink(pendingSourceProposal.id, "proposal")} without applying it.` },
+  restorePartialReview: { type: 'test', text: conceptText`Reload and reopen review to restore the saved choice and the remaining unresolved ${conceptLink(sourceReviewIdentity.id, "identities")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewIdentity] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'f98553cf-a072-43b5-9855-b1dea5bd8118' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, assertMeadowHomeState }) => {
@@ -38,7 +38,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f98553cf-a07
     await sourceCommand(() => sourcing.chooseIdentity('100000000002', 'Routes/Branch/Gateway.md'));
     const decisions = { ...proposal.current.identities };
     expect(decisions).toEqual({ '100000000002': 'Routes/Branch/Gateway.md' });
-    await sourceCommand(() => checkpoint('one identity is decided and the rest of the review remains unfinished'));
+    await sourceCommand(() => checkpoint(conceptText`one ${conceptLink(sourceReviewIdentity.id, "identity")} is decided and the rest of the review remains unfinished`));
     return { editor, sourcing, proposal, saved, decisions };
   });
 
@@ -47,7 +47,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f98553cf-a07
     await sourceCommand(() => expect(sourcing.root).toBeHidden());
     expect(new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText()).toBe(saved);
     expect(proposal.current.identities).toEqual(decisions);
-    await sourceCommand(() => checkpoint('Cancel returns to curation with the partial proposal saved and accepted configuration unchanged', { keyFrames: [pendingSourceProposal] }));
+    await sourceCommand(() => checkpoint(conceptText`Cancel returns to curation with the partial ${conceptLink(pendingSourceProposal.id, "proposal")} saved and accepted configuration unchanged`, { keyFrames: [pendingSourceProposal] }));
   });
 
   await test.step(sections.steps.restorePartialReview, async () => {
@@ -61,7 +61,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f98553cf-a07
     await sourceCommand(() => sourcing.showIdentity('100000000006'));
     await sourceCommand(() => sourcing.expectPickRequired('100000000006'));
     expect(new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText()).toBe(saved);
-    await sourceCommand(() => checkpoint('reopening restores the saved identity choice while the other identities remain unresolved', { keyFrames: [sourceReviewIdentity] }));
+    await sourceCommand(() => checkpoint(conceptText`reopening restores the saved ${conceptLink(sourceReviewIdentity.id, "identity choice")} while the other identities remain unresolved`, { keyFrames: [sourceReviewIdentity] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState({

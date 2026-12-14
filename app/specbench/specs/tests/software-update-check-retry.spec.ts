@@ -20,7 +20,7 @@ import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Retrying a failed update check still requires Download approval`);
+const name = linkedScenarioName(conceptText`Retrying a failed ${conceptLink(softwareUpdate.id, "update")} check still requires Download approval`);
 
 const description = linkedScenarioDescription(conceptText`The ${conceptLink(desktopHost.id, 'Desktop Host')} reports that checking for updates failed after offering a release. Opening ${conceptLink(softwareUpdate.id, 'Software Update')} from the application menu offers Try Again for the failed check. Retrying asks the host only to check; a subsequent offer still needs a separate Download approval.`);
 const sections = scenarioSections({
@@ -66,7 +66,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '745712f9-149
     await sourceCommand(() => dialog.expectAction('Try Again'));
     await sourceCommand(() => dialog.expectNoAction('Restart to Update'));
     await sourceCommand(() => dialog.expectNoAction('Download'));
-    await sourceCommand(() => checkpoint('the failed check is explained and only Try Again is offered', { keyFrames: [softwareUpdate] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "failed check")} is explained and only Try Again is offered`, { keyFrames: [softwareUpdate] }));
   });
 
   await test.step(sections.steps.retryOperation, async () => {
@@ -75,7 +75,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '745712f9-149
     await sourceCommand(() => host.report({ ...failed, phase: 'available', failedOperation: undefined, error: undefined }));
     await sourceCommand(() => dialog.expectAction('Download'));
     await sourceCommand(() => host.expectApprovals(['check']));
-    await sourceCommand(() => checkpoint('the retried check offered Meadow 0.6.0 and waits for Download approval', { keyFrames: [softwareUpdate] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "retried check")} offered Meadow 0.6.0 and waits for Download approval`, { keyFrames: [softwareUpdate] }));
     await sourceCommand(() => dialog.choose('Download'));
     await sourceCommand(() => host.expectApprovals(['check', 'download']));
   });

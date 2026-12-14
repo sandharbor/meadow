@@ -18,25 +18,25 @@ import { test, expect } from "../src/run/test-fixtures.js";
 import { ChangesTab, CustomizeTab, PreviewPublishModal } from "../src/run/pages/index.js";
 import { GeneratedBundleVersions } from "../src/run/utils/index.js";
 import { Bundle, Workflows } from "../src/run/workflows.js";
-import { scenarioSections, changesTab as changesTabDoc, customize, versioning, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, bundleReview, bundleSharing } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, changesTab as changesTabDoc, customize, versioning, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, bundleReview, bundleSharing } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 test.use({ serialGroup: "generated-bundle-versioning" });
 
-const name = linkedScenarioName(conceptText`V06 generated version connected successor freezes its predecessor and supports comparison`);
+const name = linkedScenarioName(conceptText`V06 ${conceptLink(versioning.id, "generated version")} connected successor freezes its predecessor and supports comparison`);
 
 const description = linkedScenarioDescription(conceptText`Change a saved generation and create a connected successor. The predecessor should
 freeze, the unsaved successor should show only its differences from the predecessor's
-saved generation, and sharing should warn when an older version is selected.`);
+saved generation, and sharing should warn when an older ${conceptLink(versioning.id, "version")} is selected.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the initial generated version is saved.` },
-  changeGenerationOptions: { type: 'test', text: conceptText`Change the generation options.` },
-  reviewChangedOutput: { type: 'test', text: conceptText`Review the changed output.` },
-  createConnectedVersion: { type: 'test', text: conceptText`Create a connected version.` },
-  unsavedSuccessorComparesPredecessorSSavedGeneration: { type: 'test', text: conceptText`The unsaved successor compares with its predecessor's saved generation.` },
-  compareSharingOldNewVersions: { type: 'test', text: conceptText`Compare sharing the old and new versions.` },
-  returnNewVersion: { type: 'test', text: conceptText`Return to the new version.` },
+  setup: { type: 'setup', text: conceptText`The initial ${conceptLink(versioning.id, "generated version")} is saved.` },
+  changeGenerationOptions: { type: 'test', text: conceptText`Change the ${conceptLink(bundleGeneration.id, "generation")} options.` },
+  reviewChangedOutput: { type: 'test', text: conceptText`Review the ${conceptLink(versioning.id, "changed output")}.` },
+  createConnectedVersion: { type: 'test', text: conceptText`Create a connected ${conceptLink(versioning.id, "version")}.` },
+  unsavedSuccessorComparesPredecessorSSavedGeneration: { type: 'test', text: conceptText`The unsaved successor compares with its predecessor's saved ${conceptLink(bundleGeneration.id, "generation")}.` },
+  compareSharingOldNewVersions: { type: 'test', text: conceptText`Compare sharing the old and ${conceptLink(versioning.id, "new versions")}.` },
+  returnNewVersion: { type: 'test', text: conceptText`Return to the ${conceptLink(versioning.id, "new version")}.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleReview, bundleSharing], { subAreas: [changesTabDoc, customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed7-4380-b7d6-bfd3ded60fda' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -57,7 +57,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed
     await sourceCommand(() => modal.waitForSaveComplete());
     await sourceCommand(() => modal.clickStep1Review());
 
-    await sourceCommand(() => checkpoint("the initial generated version is saved"));
+    await sourceCommand(() => checkpoint(conceptText`the initial ${conceptLink(versioning.id, "generated version")} is saved`));
     return { modal, changesTab, versions, initialVersion };
   });
 
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed
     await sourceCommand(() => modal.openCustomizeSidebar());
     const customizeTab = new CustomizeTab(page, expect);
     await sourceCommand(() => customizeTab.generationOptions.disableBreadcrumbs());
-    await sourceCommand(() => checkpoint("breadcrumbs disabled for successor"));
+    await sourceCommand(() => checkpoint(conceptText`breadcrumbs disabled for ${conceptLink(versioning.id, "successor")}`));
   });
 
   await test.step(sections.steps.reviewChangedOutput, async () => {
@@ -77,7 +77,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed
     await sourceCommand(() => changesTab.fileDetails.ensureOnDiffTab());
     await sourceCommand(() => changesTab.fileDetails.clickCodeSubTab());
     await sourceCommand(() => changesTab.fileDetails.expectChangesHeader());
-    await sourceCommand(() => checkpoint("pending successor contains modified files", { keyFrames: [customize, changesTabDoc] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(versioning.id, "pending successor")} contains modified files`, { keyFrames: [customize, changesTabDoc] }));
   });
 
   const { predecessor, successor } = await test.step(sections.steps.createConnectedVersion, async () => {
@@ -104,7 +104,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed
     await sourceCommand(() => modal.expectVersionCardsNewestFirst(successor.versionId, predecessor.versionId));
     await sourceCommand(() => expect(page.getByRole("heading", { name: "Compare generated files" })).toBeVisible());
     await sourceCommand(() => expect(page.getByText("modified", { exact: true }).first()).toBeVisible());
-    await sourceCommand(() => checkpoint("connected successor created and compared", { keyFrames: [versioning] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(versioning.id, "connected successor")} created and compared`, { keyFrames: [versioning] }));
     return { predecessor, successor };
   });
 
@@ -113,7 +113,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed
     await sourceCommand(() => changesTab.expectComparisonBaseline("Compared with the saved generation of the previous version"));
     await sourceCommand(() => changesTab.expectOnlyModifiedFiles());
     await sourceCommand(() => changesTab.expectNoIdentityNotice());
-    await sourceCommand(() => checkpoint("the unsaved successor shows its differences from the frozen predecessor"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(versioning.id, "unsaved successor")} shows its differences from the frozen predecessor`));
   });
 
   await test.step(sections.steps.compareSharingOldNewVersions, async () => {
@@ -124,14 +124,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '74ff8663-eed
     await sourceCommand(() => modal.expectShareVersionOptionsNewestFirst(successor.versionId, predecessor.versionId));
     await sourceCommand(() => modal.selectShareVersion(predecessor.versionId));
     await sourceCommand(() => modal.expectOlderShareVersionWarning("v1", "v2"));
-    await sourceCommand(() => checkpoint("publish identifies the selected generated version and warns before using an older one", { keyFrames: [versioning] }));
+    await sourceCommand(() => checkpoint(conceptText`publish identifies the selected ${conceptLink(versioning.id, "generated version")} and warns before using an older one`, { keyFrames: [versioning] }));
   });
 
   await test.step(sections.steps.returnNewVersion, async () => {
     await sourceCommand(() => modal.selectShareVersion(successor.versionId));
 
     void bigBundle;
-    await sourceCommand(() => checkpoint("the connected successor is selected for sharing"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(versioning.id, "connected successor")} is selected for sharing`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

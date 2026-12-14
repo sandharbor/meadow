@@ -19,7 +19,7 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { PreviewPublishModal } from "../src/run/pages/index.js";
 import { Bundle, Workflows } from "../src/run/workflows.js";
-import { scenarioSections, localExport, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSharing } from '../../../concepts/index.js';
+import { conceptLink, htmlGeneration, frozenVersion, versioning, scenarioSections, localExport, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSharing } from '../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 
@@ -28,16 +28,16 @@ function recursiveFiles(directory: string): string[] {
     .filter(relativePath => fs.statSync(path.join(directory, relativePath)).isFile());
 }
 
-const name = linkedScenarioName(conceptText`D01 E01 E02 E03 selected and All Versions exports enforce saved and tombstone boundaries`);
+const name = linkedScenarioName(conceptText`D01 E01 E02 E03 selected and All Versions ${conceptLink(localExport.id, "exports")} enforce saved and tombstone boundaries`);
 
-const description = linkedScenarioDescription(conceptText`Export one saved version and then all versions. Dirty current files should block their
+const description = linkedScenarioDescription(conceptText`${conceptLink(localExport.id, "Export")} one saved version and then all versions. Dirty current files should block their
 own export, while deleted local versions should remain in the inventory without
 misleading output folders.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: local export offers the selected saved version and All Versions.` },
-  exportSelectedVersions: { type: 'test', text: conceptText`Export the selected versions.` },
-  modifyCurrentGeneratedFiles: { type: 'test', text: conceptText`Modify the current generated files.` },
-  restoreCurrentFilesDeleteFrozenVersion: { type: 'test', text: conceptText`Restore current files and delete the frozen version.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(localExport.id, "Local export")} offers the selected saved version and All Versions.` },
+  exportSelectedVersions: { type: 'test', text: conceptText`${conceptLink(localExport.id, "Export")} the selected versions.` },
+  modifyCurrentGeneratedFiles: { type: 'test', text: conceptText`Modify the current ${conceptLink(htmlGeneration.id, "generated files")}.` },
+  restoreCurrentFilesDeleteFrozenVersion: { type: 'test', text: conceptText`Restore current files and delete the ${conceptLink(frozenVersion.id, "frozen version")}.` },
 });
 const areas = scenarioAreas([bundleSharing], { subAreas: [localExport] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '88cdda07-2ad1-4f28-9a3b-ed7ef17a4275' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -72,7 +72,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '88cdda07-2ad
     await sourceCommand(() => expect(page.getByText("All Versions (Rendered Bundle only)", { exact: true })).toBeVisible());
     await sourceCommand(() => modal.expectShareVersionPurpose("export"));
     await sourceCommand(() => modal.expectShareVersionSelected(secondVersionId));
-    await sourceCommand(() => checkpoint("local export offers the selected saved version and All Versions"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(localExport.id, "local export")} offers the selected saved version and All Versions`));
     return { bundleApi, firstVersionId, secondVersionId, modal };
   });
 
@@ -101,7 +101,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '88cdda07-2ad
     expect(allManifestText).not.toContain("private editorial note");
     expect(allManifestText).not.toContain(testServer.sourceGraphsDir);
 
-    await sourceCommand(() => checkpoint("selected and all-version exports contain only shareable data", { keyFrames: [localExport] }));
+    await sourceCommand(() => checkpoint(conceptText`selected and all-version ${conceptLink(localExport.id, "exports")} contain only shareable data`, { keyFrames: [localExport] }));
     return { exportTo };
   });
 
@@ -126,7 +126,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '88cdda07-2ad
     expect((await sourceCommand(() => exportTo(path.join(artifactDir, "dirty-all-export"), { allVersions: true }))).status()).toBe(409);
     expect((await sourceCommand(() => exportTo(path.join(artifactDir, "frozen-while-current-dirty"), { versionId: firstVersionId }))).ok()).toBe(true);
 
-    await sourceCommand(() => checkpoint("dirty current files block their export while frozen files remain exportable"));
+    await sourceCommand(() => checkpoint(conceptText`dirty current files block their ${conceptLink(localExport.id, "export")} while frozen files remain exportable`));
     return { currentHtmlPath, savedBytes };
   });
 
@@ -148,7 +148,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '88cdda07-2ad
     await sourceCommand(() => modal.clickStep1Review());
     await sourceCommand(() => modal.clickVersionsTab());
     await sourceCommand(() => expect(page.getByText("Locally Deleted", { exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint("local tombstone retained in version history"));
+    await sourceCommand(() => checkpoint(conceptText`local tombstone retained in ${conceptLink(versioning.id, "version")} history`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

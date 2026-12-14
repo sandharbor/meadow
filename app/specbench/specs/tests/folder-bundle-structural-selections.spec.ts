@@ -16,20 +16,20 @@ limitations under the License.
 
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, BundleListPage } from "../src/run/pages/index.js";
-import { scenarioSections, nodeDetails, folderBundles, paths, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, nodeDetails, folderNode, paths, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { Bundle, Fixture } from "../src/run/workflows.js";
 
 test.use({ bundleMode: "multiple-folders" });
 test.use({ fixtureHome: Fixture.FolderStructureMultiple });
 
-const name = linkedScenarioName(conceptText`folder context selections include structural children and deeper paths`);
+const name = linkedScenarioName(conceptText`${conceptLink(folderNode.id, "folder context selections")} include structural children and ${conceptLink(paths.id, "deeper paths")}`);
 
-const description = linkedScenarioDescription(conceptText`Select a folder's direct children, then its deeper paths. Confirm that structural
+const description = linkedScenarioDescription(conceptText`Select a ${conceptLink(folderNode.id, "folder")}'s direct children, then its ${conceptLink(paths.id, "deeper paths")}. Confirm that structural
 descendants and linked pages are selected in the list and graph.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the folder graph is ready for structural selection.` },
-  selectDirectChildren: { type: 'test', text: conceptText`Select direct children.` },
-  selectAllDeeperPaths: { type: 'test', text: conceptText`Select all deeper paths.` },
+  setup: { type: 'setup', text: conceptText`The graph is ready for selection from the ${conceptLink(folderNode.id, "Alpha folder")}.` },
+  selectDirectChildren: { type: 'test', text: conceptText`Select the direct children of the ${conceptLink(folderNode.id, "Alpha folder")}.` },
+  selectAllDeeperPaths: { type: 'test', text: conceptText`Select ${conceptLink(paths.id, "all deeper paths")}.` },
 });
 const areas = scenarioAreas([bundleCuration], { subAreas: [nodeDetails] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '7d68931a-2d3c-403f-b1d4-293f0dd5f124' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -45,7 +45,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7d68931a-2d3
     await sourceCommand(() => bundleList.clickBundle(Bundle.FolderStructureMultiple));
     await sourceCommand(() => editor.waitForLoad(Bundle.FolderStructureMultiple));
     await sourceCommand(() => editor.switchToListView());
-    await sourceCommand(() => checkpoint("the folder graph is ready for structural selection"));
+    await sourceCommand(() => checkpoint(conceptText`the graph is ready for selection from the ${conceptLink(folderNode.id, "Alpha folder")}`));
     return { editor };
   });
 
@@ -59,7 +59,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7d68931a-2d3
       "Nested",
       "Visual map",
     ].sort());
-    await sourceCommand(() => checkpoint("Select Children includes every direct Alpha child", { keyFrames: [folderBundles] }));
+    await sourceCommand(() => checkpoint(conceptText`Select Children includes every direct child of the ${conceptLink(folderNode.id, "Alpha folder")}.`, { keyFrames: [folderNode] }));
   });
 
   await test.step(sections.steps.selectAllDeeperPaths, async () => {
@@ -78,7 +78,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7d68931a-2d3
     ].sort());
     await sourceCommand(() => editor.switchToGraphView());
     await sourceCommand(() => editor.expectGraphViewActive());
-    await sourceCommand(() => checkpoint("Select Deeper Paths highlights structural and linked descendants in the graph", { keyFrames: [paths] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(paths.id, "Select Deeper Paths")} highlights structural and linked descendants in the graph`, { keyFrames: [paths] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState({

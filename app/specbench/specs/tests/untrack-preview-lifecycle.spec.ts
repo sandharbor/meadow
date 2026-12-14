@@ -23,22 +23,22 @@ import {
   SelectedPageDetailComponent,
 } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, changesTab as changesTabDoc, htmlGeneration, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleReview } from "../../../concepts/index.js";
+import { conceptLink, versioning, previewBrowser, scenarioSections, changesTab as changesTabDoc, htmlGeneration, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleReview } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`untracking a saved page deletes it from the next preview and retracking adds it back`);
+const name = linkedScenarioName(conceptText`${conceptLink(tracking.id, "untracking")} a saved page deletes it from the next preview and retracking adds it back`);
 
-const description = linkedScenarioDescription(conceptText`Untrack a page from a saved bundle and regenerate, then track it again. Review should
+const description = linkedScenarioDescription(conceptText`${conceptLink(tracking.id, "Untrack")} a page from a saved bundle and regenerate, then track it again. Review should
 first show its removal and then its return before each save.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the tracked page is included in a saved generation.` },
-  untrackPage: { type: 'test', text: conceptText`Untrack the page.` },
-  previewRemovedPageNextPreviewMustRemove: { type: 'test', text: conceptText`Preview the removed page. The next preview must remove the page's generated HTML and modify other generated files that previously linked to it.` },
-  saveTrackPageAgain: { type: 'test', text: conceptText`Save and track the page again.` },
-  trackSamePageAgainProveReverseTransition: { type: 'test', text: conceptText`Track the same page again and prove the reverse transition is generated.` },
-  saveRestoredPage: { type: 'test', text: conceptText`Save the restored page.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(tracking.id, "tracked page")} is included in a saved generation.` },
+  untrackPage: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Untrack")} the page.` },
+  previewRemovedPageNextPreviewMustRemove: { type: 'test', text: conceptText`Preview the removed page. The next preview must remove the page's generated ${conceptLink(htmlGeneration.id, "HTML")} and modify other generated files that previously linked to it.` },
+  saveTrackPageAgain: { type: 'test', text: conceptText`Save and ${conceptLink(tracking.id, "track")} the page again.` },
+  trackSamePageAgainProveReverseTransition: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Track")} the same page again and prove the reverse transition is generated.` },
+  saveRestoredPage: { type: 'test', text: conceptText`Save a ${conceptLink(versioning.id, "new version")} with the restored page.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleReview], { subAreas: [changesTabDoc] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '09f3977f-b9a3-4467-af26-51cc5f4423f3' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -61,7 +61,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '09f3977f-b9a
     await sourceCommand(() => modal.waitForSaveComplete());
     await sourceCommand(() => modal.closeModal());
 
-    await sourceCommand(() => checkpoint("the tracked page is included in a saved generation"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(tracking.id, "tracked page")} is included in a saved generation`));
     return { editor, modal, changesTab, pageTitle, generatedFilename };
   });
 
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '09f3977f-b9a
     await sourceCommand(() => editor.rightClickRow(pageTitle));
     await sourceCommand(() => editor.clickContextMenuItemAndAwaitAutoSave("Untrack"));
     await sourceCommand(() => editor.expectUndoNotVisible());
-    await sourceCommand(() => checkpoint("tracked page untracked and auto-saved"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "tracked page")} untracked and auto-saved`));
   });
 
   await test.step(sections.steps.previewRemovedPageNextPreviewMustRemove, async () => {
@@ -82,7 +82,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '09f3977f-b9a
     expect(await sourceCommand(() => changesTab.getChangeTypeCount("Deleted"))).toBeGreaterThan(0);
     expect(await sourceCommand(() => changesTab.getChangeTypeCount("Modified"))).toBeGreaterThan(0);
     await sourceCommand(() => changesTab.expectFileInChanges(generatedFilename));
-    await sourceCommand(() => checkpoint("preview deletes the untracked page", { keyFrames: [tracking, changesTabDoc, htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`preview deletes the ${conceptLink(tracking.id, "untracked page")}`, { keyFrames: [tracking, changesTabDoc, htmlGeneration] }));
   });
 
   await test.step(sections.steps.saveTrackPageAgain, async () => {
@@ -109,7 +109,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '09f3977f-b9a
     expect(await sourceCommand(() => changesTab.getChangeTypeCount("Added"))).toBeGreaterThan(0);
     expect(await sourceCommand(() => changesTab.getChangeTypeCount("Modified"))).toBeGreaterThan(0);
     await sourceCommand(() => changesTab.expectFileInChanges(generatedFilename));
-    await sourceCommand(() => checkpoint("preview adds the retracked page back"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} adds the retracked page back`));
   });
 
   await test.step(sections.steps.saveRestoredPage, async () => {
@@ -118,7 +118,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '09f3977f-b9a
     await sourceCommand(() => modal.waitForSaveComplete());
     void bigBundle;
 
-    await sourceCommand(() => checkpoint("the restored page is saved in the generated version"));
+    await sourceCommand(() => checkpoint(conceptText`the restored page is saved in the ${conceptLink(versioning.id, "generated version")}`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

@@ -13,14 +13,14 @@ import { scenarioDesignPressures, preventAccidentalSharing } from '../../../../c
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Deferred proposals revalidate explicit tracking after accepted sensitivity policy changes`);
+const name = linkedScenarioName(conceptText`Deferred proposals ${conceptLink(pendingProposalRevalidation.id, "revalidate")} explicit tracking after accepted ${conceptLink(sensitive.id, "sensitivity")} policy changes`);
 
 const description = linkedScenarioDescription(conceptText`Defer a proposal, change accepted sensitivity policy, and reopen the same capture. Explicit choices block acceptance until the ${conceptLink(trackingSensitivityDialog.id, 'Tracking Sensitivity Dialog')} in the ${conceptLink(changesTray.id, 'Changes Tray')} reconfirms one and removes the other.
 Checkpoints preserve the pending decisions and their current sensitivity evidence.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: safe additions have pending explicit tracking choices.` },
-  reopeningMustAssessSavedPolicyAgainstOriginal: { type: 'test', text: conceptText`Reopening must assess saved policy against the original capture.` },
-  exerciseBothDecisionsAgainstCurrentMaterialPolicy: { type: 'test', text: conceptText`Exercise both decisions against the current material and policy.` },
+  setup: { type: 'setup', text: conceptText`Safe additions have pending explicit ${conceptLink(sourceReviewSensitivity.id, "tracking choices")}.` },
+  reopeningMustAssessSavedPolicyAgainstOriginal: { type: 'test', text: conceptText`Reopening must assess ${conceptLink(sourceReviewSensitivity.id, "saved policy")} against the original capture.` },
+  exerciseBothDecisionsAgainstCurrentMaterialPolicy: { type: 'test', text: conceptText`Exercise ${conceptLink(sourceReviewSensitivity.id, "both decisions")} against the current material and policy.` },
 });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
@@ -47,7 +47,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c540d2c8-9d8
     }
     for (const name of ['Safe One', 'Safe Two']) expect(proposal.current.tracking[`file:Additions/${name}.md`]).toMatchObject({ track: true, origin: 'explicit' });
     const captured = proposal.current.candidateSnapshotId;
-    await sourceCommand(() => checkpoint('safe additions have pending explicit tracking choices'));
+    await sourceCommand(() => checkpoint(conceptText`safe additions have pending explicit ${conceptLink(sourceReviewSensitivity.id, "tracking choices")}`));
     return { editor, sourcing, proposal, filters, captured };
   });
 
@@ -55,7 +55,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c540d2c8-9d8
     await sourceCommand(() => sourcing.later());
     await sourceCommand(() => filters.clickAddCustomFilter());
     await sourceCommand(() => filters.fillAndSaveCustomFilter({ name: 'Restricted review material', field: 'title', matchType: 'substring', value: 'Safe', markSensitive: true, scope: 'global' }));
-    await sourceCommand(() => checkpoint('accepted global sensitivity policy changes while the proposal is deferred'));
+    await sourceCommand(() => checkpoint(conceptText`accepted global ${conceptLink(sensitive.id, "sensitivity")} policy changes while the proposal is deferred`));
     await sourceCommand(() => page.reload());
     await sourceCommand(() => editor.waitForLoad('sourcing-review'));
     await sourceCommand(() => sourcing.open());
@@ -64,7 +64,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c540d2c8-9d8
     for (const name of ['Safe One', 'Safe Two']) expect(proposal.current.tracking[`file:Additions/${name}.md`]).toMatchObject({ origin: 'explicit', needsConfirmation: true });
     await sourceCommand(() => sourcing.reviewTrackingChoices(2));
     await sourceCommand(() => expect(sourcing.sensitivityReview).toContainText('Restricted review material'));
-    await sourceCommand(() => checkpoint('renewed sensitivity review is open with both explicit choices unresolved', { keyFrames: [sourceReviewSensitivity, trackingSensitivityDialog] }));
+    await sourceCommand(() => checkpoint(conceptText`renewed ${conceptLink(sensitive.id, "sensitivity")} review is open with both explicit choices unresolved`, { keyFrames: [sourceReviewSensitivity, trackingSensitivityDialog] }));
   });
 
   await test.step(sections.steps.exerciseBothDecisionsAgainstCurrentMaterialPolicy, async () => {
@@ -76,7 +76,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c540d2c8-9d8
     await sourceCommand(() => expect(sourcing.selectedPage.getByText('Tracked', { exact: true })).toBeVisible());
     await sourceCommand(() => sourcing.select('Safe Two'));
     await sourceCommand(() => expect(sourcing.selectedPage.getByText('Not Tracked', { exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint('one sensitive page is explicitly reconfirmed and the other is left untracked'));
+    await sourceCommand(() => checkpoint(conceptText`one ${conceptLink(sensitive.id, "sensitive page")} is explicitly reconfirmed and the other is left untracked`));
     await sourceCommand(() => sourcing.accept());
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
     expect(nodeConfig.findNode({ bundleNodeName: 'Safe One' })).toBeDefined();
@@ -85,7 +85,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c540d2c8-9d8
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe One'));
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe Two'));
     await sourceCommand(() => filters.expectFilterVisible('Restricted review material'));
-    await sourceCommand(() => checkpoint('accepted curation contains the reviewed material and the resolved tracking choices'));
+    await sourceCommand(() => checkpoint(conceptText`accepted curation contains the reviewed material and the resolved ${conceptLink(sourceReviewSensitivity.id, "tracking choices")}`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md'] }));

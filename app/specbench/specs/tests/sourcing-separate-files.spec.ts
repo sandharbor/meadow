@@ -11,7 +11,7 @@ const renamedTitle = 't003 ---- renamed section page';
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Rejecting a suggested rename keeps the pages separate and removes the old page's configuration on acceptance`);
+const name = linkedScenarioName(conceptText`${conceptLink(treatAsDifferentPages.id, "Rejecting a suggested rename")} keeps the pages separate and removes the old page's configuration on ${conceptLink(sourceReviewAcceptance.id, "acceptance")}`);
 
 const description = linkedScenarioDescription(conceptText`Rename a configured source page and update its incoming link. ${conceptLink(sourceIdentityMatching.id, 'Source Identity Matching')} suggests Same file. Choose New file to ${conceptLink(manuallyOverrideSourceIdentityMatching.id, 'Manually Override Source Identity Matching')} and ${conceptLink(treatAsDifferentPages.id, 'Treat as Different Pages')}. The original page's saved configuration stays unchanged while the decision is pending. ${conceptLink(sourceReviewAcceptance.id, 'Proposal Acceptance')} removes the old configuration and makes the renamed page available in the bundle.`);
 const sections = scenarioSections({

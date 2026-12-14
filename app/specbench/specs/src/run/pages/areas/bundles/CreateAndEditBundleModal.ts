@@ -38,6 +38,28 @@ export class CreateAndEditBundleModal {
     return this.page.locator('input[title="Only lowercase letters, numbers, and dashes allowed"]');
   }
 
+  private get recentDirectories() {
+    return this.createDialog.getByRole("combobox", { name: "Use a directory from another bundle" });
+  }
+
+  async expectSourceDirectoryChoices(current: string, alternatives: string[]) {
+    if (current) {
+      await this.expect(this.createDialog.getByTitle(current, { exact: true })).toBeVisible();
+    } else {
+      await this.expect(this.createDialog.getByPlaceholder("Enter a custom directory path")).toHaveValue("");
+    }
+    if (!alternatives.length) {
+      await this.expect(this.recentDirectories).toHaveCount(0);
+      return;
+    }
+    await this.expect(this.recentDirectories).toBeVisible();
+    await this.expect(this.recentDirectories.getByRole("option")).toHaveText(["Select a recent directory", ...alternatives]);
+  }
+
+  async reuseSourceDirectory(directory: string) {
+    await this.recentDirectories.selectOption({ label: directory });
+  }
+
   async fillSourceDirectory(dirPath: string) {
     const input = this.page.locator('input[placeholder="Enter a custom directory path"]');
     await this.expect(input).toBeVisible();

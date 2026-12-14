@@ -20,13 +20,13 @@ import { test, expect } from "../src/run/test-fixtures.js";
 import { ChangesTab, CustomizeTab, PreviewPublishModal } from "../src/run/pages/index.js";
 import { GeneratedBundleVersions } from "../src/run/utils/index.js";
 import { Bundle, Workflows } from "../src/run/workflows.js";
-import { scenarioSections, versioning, frozenVersion, restoringFrozenVersion, externalFileEdits, dataIntegrity, conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleReview } from "../../../concepts/index.js";
+import { git, scenarioSections, versioning, frozenVersion, restoringFrozenVersion, externalFileEdits, dataIntegrity, conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleReview } from "../../../concepts/index.js";
 import { smallBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 test.use({ serialGroup: "generated-bundle-versioning" });
 
-const name = linkedScenarioName(conceptText`V08 G05 generated version frozen integrity is recoverable before canceling an unsaved successor`);
+const name = linkedScenarioName(conceptText`V08 G05 ${conceptLink(versioning.id, "generated version")} frozen integrity is recoverable before canceling an unsaved successor`);
 
 const description = linkedScenarioDescription(conceptText`Check ${conceptLink(dataIntegrity.id, 'data integrity')} after ${conceptLink(externalFileEdits.id, 'editing files outside Meadow')}: directly alter an HTML file inside a ${conceptLink(frozenVersion.id, 'frozen version')}'s saved output directory in Meadow Home.
 Use ${conceptLink(restoringFrozenVersion.id, 'restoring a frozen version')} to recover its saved contents from Git, then cancel the unsaved successor and return to the original current version.`);
@@ -35,7 +35,7 @@ const sections = scenarioSections({
   modifyFrozenFilesOutsideMeadow: { type: 'test', text: conceptText`Use ${conceptLink(externalFileEdits.id, 'editing files outside Meadow')} to append an HTML comment to a file within the ${conceptLink(frozenVersion.id, 'frozen version')}'s output directory in Meadow Home.` },
   reviewIntegrityProblem: { type: 'test', text: conceptText`Return to Versions to refresh the ${conceptLink(dataIntegrity.id, 'data integrity')} check. Verify that Meadow reports an Integrity Problem and identifies the frozen version as modified locally.` },
   restoreFrozenVersion: { type: 'test', text: conceptText`Use ${conceptLink(restoringFrozenVersion.id, 'restoring a frozen version')} to replace the altered file with its saved Git contents and clear the integrity problem.` },
-  cancelUnsavedSuccessor: { type: 'test', text: conceptText`Cancel the unsaved successor and verify that the original predecessor is current again.` },
+  cancelUnsavedSuccessor: { type: 'test', text: conceptText`Cancel the ${conceptLink(versioning.id, "unsaved successor")} and verify that the original predecessor is current again.` },
 });
 const areas = scenarioAreas([bundleReview]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '2a0ec475-6a37-4886-93a7-e7dd9759e05e' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2a0ec475-6a3
     await sourceCommand(() => modal.expectVersionCreatedMessageHidden());
 
     const [, successor] = await sourceCommand(() => versions.waitForCount(2));
-    await sourceCommand(() => checkpoint("a successor exists alongside its frozen predecessor"));
+    await sourceCommand(() => checkpoint(conceptText`a ${conceptLink(versioning.id, "successor")} exists alongside its frozen predecessor`));
     return { modal, versions, initialVersion, successor };
   });
 
@@ -95,7 +95,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2a0ec475-6a3
 
     await sourceCommand(() => expect(page.getByText("Integrity Problem", { exact: true })).toBeVisible());
     await sourceCommand(() => expect(page.getByText("Frozen version modified locally", { exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint("frozen integrity problem blocks version workflow", { keyFrames: [versioning, frozenVersion, externalFileEdits, dataIntegrity] }));
+    await sourceCommand(() => checkpoint(conceptText`frozen integrity problem blocks ${conceptLink(versioning.id, "version")} workflow`, { keyFrames: [versioning, frozenVersion, externalFileEdits, dataIntegrity] }));
   });
 
   await test.step(sections.steps.restoreFrozenVersion, async () => {
@@ -107,7 +107,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2a0ec475-6a3
     // e2e-allow-raw-data: Inspect repaired HTML bytes for the injected corruption marker.
     expect(fs.readFileSync(frozenHtmlFile, "utf8")).not.toContain("injected frozen edit");
 
-    await sourceCommand(() => checkpoint("restoring from Git removes the frozen integrity problem", { keyFrames: [restoringFrozenVersion] }));
+    await sourceCommand(() => checkpoint(conceptText`restoring from ${conceptLink(git.id, "Git")} removes the frozen integrity problem`, { keyFrames: [restoringFrozenVersion] }));
   });
 
   await test.step(sections.steps.cancelUnsavedSuccessor, async () => {
@@ -120,7 +120,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2a0ec475-6a3
       versionId: initialVersion.versionId,
       displayState: "current",
     });
-    await sourceCommand(() => checkpoint("unsaved successor canceled after integrity recovery"));
+    await sourceCommand(() => checkpoint(conceptText`unsaved successor canceled after integrity ${conceptLink(dataIntegrity.id, "recovery")}`));
   });
 
   void smallBundle;

@@ -20,7 +20,7 @@ import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Retrying installation requires explicit Restart to Update approval`);
+const name = linkedScenarioName(conceptText`Retrying installation requires explicit Restart to ${conceptLink(softwareUpdate.id, "Update")} approval`);
 
 const description = linkedScenarioDescription(conceptText`The ${conceptLink(desktopHost.id, 'Desktop Host')} reports that installing a downloaded release failed. Opening ${conceptLink(softwareUpdate.id, 'Software Update')} from the application menu explains the installation failure and requires another explicit Restart to Update approval, without downloading again.`);
 const sections = scenarioSections({
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a32cfe55-c0e
     await sourceCommand(() => dialog.expectAction('Restart to Update'));
     await sourceCommand(() => dialog.expectNoAction('Try Again'));
     await sourceCommand(() => dialog.expectNoAction('Download'));
-    await sourceCommand(() => checkpoint('the failed installation is explained and a fresh restart approval is required', { keyFrames: [softwareUpdate] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "failed installation")} is explained and a fresh restart approval is required`, { keyFrames: [softwareUpdate] }));
   });
 
   await test.step(sections.steps.retryOperation, async () => {
@@ -76,7 +76,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'a32cfe55-c0e
     await sourceCommand(() => host.report({ ...failed, phase: 'installing', failedOperation: undefined, error: undefined }));
     await sourceCommand(() => dialog.expectText('Restarting to install Meadow 0.6.0...'));
     await sourceCommand(() => indicator.expectLabel('Restarting…'));
-    await sourceCommand(() => checkpoint('the installation retry was explicitly approved and no new download was requested'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "installation retry")} was explicitly approved and no new download was requested`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

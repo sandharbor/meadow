@@ -17,36 +17,36 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, FilterPanelComponent } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, labels, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, tracking, filters, scenarioSections, labels, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`enabling show titles on untracked filter displays page title labels`);
+const name = linkedScenarioName(conceptText`enabling show titles on untracked filter displays page ${conceptLink(labels.id, "title labels")}`);
 
-const description = linkedScenarioDescription(conceptText`Enable title labels for untracked pages. Their names should appear in the graph without
+const description = linkedScenarioDescription(conceptText`Enable ${conceptLink(labels.id, "title labels")} for untracked pages. Their names should appear in the graph without
 changing tracking state.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: bundle editor loaded.` },
-  enableUntrackedPages: { type: 'test', text: conceptText`Enable untracked pages.` },
-  showTheirTitles: { type: 'test', text: conceptText`Show their titles.` },
-  verifyKnownUntrackedPageTitleVisibleAs: { type: 'test', text: conceptText`Verify that a known untracked page title is visible as a label` },
-  soloUntrackedPages: { type: 'test', text: conceptText`Solo untracked pages.` },
-  soloUntrackedFilter: { type: 'test', text: conceptText`Solo the untracked filter` },
-  takeAnotherKeyframeInSoloMode: { type: 'test', text: conceptText`Take another keyframe in solo mode` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundleCuration.id, "Bundle editor")} loaded.` },
+  enableUntrackedPages: { type: 'test', text: conceptText`Enable ${conceptLink(tracking.id, "untracked pages")}.` },
+  showTheirTitles: { type: 'test', text: conceptText`Show their ${conceptLink(labels.id, "titles")}.` },
+  verifyKnownUntrackedPageTitleVisibleAs: { type: 'test', text: conceptText`Verify that a known untracked page title is visible as a ${conceptLink(labels.id, "label")}.` },
+  soloUntrackedPages: { type: 'test', text: conceptText`Solo ${conceptLink(tracking.id, "untracked pages")}.` },
+  soloUntrackedFilter: { type: 'test', text: conceptText`Solo the untracked ${conceptLink(filters.id, "filter")}.` },
+  takeAnotherKeyframeInSoloMode: { type: 'test', text: conceptText`Inspect the ${conceptLink(labels.id, "title labels")} in solo mode.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '3af9ece8-3c3c-42c7-bd86-c15b2e792017' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, checkpoint, assertMeadowHomeState, addKeyFrame }) => {
   await test.step(sections.steps.setup, async () => {
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundle());
-    await sourceCommand(() => checkpoint("bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
   });
 
   const { filterPanel } = await test.step(sections.steps.enableUntrackedPages, async () => {
     const filterPanel = new FilterPanelComponent(page, expect);
     await sourceCommand(() => filterPanel.enableFilter("Untracked"));
-    await sourceCommand(() => checkpoint("untracked filter enabled"));
+    await sourceCommand(() => checkpoint(conceptText`untracked ${conceptLink(filters.id, "filter")} enabled`));
     return { filterPanel };
   });
 
@@ -58,7 +58,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3af9ece8-3c3
   await test.step(sections.steps.verifyKnownUntrackedPageTitleVisibleAs, async () => {
     const editor = new BundleEditorPage(page, expect);
     await sourceCommand(() => editor.expectLabelVisible("t012 - custom filters"));
-    await sourceCommand(() => checkpoint("titles shown for untracked pages"));
+    await sourceCommand(() => checkpoint(conceptText`titles shown for ${conceptLink(tracking.id, "untracked pages")}`));
   });
 
   await test.step(sections.steps.soloUntrackedPages, async () => {
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3af9ece8-3c3
   await test.step(sections.steps.soloUntrackedFilter, async () => {
     await sourceCommand(() => filterPanel.clickSoloOnFilter("Untracked"));
     await sourceCommand(() => page.waitForTimeout(300));
-    await sourceCommand(() => checkpoint("untracked filter soloed with titles"));
+    await sourceCommand(() => checkpoint(conceptText`untracked ${conceptLink(filters.id, "filter")} soloed with titles`));
   });
 
   await test.step(sections.steps.takeAnotherKeyframeInSoloMode, async () => {

@@ -18,22 +18,22 @@ import { execSync } from "child_process";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, git, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles } from "../../../concepts/index.js";
+import { conceptLink, bundle, bundleCuration, scenarioSections, git, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles } from "../../../concepts/index.js";
 import { exampleBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`MeadowHome is a real (non-bare) git repo after creating the example bundle`);
+const name = linkedScenarioName(conceptText`MeadowHome is a real (non-bare) ${conceptLink(git.id, "git")} repo after creating the example bundle`);
 
-const description = linkedScenarioDescription(conceptText`Create the example bundle and inspect MeadowHome's Git repository. It should be a normal
+const description = linkedScenarioDescription(conceptText`Create the example bundle and inspect MeadowHome's ${conceptLink(git.id, "Git")} repository. It should be a normal
 working repository with the expected saved files.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: empty bundle list.` },
-  addExampleBundle: { type: 'test', text: conceptText`Add the example bundle.` },
-  inspectRepositorySystemGitUseSystemGit: { type: 'test', text: conceptText`Inspect the repository with system Git. Use the system \`git\` CLI (not fast_git_ops) to confirm MeadowHome is a normal repo with a working tree. fast_git_ops initializes the repo via \`gix::init_bare\`, which sets core.bare=true and makes plain \`git status\` fail with "fatal: this operation must be run in a work tree" — that's the regression this test guards against.` },
-  backendSCommitHappensAsyncAfterEditor: { type: 'test', text: conceptText`The backend's commit happens async after the editor finishes loading; retry briefly so we don't race it. Same retry budget as MeadowHomeGit.expectDirFullyCommitted.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundles.id, "Empty bundle list")}.` },
+  addExampleBundle: { type: 'test', text: conceptText`Add the ${conceptLink(bundle.id, "example bundle")}.` },
+  inspectRepositorySystemGitUseSystemGit: { type: 'test', text: conceptText`Inspect the repository with system ${conceptLink(git.id, "Git")}. Use the system \`git\` CLI (not fast_git_ops) to confirm MeadowHome is a normal repo with a working tree. fast_git_ops initializes the repo via \`gix::init_bare\`, which sets core.bare=true and makes plain \`git status\` fail with "fatal: this operation must be run in a work tree" — that's the regression this test guards against.` },
+  backendSCommitHappensAsyncAfterEditor: { type: 'test', text: conceptText`Wait for the Meadow Home ${conceptLink(git.id, "Git")} commit and check that it includes all saved changes.` },
 });
 const areas = scenarioAreas([bundles]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '2288b7fe-637e-48aa-984f-762ae66da6ff' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -46,14 +46,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2288b7fe-637
     // Empty-state path: no fixture, click the "add the example bundle" link
     // in the empty bundle list, then land in the editor for example-bundle.
     await sourceCommand(() => bundleList.goto());
-    await sourceCommand(() => checkpoint("empty bundle list"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundles.id, "empty bundle list")}`));
     return { bundleList, editor };
   });
 
   await test.step(sections.steps.addExampleBundle, async () => {
     await sourceCommand(() => bundleList.clickAddExampleBundleLink());
     await sourceCommand(() => editor.waitForLoad("example-bundle"));
-    await sourceCommand(() => checkpoint("example bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`example ${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
   });
 
   const { runRealGitStatus } = await test.step(sections.steps.inspectRepositorySystemGitUseSystemGit, async () => {
@@ -93,7 +93,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2288b7fe-637
       `creating the example bundle, but \`git status --porcelain\` reports:\n${status}`,
     ).toBe("");
 
-    await sourceCommand(() => checkpoint("MeadowHome clean via real git status", { keyFrames: [git] }));
+    await sourceCommand(() => checkpoint(conceptText`MeadowHome clean via real ${conceptLink(git.id, "git")} status`, { keyFrames: [git] }));
   });
 
   void exampleBundle;

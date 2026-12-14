@@ -284,3 +284,8 @@ export function furthestConnectedPresentSuccessor(
   }
   return successor;
 }
+
+import type { newerVersionLink, ParticipatesIn } from '../../../../../concepts/index.js';
+export type NewerVersionLinkMeadowConceptParticipations = [
+  ParticipatesIn<typeof newerVersionLink, 'select-successor', typeof furthestConnectedPresentSuccessor>,
+];

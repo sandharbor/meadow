@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { scenarioSections, cli, publicationRevision, publishing, s3, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSharing } from "../../../concepts/index.js";
+import { conceptLink, bundleSlug, scenarioSections, cli, publicationRevision, publishing, s3, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSharing } from "../../../concepts/index.js";
 import { expect, test } from "../src/run/test-fixtures.js";
 import { Bundle } from "../src/run/workflows.js";
 
@@ -44,21 +44,21 @@ test.use({ bundleMode: "single-file" });
 test.use({ executionSurface: "cli" });
 test.use({ recordVideo: false });
 
-const name = linkedScenarioName(conceptText`CLI manages S3 publication revisions including a same-generation slug change`);
+const name = linkedScenarioName(conceptText`${conceptLink(cli.id, "CLI")} manages S3 ${conceptLink(publicationRevision.id, "publication revisions")} including a same-generation slug change`);
 
-const description = linkedScenarioDescription(conceptText`Publish a saved generation to S3, then plan, cancel, and publish it under a new slug.
+const description = linkedScenarioDescription(conceptText`${conceptLink(publishing.id, "Publish")} a saved generation to S3, then plan, cancel, and publish it under a new ${conceptLink(bundleSlug.id, "slug")}.
 Check reader connections, predecessor cleanup, and repeatable deletion with retained
 history.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the initial generation is ready for S3.` },
-  publishFirstRevision: { type: 'test', text: conceptText`Publish the first revision.` },
-  planNewPublicationSlug: { type: 'test', text: conceptText`Plan a new publication slug.` },
-  cancelPendingRevision: { type: 'test', text: conceptText`Cancel the pending revision.` },
-  planSuccessorAgain: { type: 'test', text: conceptText`Plan the successor again.` },
-  changeReaderCleanupChoices: { type: 'test', text: conceptText`Change reader and cleanup choices.` },
-  publishPredecessorCleanup: { type: 'test', text: conceptText`Publish with predecessor cleanup.` },
-  deleteCurrentPublication: { type: 'test', text: conceptText`Delete the current publication.` },
-  checkPublicationCommandHelp: { type: 'test', text: conceptText`Check publication command help.` },
+  setup: { type: 'setup', text: conceptText`The initial generation is ready for ${conceptLink(s3.id, "S3")}.` },
+  publishFirstRevision: { type: 'test', text: conceptText`Publish the first ${conceptLink(publicationRevision.id, "publication revision")}.` },
+  planNewPublicationSlug: { type: 'test', text: conceptText`Plan a new publication ${conceptLink(bundleSlug.id, "slug")}.` },
+  cancelPendingRevision: { type: 'test', text: conceptText`Cancel the pending ${conceptLink(publicationRevision.id, "publication revision")}.` },
+  planSuccessorAgain: { type: 'test', text: conceptText`Plan the ${conceptLink(publicationRevision.id, "successor")} again.` },
+  changeReaderCleanupChoices: { type: 'test', text: conceptText`Change ${conceptLink(publicationRevision.id, "reader connections")} and cleanup choices.` },
+  publishPredecessorCleanup: { type: 'test', text: conceptText`${conceptLink(publishing.id, "Publish")} with predecessor cleanup.` },
+  deleteCurrentPublication: { type: 'test', text: conceptText`Delete the current ${conceptLink(publishing.id, "publication")}.` },
+  checkPublicationCommandHelp: { type: 'test', text: conceptText`Check ${conceptLink(publishing.id, "publication")} command help.` },
 });
 const areas = scenarioAreas([bundleSharing], { subAreas: [publicationRevision, publishing] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98df-4b44-b9cc-464f88a4ff60' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -97,7 +97,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     const firstSlug = `${Bundle.Big}-cli-s3`;
     const secondSlug = `${firstSlug}-moved`;
 
-    await sourceCommand(() => checkpoint("the initial generation is ready for S3"));
+    await sourceCommand(() => checkpoint(conceptText`the initial generation is ready for ${conceptLink(s3.id, "S3")}`));
     return { versionId, firstSlug, secondSlug };
   });
 
@@ -125,7 +125,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     ], { artifactName: "publication-list-initial" }));
     expect(initialState.state.revisions).toHaveLength(1);
     const initialRevisionId = initialState.state.revisions[0].publicationRevisionId;
-    await sourceCommand(() => checkpoint("the first S3 revision is published"));
+    await sourceCommand(() => checkpoint(conceptText`the first S3 ${conceptLink(publicationRevision.id, "publication revision")} is published`));
     return { initialRevisionId };
   });
 
@@ -152,7 +152,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
       remoteState: "pending",
     });
 
-    await sourceCommand(() => checkpoint("the pending revision connects readers and schedules cleanup"));
+    await sourceCommand(() => checkpoint(conceptText`the pending ${conceptLink(publicationRevision.id, "publication revision")} connects readers and schedules cleanup`));
     return { pendingRevisionId };
   });
 
@@ -171,7 +171,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     ], { artifactName: "publication-list-after-cancel" }));
     expect(afterCancellation.state.pendingRevisionId).toBeNull();
     expect(afterCancellation.state.revisions).toHaveLength(1);
-    await sourceCommand(() => checkpoint("cancellation restores the original publication slug"));
+    await sourceCommand(() => checkpoint(conceptText`cancellation restores the original publication ${conceptLink(bundleSlug.id, "slug")}`));
   });
 
   const { replannedRevisionId } = await test.step(sections.steps.planSuccessorAgain, async () => {
@@ -189,7 +189,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     ], { artifactName: "publication-list-replanned" }));
     const replannedRevisionId = replanned.state.pendingRevisionId!;
 
-    await sourceCommand(() => checkpoint("a replacement pending revision is ready"));
+    await sourceCommand(() => checkpoint(conceptText`a replacement pending ${conceptLink(publicationRevision.id, "publication revision")} is ready`));
     return { replannedRevisionId };
   });
 
@@ -210,7 +210,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
       readerConnectionToPredecessor: "disconnected",
       predecessorCleanupPolicy: "keep",
     });
-    await sourceCommand(() => checkpoint("reader connection and cleanup choices update independently"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(publicationRevision.id, "reader connection")} and cleanup choices update independently`));
   });
 
   await test.step(sections.steps.publishPredecessorCleanup, async () => {
@@ -238,7 +238,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     await sourceCommand(() => minioS3.expectEmpty(`${firstSlug}-${versionId}/`));
     await sourceCommand(() => minioS3.expectHasHtmlFiles(`${secondSlug}-${versionId}/`));
 
-    await sourceCommand(() => checkpoint("the successor is published and predecessor files are removed"));
+    await sourceCommand(() => checkpoint(conceptText`the successor is ${conceptLink(publishing.id, "published")} and predecessor files are removed`));
   });
 
   await test.step(sections.steps.deleteCurrentPublication, async () => {
@@ -259,7 +259,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     expect(deletedRecord.revision.remoteState).toBe("deleted");
     await sourceCommand(() => minioS3.expectEmpty(`${secondSlug}-${versionId}/`));
 
-    await sourceCommand(() => checkpoint("repeated deletion retains the deleted revision record"));
+    await sourceCommand(() => checkpoint(conceptText`repeated deletion retains the deleted ${conceptLink(publicationRevision.id, "publication revision")} record`));
   });
 
   await test.step(sections.steps.checkPublicationCommandHelp, async () => {
@@ -273,7 +273,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f66d070-98d
     void publicationRevision;
     void publishing;
     void s3;
-    await sourceCommand(() => checkpoint("help explains reader connections and retained history"));
+    await sourceCommand(() => checkpoint(conceptText`help explains ${conceptLink(publicationRevision.id, "reader connections")} and retained history`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

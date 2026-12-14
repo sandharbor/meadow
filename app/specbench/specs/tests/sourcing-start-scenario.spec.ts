@@ -8,7 +8,7 @@ import { startDevTools } from '../src/run/devTools.js';
 import { DevSourceChangesControl } from '../src/run/pages/dev-tools/SourceChangesControl.js';
 import { DevSavedStatesPage } from '../src/run/pages/dev-tools/SavedStatesPage.js';
 import { BundleEditorPage } from '../src/run/pages/index.js';
-import { scenarioSections, savedState, sourceChange, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../concepts/index.js';
+import { conceptLink, emptyHome, orphan, scenarioSections, savedState, sourceChange, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../concepts/index.js';
 import { getRuntimePaths } from '../../../runtime/supervisor/src/runtimePaths.js';
 import { readRuntimeSessionDescriptor } from '../../../runtime/supervisor/src/sessionDescriptor.js';
 import { postRuntimeControl, waitForRuntimeHomeRelease } from '../../../runtime/supervisor/src/runtimeClient.js';
@@ -24,17 +24,17 @@ async function stopRuntime(home: string): Promise<void> {
   await waitForRuntimeHomeRelease(descriptor);
 }
 
-const name = linkedScenarioName(conceptText`Sourcing Start scenario opens a fresh home and hands over directly in source review`);
+const name = linkedScenarioName(conceptText`Sourcing Start scenario opens a fresh home and hands over directly in ${conceptLink(sourceReviewWorkspace.id, "source review")}`);
 
 const description = linkedScenarioDescription(conceptText`Start a source-change scenario from Dev Tools twice. Each start opens the
 change's designated fixture in a fresh home with Local services, accepts the
-baseline, applies the change, and hands over directly in source review. The
+baseline, applies the change, and hands over directly in ${conceptLink(sourceReviewWorkspace.id, "source review")}. The
 developer's real home is never touched.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: source changes are browsable while the real home is open.` },
-  startSelectedSourceChange: { type: 'test', text: conceptText`Start the selected source change.` },
-  startAgainAfterExploring: { type: 'test', text: conceptText`Start again after exploring.` },
-  inspectSourceReviewHandoff: { type: 'test', text: conceptText`Inspect the source review handoff.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(sourceChange.id, "Source changes")} are browsable while the real home is open.` },
+  startSelectedSourceChange: { type: 'test', text: conceptText`Start the selected ${conceptLink(sourceChange.id, "source change")}.` },
+  startAgainAfterExploring: { type: 'test', text: conceptText`Restart the scenario from its ${conceptLink(savedState.id, "saved state")}.` },
+  inspectSourceReviewHandoff: { type: 'test', text: conceptText`Inspect the ${conceptLink(sourceReviewWorkspace.id, "source review")} handoff.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '673d01ca-cd33-43b5-9c5b-224d1bdbe26c' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, skipMeadowHomeStateCheck, checkpoint }, testInfo) => {
@@ -59,7 +59,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '673d01ca-cd3
       await sourceCommand(() => fixture.getByRole('tab', { name: 'remove', exact: true }).click());
       const change = fixture.getByTestId('source-change-delete-linked-section');
       await sourceCommand(() => expect(change.getByRole('button', { name: 'Apply', exact: true })).toBeDisabled());
-      await sourceCommand(() => checkpoint('source changes are browsable while the real home is open', { keyFrames: [sourceChange] }));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceChange.id, "source changes")} are browsable while the real home is open`, { keyFrames: [sourceChange] }));
       return { savedStates, fixture, change };
     });
 
@@ -78,7 +78,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '673d01ca-cd3
       };
       const first = await sourceCommand(() => startScenario());
       expect(first.targetPath).toBe('/bundle/meadow-test-bundle-big?surface=source-review');
-      await sourceCommand(() => checkpoint('starting the scenario opens its fixture with Local services', { keyFrames: [savedState] }));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(savedState.id, "starting the scenario")} opens its fixture with Local services`, { keyFrames: [savedState] }));
       return { startScenario };
     });
 
@@ -90,7 +90,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '673d01ca-cd3
       expect(fs.existsSync(path.join(opened[1], 'exploration.txt'))).toBe(false);
       expect(fs.readdirSync(realHome)).toEqual(['original-home.txt']);
       expect(fs.existsSync(path.join(root, 'MeadowHome_normal'))).toBe(false);
-      await sourceCommand(() => checkpoint('starting again opens a fresh home and leaves the real home alone'));
+      await sourceCommand(() => checkpoint(conceptText`starting again opens a ${conceptLink(emptyHome.id, "fresh home")} and leaves the real home alone`));
       return { second };
     });
 
@@ -102,7 +102,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '673d01ca-cd3
       const orphans = await sourceCommand(() => editor.sourceReview.reviewOrphans());
       await sourceCommand(() => orphans.showExplanation('t003 ---- page with section to link to'));
       await sourceCommand(() => orphans.expectMissingLinkedFile('t003 ---- page with section to link to', 't003 - link to section.md', 't003 ---- page with section to link to.md'));
-      await sourceCommand(() => checkpoint('the handoff opens the missing linked page explanation', { keyFrames: [sourceChange] }));
+      await sourceCommand(() => checkpoint(conceptText`the handoff opens the ${conceptLink(orphan.id, "missing linked page")} explanation`, { keyFrames: [sourceChange] }));
     });
   } finally {
     await sourceCommand(() => page.goto('about:blank').catch(() => undefined));

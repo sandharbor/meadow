@@ -17,18 +17,18 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { FilterPanelComponent, BundleEditorPage } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, filters, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, fileNode, markdownPage, scenarioSections, filters, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`type filter lists concrete file types and solos Markdown`);
+const name = linkedScenarioName(conceptText`type ${conceptLink(filters.id, "filter")} lists concrete ${conceptLink(fileNode.id, "file types")} and solos ${conceptLink(markdownPage.id, "Markdown")}`);
 
-const description = linkedScenarioDescription(conceptText`Inspect the available concrete file types and solo Markdown. The graph should retain
+const description = linkedScenarioDescription(conceptText`Inspect the available ${conceptLink(fileNode.id, "concrete file types")} and solo ${conceptLink(markdownPage.id, "Markdown")}. The graph should retain
 only pages of that type.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: type filters expanded.` },
-  soloMarkdownPages: { type: 'test', text: conceptText`Solo Markdown pages.` },
+  setup: { type: 'setup', text: conceptText`Type ${conceptLink(filters.id, "filters")} expanded.` },
+  soloMarkdownPages: { type: 'test', text: conceptText`Solo ${conceptLink(markdownPage.id, "Markdown pages")}.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '463d5905-356e-4fd4-bbc9-ef4078d3ecba' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -49,7 +49,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '463d5905-356
     for (const typeName of ["HTML", "JavaScript", "CSS", "PNG", "GIF", "SVG", "Excalidraw"]) {
       expect(await sourceCommand(() => filterPanel.getNodeTypeCount(typeName))).toBeGreaterThan(0);
     }
-    await sourceCommand(() => checkpoint("type filters expanded"));
+    await sourceCommand(() => checkpoint(conceptText`type ${conceptLink(filters.id, "filters")} expanded`));
     return { editor, filterPanel, markdownNodeCount };
   });
 
@@ -61,7 +61,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '463d5905-356
     const visibleTypes = await sourceCommand(() => editor.getListViewNodeTypes());
     expect(visibleTypes).toHaveLength(markdownNodeCount);
     expect(visibleTypes.every(type => type.trim() === ".md")).toBe(true);
-    await sourceCommand(() => checkpoint("Markdown nodes soloed", { keyFrames: [filters] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(markdownPage.id, "Markdown nodes")} soloed`, { keyFrames: [filters, markdownPage] }));
   });
 
   void bigBundle;

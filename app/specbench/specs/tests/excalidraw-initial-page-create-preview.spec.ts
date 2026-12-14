@@ -23,21 +23,21 @@ import {
   PreviewPublishModal,
 } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, excalidraw, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, excalidraw, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
 import { customBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`create a custom bundle with an excalidraw initial page and follow a drawing link`);
+const name = linkedScenarioName(conceptText`create a custom bundle with an excalidraw ${conceptLink(initialPage.id, "initial page")} and follow a drawing link`);
 
-const description = linkedScenarioDescription(conceptText`Create a bundle whose starting page is an Excalidraw drawing. Generate its preview and
+const description = linkedScenarioDescription(conceptText`${conceptLink(sourceSetupNew.id, "Create a bundle")} whose starting page is an ${conceptLink(excalidraw.id, "Excalidraw drawing")}. Generate its preview and
 follow a drawing link to another page.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: graph view loaded with excalidraw initial page.` },
-  inspectPreviewDrawing: { type: 'test', text: conceptText`Inspect and preview the drawing.` },
-  followLinkInsideDrawing: { type: 'test', text: conceptText`Follow a link inside the drawing.` },
+  setup: { type: 'setup', text: conceptText`Graph view loaded with excalidraw ${conceptLink(initialPage.id, "initial page")}.` },
+  inspectPreviewDrawing: { type: 'test', text: conceptText`Inspect and ${conceptLink(previewBrowser.id, "preview")} the drawing.` },
+  followLinkInsideDrawing: { type: 'test', text: conceptText`Follow a link inside the ${conceptLink(excalidraw.id, "drawing")}.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleSourcing], { subAreas: [sourceSetupNew] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '05e433b3-03e3-46b3-82c9-99271d27b813' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -69,7 +69,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '05e433b3-03e
     await sourceCommand(() => createModal.clickCreateBundle());
 
     await sourceCommand(() => editor.waitForLoad("t006-meadow-flower"));
-    await sourceCommand(() => checkpoint("graph view loaded with excalidraw initial page", { keyFrames: [initialPage, excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`graph view loaded with excalidraw ${conceptLink(initialPage.id, "initial page")}`, { keyFrames: [initialPage, excalidraw] }));
     return { releaseWorkerWarning, editor, previewModal, generatedBundle };
   });
 
@@ -90,7 +90,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '05e433b3-03e
 
     await sourceCommand(() => generatedBundle.expectHeading("t006 --- meadow-flower", 30_000));
     await sourceCommand(() => generatedBundle.excalidraw.expectStandaloneDrawingVisible());
-    await sourceCommand(() => checkpoint("preview shows excalidraw initial page", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`preview shows excalidraw ${conceptLink(initialPage.id, "initial page")}`, { keyFrames: [excalidraw] }));
   });
 
   await test.step(sections.steps.followLinkInsideDrawing, async () => {
@@ -102,7 +102,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '05e433b3-03e
     await sourceCommand(() => generatedBundle.excalidraw.clickStandaloneDrawingLink(firstDrawingLinkHref));
 
     await sourceCommand(() => generatedBundle.expectHeading("t006 --- linked-from-excalidraw"));
-    await sourceCommand(() => checkpoint("preview after clicking first excalidraw link", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`preview after clicking first ${conceptLink(excalidraw.id, "excalidraw")} link`, { keyFrames: [excalidraw] }));
 
     void customBundle;
 

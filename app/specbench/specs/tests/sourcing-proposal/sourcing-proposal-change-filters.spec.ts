@@ -7,21 +7,21 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { pageIdentityPanel, changesTray, pageChangesFilters, conceptLink, scenarioSections, sourceContentChange, sourceMissingRemoval, sourceUnreachableRemoval, sourceReviewWorkspace, sourceReviewFiltering, sourceReviewAcceptance, orphan, sourceMove, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
+import { sourceReviewIdentity, trackAddedPages, pendingSourceProposal, pageIdentityPanel, changesTray, pageChangesFilters, conceptLink, scenarioSections, sourceContentChange, sourceMissingRemoval, sourceUnreachableRemoval, sourceReviewWorkspace, sourceReviewFiltering, sourceReviewAcceptance, orphan, sourceMove, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Source-change filters alter only presentation and expose removal reasons and evidence`);
+const name = linkedScenarioName(conceptText`Source-change ${conceptLink(pageChangesFilters.id, "filters")} alter only presentation and expose removal reasons and evidence`);
 
 const description = linkedScenarioDescription(conceptText`One capture includes additions, modifications, a rename, missing and unreachable departures, and
 unchanged context. Orphans overlap the departures rather than inflating their count. ${conceptLink(pageChangesFilters.id, 'Page Changes Filters')} and
 folder solos/hides affect only the view; acceptance still installs the entire reviewed proposal.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: accepted material contains the original routes and identities.` },
-  verifyScenarioCapturedEvidenceDistinguishesMissingFile: { type: 'test', text: conceptText`Verify the scenario: captured evidence distinguishes a missing file from the removed route.` },
-  soloHideCanCombineFolderFiltersWithout: { type: 'test', text: conceptText`Solo and hide can combine with folder filters without changing any proposal decisions.` },
-  safeOneAdditionTrackedByTrackAdded: { type: 'test', text: conceptText`Safe One is an addition, tracked by Track added pages.` },
+  setup: { type: 'setup', text: conceptText`Accepted material contains the original routes and ${conceptLink(sourceReviewIdentity.id, "identities")}.` },
+  verifyScenarioCapturedEvidenceDistinguishesMissingFile: { type: 'test', text: conceptText`Check that captured evidence distinguishes a ${conceptLink(sourceMissingRemoval.id, "missing file")} from the removed route.` },
+  soloHideCanCombineFolderFiltersWithout: { type: 'test', text: conceptText`Solo and hide can combine with folder ${conceptLink(pageChangesFilters.id, "filters")} without changing any proposal decisions.` },
+  safeOneAdditionTrackedByTrackAdded: { type: 'test', text: conceptText`Safe One is an addition, tracked by ${conceptLink(trackAddedPages.id, "Track added pages")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'cf10d7e1-184d-4c62-b964-54361693c518' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, addKeyFrame, assertMeadowHomeState }) => {
@@ -35,7 +35,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'cf10d7e1-184
     await sourceCommand(() => list.goto());
     await sourceCommand(() => list.clickBundle('sourcing-review'));
     await sourceCommand(() => editor.waitForLoad('sourcing-review'));
-    await sourceCommand(() => checkpoint('accepted material contains the original routes and identities'));
+    await sourceCommand(() => checkpoint(conceptText`accepted material contains the original routes and ${conceptLink(sourceReviewIdentity.id, "identities")}`));
     return { editor, filters, sourcing, proposal };
   });
 
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'cf10d7e1-184
     await sourceCommand(() => addKeyFrame(sourceContentChange));
     await sourceCommand(() => sourcing.compare('Bridge'));
     await sourceCommand(() => sourcing.expectAddedContent('The route to Departing is no longer included.'));
-    await sourceCommand(() => checkpoint('captured evidence distinguishes a missing file from the removed route'));
+    await sourceCommand(() => checkpoint(conceptText`captured evidence distinguishes a ${conceptLink(sourceMissingRemoval.id, "missing file")} from the removed route`));
     await sourceCommand(() => sourcing.closeComparison());
     await sourceCommand(() => sourcing.select('Reference Renamed'));
     await sourceCommand(() => sourcing.expectSelectedChangeSummary('Reference Renamed', 'Rename'));
@@ -81,7 +81,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'cf10d7e1-184
     await sourceCommand(() => addKeyFrame(sourceReviewWorkspace));
     await sourceCommand(() => sourcing.clearSelection());
     const reviewed = proposal.current;
-    await sourceCommand(() => checkpoint('each category has an exact count and the confirmed rename is one comparison node', { keyFrames: [sourceReviewFiltering, pageChangesFilters] }));
+    await sourceCommand(() => checkpoint(conceptText`each category has an exact count and the confirmed ${conceptLink(sourceMove.id, "rename")} is one comparison node`, { keyFrames: [sourceReviewFiltering, pageChangesFilters] }));
     return { reviewed };
   });
 
@@ -98,7 +98,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'cf10d7e1-184
     await sourceCommand(() => sourcing.expectNodeVisible('Bridge', false));
     await sourceCommand(() => sourcing.expectNodeVisible('Leaf', false));
     expect(proposal.current).toEqual(reviewed);
-    await sourceCommand(() => checkpoint('combined category and folder presentation leaves the complete proposal unchanged'));
+    await sourceCommand(() => checkpoint(conceptText`combined category and folder presentation leaves the complete ${conceptLink(pendingSourceProposal.id, "proposal")} unchanged`));
     await sourceCommand(() => sourcing.accept());
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
     for (const name of ['Leaf', 'Departing', 'Outside', 'Reference']) expect(nodeConfig.findNode({ bundleNodeName: name })).toBeUndefined();
@@ -112,7 +112,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'cf10d7e1-184
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Safe One'));
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Reference Renamed'));
     await sourceCommand(() => editor.expectListViewRowByExactNameNotPresent('Leaf'));
-    await sourceCommand(() => checkpoint('acceptance applies hidden additions modifications rename and all cleanup'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceReviewAcceptance.id, "acceptance")} applies hidden additions modifications rename and all cleanup`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl', 'source_graphs/sourcing-review-data/Routes/Reference Renamed.md'], allowedModified: ['source_graphs/sourcing-review-data/Start.md', 'source_graphs/sourcing-review-data/Routes/Branch/Bridge.md', 'source_graphs/sourcing-review-data/Routes/Reference.md', 'source_graphs/sourcing-review-data/Leaf.md'] }));

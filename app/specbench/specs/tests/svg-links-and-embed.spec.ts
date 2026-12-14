@@ -17,20 +17,20 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, PreviewPublishModal } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, svg, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, svg, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`SVG links work in a directed embed`);
+const name = linkedScenarioName(conceptText`${conceptLink(svg.id, "SVG")} links work in a directed embed`);
 
-const description = linkedScenarioDescription(conceptText`Preview a directed SVG embed, open it fullscreen, and follow one of its links. The
+const description = linkedScenarioDescription(conceptText`Preview a directed ${conceptLink(svg.id, "SVG")} embed, open it fullscreen, and follow one of its links. The
 drawing and its link targets should work in the generated bundle.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the generated bundle preview is ready.` },
-  inspectDirectedSVGEmbed: { type: 'test', text: conceptText`Inspect the directed SVG embed.` },
-  openSVGFullscreen: { type: 'test', text: conceptText`Open the SVG fullscreen.` },
-  followSVGLink: { type: 'test', text: conceptText`Follow an SVG link.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(bundleGeneration.id, "generated")} bundle preview is ready.` },
+  inspectDirectedSVGEmbed: { type: 'test', text: conceptText`Inspect the directed ${conceptLink(svg.id, "SVG")} embed.` },
+  openSVGFullscreen: { type: 'test', text: conceptText`Open the ${conceptLink(svg.id, "SVG")} fullscreen.` },
+  followSVGLink: { type: 'test', text: conceptText`Follow an ${conceptLink(svg.id, "SVG")} link.` },
 });
 const areas = scenarioAreas([bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'f414fbce-32af-4a36-a75f-d5c514c9993c' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -49,7 +49,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f414fbce-32a
     await sourceCommand(() => previewModal.waitForPreviewComplete());
     await sourceCommand(() => previewModal.expectUntrackedPagesWarning());
 
-    await sourceCommand(() => checkpoint("the generated bundle preview is ready"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(bundleGeneration.id, "generated")} bundle preview is ready`));
     return { generatedBundle };
   });
 
@@ -69,13 +69,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f414fbce-32a
       "../t006%20-%20embedded%20media.html",
     ));
     await sourceCommand(() => generatedBundle.svg.expectDirectedStandaloneLinkAbsent());
-    await sourceCommand(() => checkpoint("directed SVG embed rendered with live links", { keyFrames: [svg] }));
+    await sourceCommand(() => checkpoint(conceptText`directed ${conceptLink(svg.id, "SVG")} embed rendered with live links`, { keyFrames: [svg] }));
     return { textLink };
   });
 
   await test.step(sections.steps.openSVGFullscreen, async () => {
     await sourceCommand(() => generatedBundle.svg.openDirectedFullscreen());
-    await sourceCommand(() => checkpoint("directed SVG embed fullscreen open"));
+    await sourceCommand(() => checkpoint(conceptText`directed ${conceptLink(svg.id, "SVG")} embed fullscreen open`));
   });
 
   await test.step(sections.steps.followSVGLink, async () => {
@@ -85,7 +85,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f414fbce-32a
     await sourceCommand(() => generatedBundle.expectHeading(
       "t006 --- page that embeds Excalidraw in another directory",
     ));
-    await sourceCommand(() => checkpoint("directed SVG embed link opened target", { keyFrames: [svg] }));
+    await sourceCommand(() => checkpoint(conceptText`directed ${conceptLink(svg.id, "SVG")} embed link opened target`, { keyFrames: [svg] }));
   });
 
   void bigBundle;

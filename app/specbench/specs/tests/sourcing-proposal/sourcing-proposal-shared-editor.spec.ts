@@ -6,20 +6,20 @@ import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../sr
 import { SelectedPageDetailComponent } from '../../src/run/pages/areas/bundle/curation/SelectedPageDetailComponent.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { scenarioSections, sourceReviewWorkspace, sourceReviewViewState, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing } from '../../../../concepts/index.js';
+import { conceptLink, sharedSourcingCuration, sourceReviewAcceptance, sourceSnapshot, tracking, scenarioSections, sourceReviewWorkspace, sourceReviewViewState, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Sourcing and curation share full editor behavior while retaining mode-specific ownership`);
+const name = linkedScenarioName(conceptText`${conceptLink(sharedSourcingCuration.id, "Sourcing and curation")} share full editor behavior while retaining mode-specific ownership`);
 
 const description = linkedScenarioDescription(conceptText`Use the complete editor in each mode: folder and selection solos, labels, hidden nodes, graph/list
 selection, resize and page details. Curation inspects accepted material; sourcing stages tracking
-until acceptance. Unchanged pages retain normal details without a source-change card, and Later
+until ${conceptLink(sourceReviewAcceptance.id, "acceptance")}. Unchanged pages retain normal details without a source-change card, and Later
 preserves both modes' choices.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the accepted graph is ready for the common editing tools.` },
-  verifyScenarioCurationSuppliesFullGraphList: { type: 'test', text: conceptText`Verify the scenario: curation supplies the full graph list filters details and selection tools.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(sourceSnapshot.id, "accepted graph")} is ready for the common editing tools.` },
+  verifyScenarioCurationSuppliesFullGraphList: { type: 'test', text: conceptText`Check that ${conceptLink(bundleCuration.id, "curation")} supplies the full graph list filters details and selection tools.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '8200e571-3323-4e87-8ca1-817d55a94bee' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, sourceChanges, testServer, checkpoint, assertMeadowHomeState }) => {
@@ -33,7 +33,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8200e571-332
     await sourceCommand(() => list.clickBundle('sourcing-review'));
     await sourceCommand(() => editor.waitForLoad('sourcing-review'));
     const acceptedConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText();
-    await sourceCommand(() => checkpoint('the accepted graph is ready for the common editing tools'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceSnapshot.id, "accepted graph")} is ready for the common editing tools`));
     return { editor, filters, sourcing, acceptedConfig };
   });
 
@@ -78,13 +78,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8200e571-332
       await sourceCommand(() => expect(resize).not.toHaveAttribute('aria-valuenow', beforeWidth!));
       if (mode === 'curation') {
         await sourceCommand(() => expect(page.getByRole('region', { name: 'Source review evidence' })).toHaveCount(0));
-        await sourceCommand(() => checkpoint('curation supplies the full graph list filters details and selection tools', { keyFrames: [sourceReviewWorkspace] }));
+        await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "curation")} supplies the full graph list filters details and selection tools`, { keyFrames: [sourceReviewWorkspace] }));
         await sourceCommand(() => editor.clickSelectNone());
       } else {
         await sourceCommand(() => sourcing.expectNoSelectedSourceChange());
         await sourceCommand(() => sourcing.untrackSelected());
         expect(new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText()).toBe(acceptedConfig);
-        await sourceCommand(() => checkpoint('sourcing supplies the same editor and isolated tracking without change evidence for unchanged pages', { keyFrames: [sourceReviewWorkspace] }));
+        await sourceCommand(() => checkpoint(conceptText`sourcing supplies the same editor and isolated ${conceptLink(tracking.id, "tracking")} without change evidence for unchanged pages`, { keyFrames: [sourceReviewWorkspace] }));
       }
     }
     await sourceCommand(() => sourcing.later());
@@ -95,7 +95,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8200e571-332
     await sourceCommand(() => expect(sourcing.selectedPage.getByText('Not Tracked', { exact: true })).toBeVisible());
     await sourceCommand(() => sourcing.accept());
     await sourceCommand(() => expect(page.getByTestId('selected-page-file:Routes/Reference.md').getByText('Not Tracked', { exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint('acceptance applies the sourcing tracking choice to the curation editor'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceReviewAcceptance.id, "acceptance")} applies the sourcing tracking choice to the curation editor`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md'] }));

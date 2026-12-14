@@ -12,7 +12,7 @@ const renamedTitle = 't003 ---- renamed section page';
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`A confirmed source rename preserves page identity and appears once as Moved in the Changes Tab`);
+const name = linkedScenarioName(conceptText`A confirmed ${conceptLink(sourceMove.id, "source rename")} preserves page ${conceptLink(sourceReviewIdentity.id, "identity")} and appears once as Moved in the Changes Tab`);
 
 const description = linkedScenarioDescription(conceptText`Save a generated baseline, then rename a source page and update its incoming link. Confirm the suggested ${conceptLink(sourceMove.id, 'Source Move')} in ${conceptLink(sourceReviewIdentity.id, 'Source Review Identity')}. ${conceptLink(sourceReviewAcceptance.id, 'Proposal Acceptance')} preserves the page's ${conceptLink(bundleNodeId.id, 'Bundle Node ID')} under its new name. After regeneration, the ${conceptLink(changesTabDoc.id, 'Changes Tab')} shows one Moved file with its old and new paths.`);
 const sections = scenarioSections({

@@ -3,20 +3,20 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../src/run/pages/index.js';
 import { SourcesControl } from '../src/run/pages/areas/bundle/sourcing/SourcesControl.js';
-import { scenarioSections, bundleSource, folderFilter, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, sourceSetupEdit, bundleSourcing } from '../../../concepts/index.js';
+import { conceptLink, scenarioSections, bundleSource, folderFilter, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, sourceSetupEdit, bundleSourcing } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Multi-source folder filters distinguish equal folder names and retain independent settings`);
+const name = linkedScenarioName(conceptText`${conceptLink(bundleSource.id, "Multi-source")} folder ${conceptLink(folderFilter.id, "filters")} distinguish equal folder names and retain independent settings`);
 
 const description = linkedScenarioDescription(conceptText`Hide one of two equally named folders in different sources, then rename that source. The
-filter should keep affecting only the original source and remain resettable.`);
+${conceptLink(folderFilter.id, "filter")} should keep affecting only the ${conceptLink(bundleSource.id, "original source")} and remain resettable.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: namesake pages and folders display their canonical source.` },
-  changeSourceFolderFilters: { type: 'test', text: conceptText`Change the source-folder filters.` },
-  renameFilteredSource: { type: 'test', text: conceptText`Rename the filtered source.` },
-  resetFolderFilters: { type: 'test', text: conceptText`Reset the folder filters.` },
+  setup: { type: 'setup', text: conceptText`Namesake pages and folders display their ${conceptLink(bundleSource.id, "canonical source")}.` },
+  changeSourceFolderFilters: { type: 'test', text: conceptText`Change the source-${conceptLink(folderFilter.id, "folder filters")}.` },
+  renameFilteredSource: { type: 'test', text: conceptText`Rename the ${conceptLink(bundleSource.id, "filtered source")}.` },
+  resetFolderFilters: { type: 'test', text: conceptText`Reset the ${conceptLink(folderFilter.id, "folder filters")}.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing], { subAreas: [sourceSetupEdit] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed923b4e-3481-433a-91e3-b9adb3190594' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -39,7 +39,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed923b4e-348
     await sourceCommand(() => filters.expandFolder('research://'));
     await sourceCommand(() => filters.expectFolderCount('notes://Same', 1));
     await sourceCommand(() => filters.expectFolderCount('research://Same', 1));
-    await sourceCommand(() => checkpoint('namesake pages and folders display their canonical source', { keyFrames: [bundleSource, folderFilter] }));
+    await sourceCommand(() => checkpoint(conceptText`namesake pages and folders display their ${conceptLink(bundleSource.id, "canonical source")}`, { keyFrames: [bundleSource, folderFilter] }));
     return { editor, filters };
   });
 
@@ -47,7 +47,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed923b4e-348
     await sourceCommand(() => filters.hideFolder('notes://Same'));
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000001/Same/Inside.md', false));
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000002/Same/Inside.md', true));
-    await sourceCommand(() => checkpoint("hiding one namesake folder leaves the other source visible"));
+    await sourceCommand(() => checkpoint(conceptText`hiding one namesake folder leaves the ${conceptLink(bundleSource.id, "other source")} visible`));
   });
 
   await test.step(sections.steps.renameFilteredSource, async () => {
@@ -59,14 +59,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ed923b4e-348
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000002/Same/Inside.md', true));
     await sourceCommand(() => editor.expectListViewLocation('file:_mw_sources/source000001/Overview.md', 'notebook', '/'));
     await sourceCommand(() => filters.expectFolderVisible('notebook://Same'));
-    await sourceCommand(() => checkpoint("the renamed source retains its folder filter", { keyFrames: [folderFilter] }));
+    await sourceCommand(() => checkpoint(conceptText`the renamed source retains its ${conceptLink(folderFilter.id, "folder filter")}`, { keyFrames: [folderFilter] }));
   });
 
   await test.step(sections.steps.resetFolderFilters, async () => {
     await sourceCommand(() => filters.resetFolderFilters());
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000001/Same/Inside.md', true));
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000002/Same/Inside.md', true));
-    await sourceCommand(() => checkpoint("resetting the folder filter restores both namesake pages"));
+    await sourceCommand(() => checkpoint(conceptText`resetting the ${conceptLink(folderFilter.id, "folder filter")} restores both namesake pages`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

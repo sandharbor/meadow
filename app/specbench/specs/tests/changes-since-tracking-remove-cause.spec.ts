@@ -5,20 +5,20 @@ import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent, PreviewPublishModal } from '../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { SourcingProposalState } from '../src/run/state/SourcingProposalState.js';
-import { scenarioSections, trackedNodeBecomesSensitive, changesSinceTracking, filterSensitivity, conceptText, conceptLink,
+import { sourceSnapshot, collectionNode, tracking, sensitive, scenarioSections, trackedNodeBecomesSensitive, changesSinceTracking, filterSensitivity, conceptText, conceptLink,
   linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleCuration,
   bundleGeneration, sourceReviewWorkspace, scenarioDesignPressures, preventAccidentalSharing } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Changes since tracking disappear when the sensitivity cause is disabled`);
+const name = linkedScenarioName(conceptText`${conceptLink(changesSinceTracking.id, "Changes since tracking")} disappear when the sensitivity cause is disabled`);
 const description = linkedScenarioDescription(conceptText`Disable the only policy cause while reviewing the required collection, leaving an empty review. ${conceptLink(trackedNodeBecomesSensitive.id, 'Tracked Bundle Node Becomes Sensitive')} keeps existing inclusion visible while the user reviews its cause.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: tracked nodes use the accepted source capture.` },
-  applySensitivityPolicyWithoutRefreshingCapturedSources: { type: 'test', text: conceptText`Apply sensitivity policy without refreshing the captured sources.` },
-  collectionRemainsNodeLocalRequiredMembersHave: { type: 'test', text: conceptText`A collection remains node-local; its required members have no sensitivity decisions.` },
-  doneExitsWithoutAcceptingFictitiousSourceOr: { type: 'test', text: conceptText`Done exits without accepting a fictitious source or tracking change.` },
+  setup: { type: 'setup', text: conceptText`Tracked nodes use the ${conceptLink(sourceSnapshot.id, "accepted source capture")}.` },
+  applySensitivityPolicyWithoutRefreshingCapturedSources: { type: 'test', text: conceptText`Apply sensitivity policy without refreshing the ${conceptLink(sourceSnapshot.id, "captured sources")}.` },
+  collectionRemainsNodeLocalRequiredMembersHave: { type: 'test', text: conceptText`A ${conceptLink(collectionNode.id, "collection")} remains node-local; its required members have no sensitivity decisions.` },
+  doneExitsWithoutAcceptingFictitiousSourceOr: { type: 'test', text: conceptText`Done exits without accepting a fictitious source or ${conceptLink(tracking.id, "tracking")} change.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing, bundleGeneration], { subAreas: [sourceReviewWorkspace] });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
@@ -36,7 +36,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0073d98-424
     await sourceCommand(() => editor.waitForLoad('multi-source-mixed'));
     await sourceCommand(() => editor.waitForSourceCheck());
     const accepted = new AcceptedSourcingState(testServer.configDir, "multi-source-mixed").current.acceptedId;
-    await sourceCommand(() => checkpoint('tracked nodes use the accepted source capture'));
+    await sourceCommand(() => checkpoint(conceptText`tracked nodes use the ${conceptLink(sourceSnapshot.id, "accepted source capture")}`));
     return { editor, filters, review, preview, proposal, accepted };
   });
 
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0073d98-424
     await sourceCommand(() => review.expectSensitivityReviewReady());
     await sourceCommand(() => expect(review.sensitivityReview).toContainText('Global filter “Review existing inclusion”'));
     expect(proposal.current.candidateSnapshotId).toBe(accepted);
-    await sourceCommand(() => checkpoint('the named global policy explains the sensitivity change', { keyFrames: [trackedNodeBecomesSensitive, changesSinceTracking] }));
+    await sourceCommand(() => checkpoint(conceptText`the named global policy explains the ${conceptLink(sensitive.id, "sensitivity")} change`, { keyFrames: [trackedNodeBecomesSensitive, changesSinceTracking] }));
   });
 
   await test.step(sections.steps.collectionRemainsNodeLocalRequiredMembersHave, async () => {
@@ -57,7 +57,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0073d98-424
     await sourceCommand(() => review.expectAcceptedChanges([]));
     await sourceCommand(() => expect(review.root.getByRole('button', { name: 'Done', exact: true })).toBeEnabled());
     expect(Object.keys(proposal.current.tracking)).toHaveLength(0);
-    await sourceCommand(() => checkpoint('disabling the sole cause leaves an empty review with Done', { keyFrames: [trackedNodeBecomesSensitive, filterSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`disabling the sole cause leaves an ${conceptLink(changesSinceTracking.id, "empty review")} with Done`, { keyFrames: [trackedNodeBecomesSensitive, filterSensitivity] }));
   });
 
   await test.step(sections.steps.doneExitsWithoutAcceptingFictitiousSourceOr, async () => {
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0073d98-424
     await sourceCommand(() => preview.waitForPreviewComplete());
     await sourceCommand(() => expect(page.getByTestId('sensitivity-warning')).toHaveCount(0));
     expect(new AcceptedSourcingState(testServer.configDir, "multi-source-mixed").current.acceptedId).toBe(accepted);
-    await sourceCommand(() => checkpoint('Done returns to curation and preview without a sensitivity warning'));
+    await sourceCommand(() => checkpoint(conceptText`Done returns to ${conceptLink(bundleCuration.id, "curation")} and preview without a sensitivity warning`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

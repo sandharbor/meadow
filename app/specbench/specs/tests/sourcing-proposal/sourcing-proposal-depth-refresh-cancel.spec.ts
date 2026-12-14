@@ -5,20 +5,20 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { scenarioSections, sourceReviewTrigger, pendingProposalRevalidation, sourceChangesDuringReview, overrides, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { conceptLink, pendingSourceProposal, bundleConfig, proposalConfigurationDraft, scenarioSections, sourceReviewTrigger, pendingProposalRevalidation, sourceChangesDuringReview, overrides, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.Example });
 
-const name = linkedScenarioName(conceptText`Cancelling a depth change that needs newer sources preserves the reviewed proposal`);
+const name = linkedScenarioName(conceptText`Cancelling a depth change that needs newer sources preserves the ${conceptLink(pendingSourceProposal.id, "reviewed proposal")}`);
 
 const description = linkedScenarioDescription(conceptText`Stage an untrack decision, then change live links behind a traversal stop. Increasing depth asks
-whether to incorporate that newer material. Cancel and check that the captured identity, displayed
+whether to incorporate that ${conceptLink(sourceChangesDuringReview.id, "newer material")}. Cancel and check that the captured identity, displayed
 bytes, depth, and existing tracking choice remain unchanged, including after Later and reopening.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the reviewed capture retains its depth stop and a staged untrack choice.` },
-  changingLiveLinksMustNotBeSilently: { type: 'test', text: conceptText`Changing live links must not be silently folded into a depth edit.` },
-  cancelPreservesOldCaptureDisplayedDepthAs: { type: 'test', text: conceptText`Cancel preserves the old capture and the displayed depth as well as the durable draft.` },
+  setup: { type: 'setup', text: conceptText`The reviewed capture retains its ${conceptLink(bundleConfig.id, "depth")} stop and a staged untrack choice.` },
+  changingLiveLinksMustNotBeSilently: { type: 'test', text: conceptText`Changing live links must not be silently folded into a ${conceptLink(bundleConfig.id, "depth")} edit.` },
+  cancelPreservesOldCaptureDisplayedDepthAs: { type: 'test', text: conceptText`Cancel preserves the old capture and the displayed depth as well as the durable ${conceptLink(proposalConfigurationDraft.id, "draft")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'aac78272-d544-432b-ad5d-9945ba2c6515' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, sourceChanges, testServer, checkpoint, assertMeadowHomeState, expectLogErrors }) => {
@@ -35,7 +35,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aac78272-d54
     await sourceCommand(() => sourcing.untrackSelected());
     await sourceCommand(() => sourcing.select('Cognitive Biases'));
     const before = proposal.current;
-    await sourceCommand(() => checkpoint('the reviewed capture retains its depth stop and a staged untrack choice'));
+    await sourceCommand(() => checkpoint(conceptText`the reviewed capture retains its ${conceptLink(bundleConfig.id, "depth")} stop and a staged untrack choice`));
     return { sourcing, proposal, before };
   });
 
@@ -49,7 +49,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aac78272-d54
     await sourceCommand(() => expect(confirmation).toContainText('Newer source material is available'));
     expect(proposal.current.candidateSnapshotId).toBe(before.candidateSnapshotId);
     expect(proposal.current.proposed).toEqual(before.proposed);
-    await sourceCommand(() => checkpoint('the depth refresh confirmation is open with the original proposal preserved', { keyFrames: [sourceChangesDuringReview] }));
+    await sourceCommand(() => checkpoint(conceptText`the depth ${conceptLink(pendingProposalRevalidation.id, "refresh")} confirmation is open with the original proposal preserved`, { keyFrames: [sourceChangesDuringReview] }));
     return { confirmation };
   });
 
@@ -72,7 +72,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aac78272-d54
     expect(proposal.current.candidateSnapshotId).toBe(before.candidateSnapshotId);
     expect(proposal.current.proposed).toEqual(before.proposed);
     expect(proposal.current.tracking).toEqual(before.tracking);
-    await sourceCommand(() => checkpoint('cancelled depth and the earlier untrack decision survive deferral'));
+    await sourceCommand(() => checkpoint(conceptText`cancelled ${conceptLink(bundleConfig.id, "depth")} and the earlier untrack decision survive deferral`));
 
     // The pending proposal and the two external source edits intentionally remain for manual review.
   });

@@ -18,7 +18,7 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { PreviewPublishModal, ChangesTab, CustomizeTab } from "../src/run/pages/index.js";
 import { Workflows, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { seedTrackedAndLinkedFile, seedTrackedFile } from "../src/run/utils/index.js";
 import { OpenKnowledgeFormatBundle } from "./open-knowledge-format-support.js";
@@ -39,15 +39,15 @@ test.use({
   },
 });
 
-const name = linkedScenarioName(conceptText`OKF: auto-detect index.md and choose a tracked non-log page as log.md`);
+const name = linkedScenarioName(conceptText`${conceptLink(openKnowledgeFormat.id, "OKF")}: auto-detect index.md and choose a tracked non-log page as log.md`);
 
-const description = linkedScenarioDescription(conceptText`Use a source index page and choose another tracked page as the Open Knowledge Format
+const description = linkedScenarioDescription(conceptText`Use a source index page and choose another tracked page as the ${conceptLink(openKnowledgeFormat.id, "Open Knowledge Format")}
 log. Check that the export uses both selections correctly.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: preview loaded.` },
-  chooseIndexLogPages: { type: 'test', text: conceptText`Choose the index and log pages.` },
-  generateKnowledgePackage: { type: 'test', text: conceptText`Generate the knowledge package.` },
-  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the generated package files.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} loaded.` },
+  chooseIndexLogPages: { type: 'test', text: conceptText`Choose the ${conceptLink(openKnowledgeFormat.id, "index")} and log pages.` },
+  generateKnowledgePackage: { type: 'test', text: conceptText`${conceptLink(bundleGeneration.id, "Generate")} the knowledge package.` },
+  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the ${conceptLink(bundleGeneration.id, "generated")} package files.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '04a0b687-06a3-43d2-a523-ea09ea749045' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '04a0b687-06a
       expect(options.pages.map(candidate => candidate.title)).not.toContain(orphanLogSubstitutePageName);
     }
     const modal = new PreviewPublishModal(page, expect);
-    await sourceCommand(() => checkpoint("preview loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} loaded`));
     return { modal };
   });
 
@@ -82,7 +82,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '04a0b687-06a
     await sourceCommand(() => okf.expectNoReachableLogPageFound());
     await sourceCommand(() => okf.expectLogPageNotSuggested(orphanLogSubstitutePageName, "orphan"));
     await sourceCommand(() => okf.chooseLogPage(chosenLogPageName));
-    await sourceCommand(() => checkpoint("auto index and custom log selected", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "auto index")} and custom log selected`, { keyFrames: [customize] }));
     return { okf };
   });
 
@@ -91,7 +91,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '04a0b687-06a
 
     const changesTab = new ChangesTab(page, expect);
     await sourceCommand(() => changesTab.waitForRegenerationComplete());
-    await sourceCommand(() => checkpoint("okf generation complete with auto index and custom log", { keyFrames: [openKnowledgeFormat] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} generation complete with auto index and custom log`, { keyFrames: [openKnowledgeFormat] }));
   });
 
   await test.step(sections.steps.inspectGeneratedPackageFiles, async () => {
@@ -102,7 +102,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '04a0b687-06a
     okfBundle.expectFileToBeAbsent("index-original.md");
     void bigBundle;
 
-    await sourceCommand(() => checkpoint("the package contains the automatic index and the selected custom log"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(openKnowledgeFormat.id, "package")} contains the automatic index and the selected custom log`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

@@ -17,20 +17,20 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, SelectedPageDetailComponent } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, bundleConfig, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing, sourceReviewWorkspace } from "../../../concepts/index.js";
+import { conceptLink, initialPage, pendingSourceProposal, nodeDetails, scenarioSections, bundleConfig, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing, sourceReviewWorkspace } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Discarding a sourcing depth proposal restores accepted configuration`);
+const name = linkedScenarioName(conceptText`Discarding a sourcing ${conceptLink(bundleConfig.id, "depth")} proposal restores accepted configuration`);
 
-const description = linkedScenarioDescription(conceptText`Change page configuration within a bundle, then use Undo. The editor should restore the
+const description = linkedScenarioDescription(conceptText`Change ${conceptLink(bundleConfig.id, "page configuration")} within a bundle, then use Undo. The editor should restore the
 saved configuration without leaving the bundle.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: list view - original page count.` },
-  selectInitialPage: { type: 'test', text: conceptText`Select the initial page.` },
-  reduceTraversalInIsolatedProposalDepartingPages: { type: 'test', text: conceptText`Reduce traversal in the isolated proposal; departing pages remain comparison context.` },
-  depthInputShouldShowOriginalValueNot: { type: 'test', text: conceptText`The depth input should show the original value (4), not the stale edit (1)` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundleCuration.id, "List view")} - original page count.` },
+  selectInitialPage: { type: 'test', text: conceptText`Select the ${conceptLink(initialPage.id, "initial page")}.` },
+  reduceTraversalInIsolatedProposalDepartingPages: { type: 'test', text: conceptText`Reduce traversal in the isolated ${conceptLink(pendingSourceProposal.id, "proposal")}; departing pages remain comparison context.` },
+  depthInputShouldShowOriginalValueNot: { type: 'test', text: conceptText`The ${conceptLink(bundleConfig.id, "depth")} input should show the original value (4), not the stale edit (1)` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '01d8b979-ec0a-47fa-b0ce-26627d7c7ad4' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -49,14 +49,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '01d8b979-ec0
     await sourceCommand(() => page.waitForTimeout(250));
     const originalCount = await sourceCommand(() => editor.getListViewPageCount());
     expect(originalCount).toBeGreaterThan(10);
-    await sourceCommand(() => checkpoint("list view - original page count"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "list view")} - original page count`));
     return { editor, originalCount };
   });
 
   await test.step(sections.steps.selectInitialPage, async () => {
     await sourceCommand(() => editor.clickListViewRowByExactName("main page"));
     await sourceCommand(() => page.waitForTimeout(500));
-    await sourceCommand(() => checkpoint("main page selected - details auto-opened"));
+    await sourceCommand(() => checkpoint(conceptText`main page selected - ${conceptLink(nodeDetails.id, "details")} auto-opened`));
   });
 
   await test.step(sections.steps.reduceTraversalInIsolatedProposalDepartingPages, async () => {
@@ -64,7 +64,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '01d8b979-ec0
     const detail = new SelectedPageDetailComponent(selectedPageRoot, expect);
     await sourceCommand(() => detail.setOutlinksDepth(1));
     await sourceCommand(() => expect(editor.sourceReview.root).toBeVisible());
-    await sourceCommand(() => checkpoint("reduced scope remains pending alongside departing context"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(pendingSourceProposal.id, "reduced scope")} remains pending alongside departing context`));
     await sourceCommand(() => editor.sourceReview.discard());
     await sourceCommand(() => editor.switchToListView());
     expect(await sourceCommand(() => editor.getListViewPageCount())).toBe(originalCount);
@@ -77,7 +77,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '01d8b979-ec0
     );
     await sourceCommand(() => restoredDetail.expectOutlinksDepthInputValue("4"));
 
-    await sourceCommand(() => checkpoint("after undo - page count and depth restored", { keyFrames: [bundleConfig] }));
+    await sourceCommand(() => checkpoint(conceptText`after undo - page count and ${conceptLink(bundleConfig.id, "depth")} restored`, { keyFrames: [bundleConfig] }));
   });
 
   void bigBundle;

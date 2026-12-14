@@ -32,7 +32,7 @@ export const customize = define({
 });
 
 export const excalidraw = define({
-  id: id.excalidraw, name: "Excalidraw", kind: "artifact", searchFacet: true, appAreaIds: area,
+  id: id.excalidraw, parentId: id.fileNode, name: "Excalidraw", kind: "artifact", searchFacet: true, appAreaIds: area,
   definition: text`An Excalidraw drawing treated as renderable bundle content.`,
   mechanics: [text`Generation creates list thumbnails, embedded thumbnails, and a full-size standalone page.`],
   interplay: text`It participates in ${link(id.htmlGeneration, "HTML Generation")} alongside ordinary pages and ${link(id.images, "Images")}.`,
@@ -95,14 +95,14 @@ export const htmlGeneration = define({
 });
 
 export const htmlNode = define({
-  id: id.htmlNode, name: "HTML Node", kind: "entity", searchFacet: true, appAreaIds: [id.bundleCuration, id.bundleGeneration],
+  id: id.htmlNode, parentId: id.fileNode, name: "HTML Node", kind: "entity", searchFacet: true, appAreaIds: [id.bundleCuration, id.bundleGeneration],
   definition: text`A native HTML file represented as a first-class node in the source graph.`,
-  mechanics: [text`Traversal follows links between HTML and Markdown and carries referenced CSS, JavaScript, image, JSON, and plain-text assets. JSON and plain-text files remain terminal data assets: their contents do not create links, and generation preserves their original paths and bytes so browser applications can fetch them directly.`],
+  mechanics: [text`Traversal follows links between HTML and Markdown and carries referenced ${link(id.webAssets, "CSS and JavaScript")}, ${link(id.images, "images")} and ${link(id.dataFiles, "JSON and plain text files")}. JSON and plain-text files remain terminal data assets: their contents do not create links, and generation preserves their original paths and bytes so browser applications can fetch them directly.`],
   interplay: text`It is selected through ${link(id.bundleCuration, "Bundle Curation")} and preserved by ${link(id.htmlGeneration, "HTML Generation")}.`,
 });
 
 export const images = define({
-  id: id.images, name: "Images", kind: "artifact", searchFacet: true, appAreaIds: area,
+  id: id.images, parentId: id.fileNode, name: "Images", kind: "artifact", searchFacet: true, appAreaIds: area,
   definition: text`Image assets included by generated bundle pages.`,
   mechanics: [text`${link(id.automaticImageShrinking, "Automatic Image Shrinking")} can reduce the size of published copies. Embedded images expose fullscreen and Go to page controls on hover or keyboard focus; their dedicated pages include backlinks and a download action.`],
   interplay: text`${link(id.htmlGeneration, "HTML Generation")} copies or transforms them while retaining page references.`,
@@ -126,7 +126,7 @@ export const openKnowledgeFormat = define({
 });
 
 export const pdf = define({
-  id: id.pdf, name: "PDF", kind: "artifact", searchFacet: true, appAreaIds: [id.bundleCuration, id.bundleGeneration],
+  id: id.pdf, parentId: id.fileNode, name: "PDF", kind: "artifact", searchFacet: true, appAreaIds: [id.bundleCuration, id.bundleGeneration],
   definition: text`A PDF treated as linked graph content, shown with a vendored PDF renderer.`,
   mechanics: [
     text`The links inside a PDF are part of the source graph. Generation gives each PDF its own page and shows embeds as viewers whose links go where they resolve in the bundle; a Meadow container can add a fullscreen button.`,
@@ -147,7 +147,7 @@ export const sourcesExport = define({
 });
 
 export const svg = define({
-  id: id.svg, name: "SVG", kind: "artifact", searchFacet: true, appAreaIds: area,
+  id: id.svg, parentId: id.fileNode, name: "SVG", kind: "artifact", searchFacet: true, appAreaIds: area,
   definition: text`An SVG treated as linked graph content and as an embeddable generated asset.`,
   mechanics: [text`A Meadow container can render it interactively at full size while ordinary embeds remain images.`],
   interplay: text`It is carried through ${link(id.htmlGeneration, "HTML Generation")} according to its source-page context.`,

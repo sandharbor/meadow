@@ -11,13 +11,13 @@ import { pageIdentityPanel, changesTray, scenarioSections, sourceReviewIdentity,
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Source review requires identity decisions before seeing the graph`);
+const name = linkedScenarioName(conceptText`${conceptLink(sourceReviewWorkspace.id, "Source review")} requires ${conceptLink(sourceReviewIdentity.id, "identity decisions")} before seeing the graph`);
 
 const description = linkedScenarioDescription(conceptText`${conceptLink(sourceReviewIdentity.id, 'Identity review')} blocks graph entry while any match remains unresolved. Resolve the identities to see the proposed comparison without accepting the source update.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: accepted identities are configured before the rename batch.` },
-  blockGraphUntilDecided: { type: 'test', text: conceptText`Keep the graph unavailable while identity decisions remain unresolved.` },
-  enterGraphAfterDeciding: { type: 'test', text: conceptText`Resolve every identity to enter the comparison graph without accepting the source update.` },
+  setup: { type: 'setup', text: conceptText`Accepted ${conceptLink(sourceReviewIdentity.id, "identities")} are configured before the rename batch.` },
+  blockGraphUntilDecided: { type: 'test', text: conceptText`Keep the graph unavailable while ${conceptLink(sourceReviewIdentity.id, "identity decisions")} remain unresolved.` },
+  enterGraphAfterDeciding: { type: 'test', text: conceptText`Resolve every ${conceptLink(sourceReviewIdentity.id, "identity")} to enter the comparison graph without accepting the source update.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewIdentity, sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '9fbb91cb-48e4-43dc-b5a2-72864118bd2d' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, assertMeadowHomeState }) => {
@@ -30,7 +30,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9fbb91cb-48e
     await sourceCommand(() => list.clickBundle('sourcing-review'));
     await sourceCommand(() => editor.waitForLoad('sourcing-review'));
     const saved = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText();
-    await sourceCommand(() => checkpoint('accepted identities are configured before the rename batch'));
+    await sourceCommand(() => checkpoint(conceptText`accepted ${conceptLink(sourceReviewIdentity.id, "identities")} are configured before the rename batch`));
     return { editor, sourcing, saved };
   });
 
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9fbb91cb-48e
     await sourceCommand(() => sourcing.chooseIdentity('100000000002', 'Routes/Branch/Gateway.md'));
     await sourceCommand(() => expect(sourcing.identityButton('Confirm')).toBeDisabled());
     await sourceCommand(() => expect(sourcing.root.getByRole('button', { name: 'List View', exact: true })).toHaveCount(0));
-    await sourceCommand(() => checkpoint('the identity modal is open with one decision made and the others unresolved', { keyFrames: [sourceReviewIdentity] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceReviewIdentity.id, "identity")} modal is open with one decision made and the others unresolved`, { keyFrames: [sourceReviewIdentity] }));
   });
 
   await test.step(sections.steps.enterGraphAfterDeciding, async () => {
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9fbb91cb-48e
     await sourceCommand(() => sourcing.select('Petal'));
     await sourceCommand(() => expect(sourcing.changeKind).toHaveText('Add'));
     expect(new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText()).toBe(saved);
-    await sourceCommand(() => checkpoint('resolved identities are visible in the comparison without accepting the sources', { keyFrames: [sourceReviewIdentity] }));
+    await sourceCommand(() => checkpoint(conceptText`resolved ${conceptLink(sourceReviewIdentity.id, "identities")} are visible in the comparison without accepting the sources`, { keyFrames: [sourceReviewIdentity] }));
   });
 
   const proposal = new SourcingProposalState(testServer, 'sourcing-review');

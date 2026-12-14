@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
+import type { BundleNodeKind } from '../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
 import { conceptDocument, documentBacklinks, documentPassages, validateDocuments, type MeadowDocument } from '../../../../concepts/documents.js';
 import { allCoreConcepts, conceptLink, conceptText, customize, hooks, htmlGeneration, localExport,
   sensitive, preventAccidentalSharing, scenarioDesignPressures, validateConceptRegistry, type AnyMeadowConcept } from '../../../../concepts/index.js';
@@ -17,6 +18,21 @@ import { coreConceptIds } from '../../../../concepts/ids.js';
 import { startingSelectionDocumentIds } from '../../../../concepts/startingSelectionShapes.js';
 
 const registry = await loadDocumentRegistry();
+
+test('the Bundle Node Kinds filter covers the graph kinds and keeps file formats under File Node', () => {
+  const kinds = {
+    file: coreConceptIds.fileNode,
+    folder: coreConceptIds.folderNode,
+    collection: coreConceptIds.collectionNode,
+  } satisfies Record<BundleNodeKind, string>;
+  const docs = allCoreConcepts.map(conceptDocument);
+  assert.deepEqual(docs.filter(doc => doc.kind === 'bundle-node-kind').map(doc => doc.id).sort(), Object.values(kinds).sort());
+  for (const id of [coreConceptIds.markdownPage, coreConceptIds.htmlNode, coreConceptIds.images,
+    coreConceptIds.svg, coreConceptIds.excalidraw, coreConceptIds.pdf, coreConceptIds.audioFile,
+    coreConceptIds.videoFile, coreConceptIds.webAssets, coreConceptIds.dataFiles]) {
+    assert.equal(docs.find(doc => doc.id === id)?.parentId, kinds.file, id);
+  }
+});
 
 test('workflow sub-areas have one owner and an acyclic hierarchy within that owner', () => {
   assert.deepEqual(validateConceptRegistry(allCoreConcepts), []);

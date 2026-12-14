@@ -3,17 +3,17 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleEditorPage } from '../src/run/pages/index.js';
 import { prepareSourceScenario } from '../../../shared_code/shared_dev/sourceScenario.js';
-import { scenarioSections, sourceMove, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewIdentity } from '../../../concepts/index.js';
+import { conceptLink, scenarioSections, sourceMove, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewIdentity } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Sourcing compares edited content for a move while showing its unchanged leading route once`);
+const name = linkedScenarioName(conceptText`Sourcing compares edited content for a ${conceptLink(sourceMove.id, "move")} while showing its unchanged leading route once`);
 
-const description = linkedScenarioDescription(conceptText`Move and edit a page at the same time. Review should compare the content and show the
+const description = linkedScenarioDescription(conceptText`${conceptLink(sourceMove.id, "Move")} and edit a page at the same time. Review should compare the content and show the
 unchanged leading part of its route only once.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the prepared move is ready for content review.` },
-  compareMovedContent: { type: 'test', text: conceptText`Compare the moved content.` },
+  setup: { type: 'setup', text: conceptText`The prepared ${conceptLink(sourceMove.id, "move")} is ready for content review.` },
+  compareMovedContent: { type: 'test', text: conceptText`Compare the ${conceptLink(sourceMove.id, "moved")} content.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewIdentity] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '465772d6-3cc4-4f5d-8cc7-081292592343' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, meadowCli, sourceChanges, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -26,7 +26,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '465772d6-3cc
     await sourceCommand(() => page.goto(destination));
     const editor = new BundleEditorPage(page, expect);
     const move = await sourceCommand(() => editor.sourceReview.moveFrom('t024 - markdown links.md'));
-    await sourceCommand(() => checkpoint('the prepared move is ready for content review'));
+    await sourceCommand(() => checkpoint(conceptText`the prepared ${conceptLink(sourceMove.id, "move")} is ready for content review`));
     return { move };
   });
 
@@ -34,7 +34,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '465772d6-3cc
     await sourceCommand(() => move.expectSingleRoute(['main page.md']));
     await sourceCommand(() => move.compareContent());
     await sourceCommand(() => move.expectContentEdit('This test covers standard markdown link syntax.', 'This updated page demonstrates standard Markdown links after a directory move.'));
-    await sourceCommand(() => checkpoint('a moved page with edited content offers an actual diff and one leading route', { keyFrames: [sourceMove] }));
+    await sourceCommand(() => checkpoint(conceptText`a ${conceptLink(sourceMove.id, "moved")} page with edited content offers an actual diff and one leading route`, { keyFrames: [sourceMove] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

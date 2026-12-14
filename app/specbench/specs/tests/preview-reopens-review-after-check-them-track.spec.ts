@@ -20,20 +20,20 @@ import {
   PreviewPublishModal,
 } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, tracking, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleReview } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, tracking, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleReview } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Preview reopens on Review step after tracking pages via Check Them link`);
+const name = linkedScenarioName(conceptText`Preview reopens on Review step after ${conceptLink(tracking.id, "tracking pages")} via Check Them link`);
 
-const description = linkedScenarioDescription(conceptText`Follow the preview warning's Check Them link and track more pages. Reopening preview
+const description = linkedScenarioDescription(conceptText`Follow the preview warning's Check Them link and ${conceptLink(tracking.id, "track")} more pages. Reopening preview
 should return to Review so the new output can be inspected.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: share tab with untracked warning.` },
-  inspectUntrackedPages: { type: 'test', text: conceptText`Inspect the untracked pages.` },
-  trackSafePagesThisLeavesSensitivePages: { type: 'test', text: conceptText`Track the safe pages. This leaves sensitive pages untracked so the "untracked page" warning still appears when we reopen the preview modal.` },
-  reopenPreview: { type: 'test', text: conceptText`Reopen the preview.` },
+  setup: { type: 'setup', text: conceptText`Share tab with ${conceptLink(tracking.id, "untracked")} warning.` },
+  inspectUntrackedPages: { type: 'test', text: conceptText`Inspect the ${conceptLink(tracking.id, "untracked pages")}.` },
+  trackSafePagesThisLeavesSensitivePages: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Track")} the safe pages. This leaves sensitive pages untracked so the "untracked page" warning still appears when we reopen the preview modal.` },
+  reopenPreview: { type: 'test', text: conceptText`Reopen the ${conceptLink(previewBrowser.id, "preview")}.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleReview]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '21247a8b-c295-4725-a5dd-d78f071f8e4d' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -48,14 +48,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '21247a8b-c29
 
     await sourceCommand(() => wf.navigateToBigBundleShareTab());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint("share tab with untracked warning"));
+    await sourceCommand(() => checkpoint(conceptText`share tab with ${conceptLink(tracking.id, "untracked")} warning`));
     return { editor, modal };
   });
 
   await test.step(sections.steps.inspectUntrackedPages, async () => {
     await sourceCommand(() => modal.clickCheckUntrackedPages());
     await sourceCommand(() => page.waitForTimeout(500));
-    await sourceCommand(() => checkpoint("modal closed - untracked filter active", { keyFrames: [callout] }));
+    await sourceCommand(() => checkpoint(conceptText`modal closed - ${conceptLink(tracking.id, "untracked")} filter active`, { keyFrames: [callout] }));
   });
 
   await test.step(sections.steps.trackSafePagesThisLeavesSensitivePages, async () => {
@@ -66,7 +66,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '21247a8b-c29
     await sourceCommand(() => page.waitForTimeout(250));
 
     await sourceCommand(() => editor.clickTrackAll());
-    await sourceCommand(() => checkpoint("non-sensitive untracked pages tracked", { keyFrames: [tracking] }));
+    await sourceCommand(() => checkpoint(conceptText`non-sensitive ${conceptLink(tracking.id, "untracked pages")} tracked`, { keyFrames: [tracking] }));
   });
 
   await test.step(sections.steps.reopenPreview, async () => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '21247a8b-c29
     await sourceCommand(() => modal.waitForPreviewComplete());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
     await sourceCommand(() => modal.expectOnReviewStep());
-    await sourceCommand(() => checkpoint("preview reopens on review step not share step"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} reopens on review step not share step`));
   });
 
   void bigBundle;

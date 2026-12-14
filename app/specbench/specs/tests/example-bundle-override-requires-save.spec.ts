@@ -22,24 +22,24 @@ import {
   FilterPanelComponent,
 } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, bundleConfig, overrides, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing, sourceReviewWorkspace } from "../../../concepts/index.js";
+import { conceptLink, bundle, nodeDetails, scenarioSections, bundleConfig, overrides, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing, sourceReviewWorkspace } from "../../../concepts/index.js";
 import { exampleBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`adding a depth override on a child page requires proposal acceptance`);
+const name = linkedScenarioName(conceptText`adding a ${conceptLink(overrides.id, "depth override")} on a child page requires proposal acceptance`);
 
-const description = linkedScenarioDescription(conceptText`Add a depth override to a child page. Unlike simple tracking changes, the override
+const description = linkedScenarioDescription(conceptText`Add a ${conceptLink(overrides.id, "depth override")} to a child page. Unlike simple tracking changes, the override
 should remain pending until explicitly saved.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: example bundle loaded.` },
-  selectPageWithoutOverride: { type: 'test', text: conceptText`Select a page without an override.` },
-  selectNonInitialChildPageHasNo: { type: 'test', text: conceptText`Select a non-initial child page that has no existing override` },
-  expandPageSDetailsReachOutlinkDepth: { type: 'test', text: conceptText`Expand the page's details to reach the outlink depth override controls` },
-  stageTraversalOverrideWithoutChangingAcceptedCuration: { type: 'test', text: conceptText`Stage a traversal override without changing accepted curation.` },
-  findPageUsingOverrideFilterVerifyOverride: { type: 'test', text: conceptText`Find the page using the override filter. Verify the override persisted: the Depth Override filter should now include "First Principles Thinking".` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundle.id, "Example bundle")} loaded.` },
+  selectPageWithoutOverride: { type: 'test', text: conceptText`Select a page without an ${conceptLink(overrides.id, "override")}.` },
+  selectNonInitialChildPageHasNo: { type: 'test', text: conceptText`Select a non-initial child page that has no existing ${conceptLink(overrides.id, "override")}.` },
+  expandPageSDetailsReachOutlinkDepth: { type: 'test', text: conceptText`Expand the page's details to reach the outlink ${conceptLink(overrides.id, "depth override")} controls.` },
+  stageTraversalOverrideWithoutChangingAcceptedCuration: { type: 'test', text: conceptText`Stage a traversal ${conceptLink(overrides.id, "override")} without changing accepted curation.` },
+  findPageUsingOverrideFilterVerifyOverride: { type: 'test', text: conceptText`Find the page using the ${conceptLink(overrides.id, "override")} filter. Verify the override persisted: the Depth Override filter should now include "First Principles Thinking".` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '37d9c264-c863-4ac7-8b91-402f52ef1ffb' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '37d9c264-c86
     await sourceCommand(() => bundleList.goto());
     await sourceCommand(() => bundleList.clickAddExampleBundleLink());
     await sourceCommand(() => editor.waitForLoad("example-bundle"));
-    await sourceCommand(() => checkpoint("example bundle loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundle.id, "example bundle")} loaded`));
     return { editor, filterPanel };
   });
 
@@ -77,19 +77,19 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '37d9c264-c86
       expect,
     );
     await sourceCommand(() => detail.openDetails());
-    await sourceCommand(() => checkpoint("child page selected with details open"));
+    await sourceCommand(() => checkpoint(conceptText`child page selected with ${conceptLink(nodeDetails.id, "details")} open`));
     return { detail };
   });
 
   await test.step(sections.steps.stageTraversalOverrideWithoutChangingAcceptedCuration, async () => {
     await sourceCommand(() => detail.addOutlinksDepthOverride(0));
     await sourceCommand(() => expect(editor.sourceReview.root).toBeVisible());
-    await sourceCommand(() => checkpoint("override is captured in the sourcing proposal", { keyFrames: [bundleConfig] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(overrides.id, "override")} is captured in the sourcing proposal`, { keyFrames: [bundleConfig] }));
     await sourceCommand(() => editor.sourceReview.defer());
     await sourceCommand(() => editor.expectUndoNotVisible());
     await sourceCommand(() => editor.sourceReview.open());
     await sourceCommand(() => editor.sourceReview.accept());
-    await sourceCommand(() => checkpoint("accepted override is now available to curation"));
+    await sourceCommand(() => checkpoint(conceptText`accepted ${conceptLink(overrides.id, "override")} is now available to curation`));
   });
 
   await test.step(sections.steps.findPageUsingOverrideFilterVerifyOverride, async () => {
@@ -100,7 +100,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '37d9c264-c86
     await sourceCommand(() => page.waitForTimeout(250));
 
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent("First Principles Thinking"));
-    await sourceCommand(() => checkpoint("override page appears under Depth Override filter", { keyFrames: [overrides] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(overrides.id, "override")} page appears under Depth Override filter`, { keyFrames: [overrides] }));
   });
 
   void exampleBundle;

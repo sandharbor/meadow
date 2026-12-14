@@ -12,7 +12,7 @@ import { scenarioSections, exemplarySpec, sourceSnapshot, pendingSourceProposal,
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.Example });
 
-const name = linkedScenarioName(conceptText`Confirming a depth change captures the updated link and destination together without losing an untrack decision`);
+const name = linkedScenarioName(conceptText`Confirming a depth change captures the updated link and destination together without losing an ${conceptLink(tracking.id, "untrack")} decision`);
 
 const description = linkedScenarioDescription(conceptText`Change an outgoing link at the traversal boundary and revise the newly linked page's text. Increasing depth requires confirmation of ${conceptLink(sourceChangesDuringReview.id, 'Source Changes During Review')}. The rebuilt ${conceptLink(pendingSourceProposal.id, 'Pending Source Proposal')} captures the updated link and destination together. ${conceptLink(pendingProposalRevalidation.id, 'Pending Proposal Revalidation')} preserves an earlier untrack decision, while accepted configuration stays unchanged until ${conceptLink(sourceReviewAcceptance.id, 'Proposal Acceptance')}.`);
 const sections = scenarioSections({

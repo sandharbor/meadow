@@ -15,19 +15,19 @@ limitations under the License.
 */
 
 import { renderStartupRecoveryHtml } from '../../../shared_code/utils/startupRecoveryHtml.js';
-import { scenarioSections, callout, startupRecovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
+import { conceptLink, scenarioSections, callout, startupRecovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
 import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ fixtureHome: 'home_fixture_minimal' });
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Unknown startup failures use branded progressive disclosure`);
+const name = linkedScenarioName(conceptText`Unknown ${conceptLink(startupRecovery.id, "startup")} failures use branded progressive disclosure`);
 
-const description = linkedScenarioDescription(conceptText`Trigger an unknown startup failure. The branded recovery screen should provide useful
+const description = linkedScenarioDescription(conceptText`Trigger an unknown ${conceptLink(startupRecovery.id, "startup")} failure. The branded recovery screen should provide useful
 guidance while keeping technical details behind disclosure.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Prepare the scenario and verify its starting state.` },
-  inspectRecoveryGuidanceHiddenDetails: { type: 'test', text: conceptText`Inspect the recovery guidance and hidden details.` },
+  setup: { type: 'setup', text: conceptText`Show ${conceptLink(startupRecovery.id, "startup recovery")} for an unclassified failure.` },
+  inspectRecoveryGuidanceHiddenDetails: { type: 'test', text: conceptText`Inspect the ${conceptLink(startupRecovery.id, "recovery")} guidance and hidden details.` },
 });
 const areas = scenarioAreas([]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'd482e3bd-67e5-4162-b047-bcd9875615ea' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -60,7 +60,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd482e3bd-67e
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Try again' })).toBeVisible());
     await sourceCommand(() => expect(page.getByText('Selected Meadow Home')).toBeHidden());
     await sourceCommand(() => expect(page.getByText('Running app')).toBeHidden());
-    await sourceCommand(() => checkpoint('unknown startup failure', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`unknown ${conceptLink(startupRecovery.id, "startup")} failure`, { keyFrames: [startupRecovery, callout] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

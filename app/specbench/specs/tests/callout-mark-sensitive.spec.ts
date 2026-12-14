@@ -19,35 +19,35 @@ import { sourceSensitivity } from '../src/run/utils/sourceSensitivity.js';
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, FilterPanelComponent } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing, sensitive } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing, sensitive } from "../../../concepts/index.js";
 import { scenarioDesignPressures, preventAccidentalSharing } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`callout for marking source node sensitive the first time`);
+const name = linkedScenarioName(conceptText`${conceptLink(callout.id, "callout")} for marking source node ${conceptLink(sensitive.id, "sensitive")} the first time`);
 
-const description = linkedScenarioDescription(conceptText`Mark a page as sensitive for the first time. Check that the introductory callout
+const description = linkedScenarioDescription(conceptText`Mark a page as ${conceptLink(sensitive.id, "sensitive")} for the first time. Check that the introductory ${conceptLink(callout.id, "callout")}
 explains the source change and can be dismissed.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: bundle editor loaded.` },
-  markFirstPageSensitive: { type: 'test', text: conceptText`Mark the first page sensitive.` },
-  switchListViewSoWeCanReliably: { type: 'test', text: conceptText`Switch to list view so we can reliably target a specific non-sensitive page` },
-  rightClickOnNonSensitivePageGet: { type: 'test', text: conceptText`Right-click on a non-sensitive page to get the context menu` },
-  chooseMarkSensitiveContextMenu: { type: 'test', text: conceptText`Choose "Mark Sensitive" from the context menu` },
-  shouldSeeConsentModalHeadsUpSince: { type: 'test', text: conceptText`Should see the consent modal ("Heads Up") since this is the first time` },
-  acceptExplanation: { type: 'test', text: conceptText`Accept the explanation.` },
-  markAnotherPageSensitive: { type: 'test', text: conceptText`Mark another page sensitive.` },
-  chooseMarkSensitiveAgain: { type: 'test', text: conceptText`Choose "Mark Sensitive" again` },
-  noConsentModalThisTimeDismissalPersisted: { type: 'test', text: conceptText`No consent modal this time - the dismissal persisted` },
-  acceptInspectSensitivePages: { type: 'test', text: conceptText`Accept and inspect the sensitive pages.` },
-  soloSensitivePages: { type: 'test', text: conceptText`Solo the sensitive pages` },
-  selectAllVerifyPagesWeJustMarked: { type: 'test', text: conceptText`Select all and verify 3 pages (the 2 we just marked + the page that is already sensitive in the source fixture).` },
-  removeSolo: { type: 'test', text: conceptText`Remove the solo.` },
-  removeBothSensitivityMarkingsNowMarkThose: { type: 'test', text: conceptText`Remove both sensitivity markings. Now mark those two pages as not sensitive via right-click First page` },
-  secondPage: { type: 'test', text: conceptText`Second page` },
-  acceptEditsInspectRemainingPage: { type: 'test', text: conceptText`Accept the edits and inspect the remaining page.` },
-  soloSensitivePagesAgainSelectAllSource: { type: 'test', text: conceptText`Solo sensitive pages again, select all - the source-sensitive page remains.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundleCuration.id, "Bundle editor")} loaded.` },
+  markFirstPageSensitive: { type: 'test', text: conceptText`Mark the first page ${conceptLink(sensitive.id, "sensitive")}.` },
+  switchListViewSoWeCanReliably: { type: 'test', text: conceptText`Switch to list view so we can reliably target a specific non-${conceptLink(sensitive.id, "sensitive page")}.` },
+  rightClickOnNonSensitivePageGet: { type: 'test', text: conceptText`Right-click on a non-${conceptLink(sensitive.id, "sensitive page")} to get the context menu.` },
+  chooseMarkSensitiveContextMenu: { type: 'test', text: conceptText`Choose "${conceptLink(sensitive.id, "Mark Sensitive")}" from the context menu.` },
+  shouldSeeConsentModalHeadsUpSince: { type: 'test', text: conceptText`Should see the ${conceptLink(sensitive.id, "consent modal")} ("Heads Up") since this is the first time.` },
+  acceptExplanation: { type: 'test', text: conceptText`Acknowledge the explanation of ${conceptLink(sensitive.id, "sensitive pages")}.` },
+  markAnotherPageSensitive: { type: 'test', text: conceptText`Mark another page ${conceptLink(sensitive.id, "sensitive")}.` },
+  chooseMarkSensitiveAgain: { type: 'test', text: conceptText`Choose "${conceptLink(sensitive.id, "Mark Sensitive")}" again.` },
+  noConsentModalThisTimeDismissalPersisted: { type: 'test', text: conceptText`No ${conceptLink(sensitive.id, "consent modal")} this time - the dismissal persisted.` },
+  acceptInspectSensitivePages: { type: 'test', text: conceptText`Accept and inspect the ${conceptLink(sensitive.id, "sensitive pages")}.` },
+  soloSensitivePages: { type: 'test', text: conceptText`Solo the ${conceptLink(sensitive.id, "sensitive pages")}.` },
+  selectAllVerifyPagesWeJustMarked: { type: 'test', text: conceptText`Select all and verify 3 pages (the 2 we just marked + the page that is already ${conceptLink(sensitive.id, "sensitive")} in the source fixture).` },
+  removeSolo: { type: 'test', text: conceptText`Turn off Solo for ${conceptLink(sensitive.id, "sensitive pages")}.` },
+  removeBothSensitivityMarkingsNowMarkThose: { type: 'test', text: conceptText`Remove both ${conceptLink(sensitive.id, "sensitivity")} markings. Now mark those two pages as not sensitive via right-click First page.` },
+  secondPage: { type: 'test', text: conceptText`Check the second ${conceptLink(sensitive.id, "sensitive page")}.` },
+  acceptEditsInspectRemainingPage: { type: 'test', text: conceptText`Accept the ${conceptLink(sensitive.id, "sensitivity")} changes and inspect the remaining page.` },
+  soloSensitivePagesAgainSelectAllSource: { type: 'test', text: conceptText`Solo ${conceptLink(sensitive.id, "sensitive pages")} again, select all - the source-sensitive page remains.` },
 });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
 const areas = scenarioAreas([bundleCuration, bundleSourcing]);
@@ -60,7 +60,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6df7a57-471
   const { sourceFile, markedNames } = await test.step(sections.steps.setup, async () => {
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundle());
-    await sourceCommand(() => checkpoint("bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
 
     const sourceFile = (name: string) => path.join(testServer.sourceGraphsDir, 'meadow-test-bundles-data', `${name}.md`);
     const markedNames = ['t002 - dup pages and images', 't005 - in and out links'];
@@ -88,14 +88,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6df7a57-471
 
   await test.step(sections.steps.shouldSeeConsentModalHeadsUpSince, async () => {
     await sourceCommand(() => editor.expectConsentModalVisible());
-    await sourceCommand(() => checkpoint("consent modal visible for first sensitive marking", { keyFrames: [callout] }));
+    await sourceCommand(() => checkpoint(conceptText`consent modal visible for first ${conceptLink(sensitive.id, "sensitive")} marking`, { keyFrames: [callout] }));
   });
 
   await test.step(sections.steps.acceptExplanation, async () => {
     await sourceCommand(() => editor.clickConsentProceed());
     await sourceCommand(() => page.waitForTimeout(500));
     await expect.poll(() => sourceSensitivity(sourceFile(markedNames[0]))).toBe(true);
-    await sourceCommand(() => checkpoint("first page marked sensitive in source YAML front matter"));
+    await sourceCommand(() => checkpoint(conceptText`first page ${conceptLink(sensitive.id, "marked sensitive")} in source YAML front matter`));
   });
 
   await test.step(sections.steps.markAnotherPageSensitive, async () => {
@@ -110,7 +110,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6df7a57-471
   await test.step(sections.steps.noConsentModalThisTimeDismissalPersisted, async () => {
     await sourceCommand(() => editor.expectConsentModalNotVisible());
     await expect.poll(() => sourceSensitivity(sourceFile(markedNames[1]))).toBe(true);
-    await sourceCommand(() => checkpoint("second page marked sensitive without consent modal"));
+    await sourceCommand(() => checkpoint(conceptText`second page ${conceptLink(sensitive.id, "marked sensitive")} without consent modal`));
   });
 
   await test.step(sections.steps.acceptInspectSensitivePages, async () => {
@@ -134,13 +134,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6df7a57-471
     await sourceCommand(() => page.waitForTimeout(250));
     const selectedTitles = await sourceCommand(() => editor.getSelectedPageTitles());
     expect(selectedTitles.sort()).toEqual([...markedNames, 't004 ---- sensitive page'].sort());
-    await sourceCommand(() => checkpoint("3 sensitive pages selected after solo", { keyFrames: [sensitive] }));
+    await sourceCommand(() => checkpoint(conceptText`3 ${conceptLink(sensitive.id, "sensitive pages")} selected after solo`, { keyFrames: [sensitive] }));
   });
 
   await test.step(sections.steps.removeSolo, async () => {
     await sourceCommand(() => filterPanel.clickSoloOnFilter("Sensitive"));
     await sourceCommand(() => page.waitForTimeout(250));
-    await sourceCommand(() => checkpoint("solo removed"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sensitive.id, "Sensitive pages")} are no longer soloed.`));
   });
 
   await test.step(sections.steps.removeBothSensitivityMarkingsNowMarkThose, async () => {
@@ -154,7 +154,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6df7a57-471
     await sourceCommand(() => editor.clickMarkNotSensitive());
     await sourceCommand(() => page.waitForTimeout(500));
     for (const name of markedNames) await expect.poll(() => sourceSensitivity(sourceFile(name))).toBeUndefined();
-    await sourceCommand(() => checkpoint("two pages unmarked and their source YAML sensitivity removed"));
+    await sourceCommand(() => checkpoint(conceptText`two pages unmarked and their source YAML ${conceptLink(sensitive.id, "sensitivity")} removed`));
   });
 
   await test.step(sections.steps.acceptEditsInspectRemainingPage, async () => {
@@ -170,7 +170,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6df7a57-471
     const selectedTitlesAfter = await sourceCommand(() => editor.getSelectedPageTitles());
     expect(selectedTitlesAfter).toEqual(['t004 ---- sensitive page']);
     expect(sourceSensitivity(sourceFile('t004 ---- sensitive page'))).toBe(true);
-    await sourceCommand(() => checkpoint("1 sensitive page remaining after unmarking two", { keyFrames: [sensitive] }));
+    await sourceCommand(() => checkpoint(conceptText`1 ${conceptLink(sensitive.id, "sensitive page")} remaining after unmarking two`, { keyFrames: [sensitive] }));
   });
 
   void bigBundle;

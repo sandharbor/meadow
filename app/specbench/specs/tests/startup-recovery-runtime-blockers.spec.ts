@@ -16,7 +16,7 @@ limitations under the License.
 
 import type { StartupFailureDiagnostic } from '../../../contracts/types/shared/app-shell/startupRecovery.js';
 import { renderStartupRecoveryHtml } from '../../../shared_code/utils/startupRecoveryHtml.js';
-import { scenarioSections, callout, startupRecovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
+import { conceptLink, runtimeService, scenarioSections, callout, startupRecovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
 import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ fixtureHome: 'home_fixture_minimal' });
@@ -36,14 +36,14 @@ const commonDiagnostic: Omit<StartupFailureDiagnostic, 'category' | 'title' | 's
   checkpointAvailable: false,
 };
 
-const name = linkedScenarioName(conceptText`Known Runtime blockers explain the active session and offer direct recovery`);
+const name = linkedScenarioName(conceptText`Known Runtime blockers explain the active session and offer direct ${conceptLink(startupRecovery.id, "recovery")}`);
 
-const description = linkedScenarioDescription(conceptText`Start with known Runtime session blockers. The recovery screen should explain the active
+const description = linkedScenarioDescription(conceptText`Start with known Runtime session blockers. The ${conceptLink(startupRecovery.id, "recovery")} screen should explain the active
 session and offer the appropriate direct recovery action.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: browser session blocks a Runtime handoff.` },
-  checkRunningOperationBlocker: { type: 'test', text: conceptText`Check a running-operation blocker.` },
-  checkDelayedOwnershipRelease: { type: 'test', text: conceptText`Check delayed ownership release.` },
+  setup: { type: 'setup', text: conceptText`Browser session blocks a ${conceptLink(runtimeService.id, "Runtime")} handoff.` },
+  checkRunningOperationBlocker: { type: 'test', text: conceptText`Check a ${conceptLink(startupRecovery.id, "running-operation blocker")}.` },
+  checkDelayedOwnershipRelease: { type: 'test', text: conceptText`Check ${conceptLink(startupRecovery.id, "delayed ownership release")}.` },
 });
 const areas = scenarioAreas([]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '02011ac3-f228-454b-8be1-3bb2acbbf912' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -78,7 +78,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '02011ac3-f22
     await sourceCommand(() => expect(page.getByText('Meadow 0.5.40 · 1 browser window')).toBeVisible());
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Open here instead' })).toBeVisible());
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Return to browser' })).toBeVisible());
-    await sourceCommand(() => checkpoint('browser session blocks a Runtime handoff', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`browser session blocks a ${conceptLink(runtimeService.id, "Runtime")} handoff`, { keyFrames: [startupRecovery, callout] }));
     return { show };
   });
 
@@ -102,7 +102,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '02011ac3-f22
     await sourceCommand(() => expect(page.getByText('Background operation', { exact: true })).toBeVisible());
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Try again' })).toBeVisible());
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Stop other session and open here' })).toBeVisible());
-    await sourceCommand(() => checkpoint('active operation blocks a Runtime handoff', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`active operation blocks a ${conceptLink(runtimeService.id, "Runtime")} handoff`, { keyFrames: [startupRecovery, callout] }));
   });
 
   await test.step(sections.steps.checkDelayedOwnershipRelease, async () => {
@@ -124,7 +124,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '02011ac3-f22
     }));
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Try again' })).toBeVisible());
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Open here instead' })).toHaveCount(0));
-    await sourceCommand(() => checkpoint('previous Runtime is still releasing Home ownership', { keyFrames: [startupRecovery, callout] }));
+    await sourceCommand(() => checkpoint(conceptText`previous ${conceptLink(runtimeService.id, "Runtime")} is still releasing Home ownership`, { keyFrames: [startupRecovery, callout] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

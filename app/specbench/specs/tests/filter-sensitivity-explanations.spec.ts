@@ -3,22 +3,22 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleEditorPage, FilterPanelComponent, SelectedPageDetailComponent } from '../src/run/pages/index.js';
 import { Workflows } from '../src/run/workflows.js';
-import { scenarioSections, filters, filterSensitivity, sourceSensitivity, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from '../../../concepts/index.js';
+import { conceptLink, sensitive as sensitiveConcept, scenarioSections, filters, filterSensitivity, sourceSensitivity, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from '../../../concepts/index.js';
 import { bigBundle } from '../src/bundle-docs/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Node hovers and the Sensitive badge explain matching filters without requiring a highlight`);
-const description = linkedScenarioDescription(conceptText`Create sensitivity-only filters in Big. Graph and list node hovers name the matching
+const name = linkedScenarioName(conceptText`Node hovers and the Sensitive badge explain matching ${conceptLink(filters.id, "filters")} without requiring a highlight`);
+const description = linkedScenarioDescription(conceptText`Create sensitivity-only ${conceptLink(filters.id, "filters")} in Big. Graph and list node hovers name the matching
 filter and its + sensitive action without a color marker. The selected node explains one or several
-sensitivity filters, while a source-sensitive node explains its meadow-sensitive marking.`);
+sensitivity filters, while a ${conceptLink(sourceSensitivity.id, "source-sensitive")} node explains its meadow-sensitive marking.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: Big is ready to explain sensitivity.` },
-  applySensitivityOnlyFilterInspectMatchingGraph: { type: 'test', text: conceptText`Apply a sensitivity-only filter and inspect a matching graph node.` },
-  explainSameMatchInListSelectedNode: { type: 'test', text: conceptText`Explain the same match in the list and the selected node's Sensitive badge.` },
-  inspectReasonForSelectedNodeSSensitivity: { type: 'test', text: conceptText`Inspect the reason for the selected node's sensitivity.` },
-  addSecondSensitivityFilterShowBothCauses: { type: 'test', text: conceptText`Add a second sensitivity filter and show both causes.` },
-  inspectNodeWhoseSensitivityDeclaredInSource: { type: 'test', text: conceptText`Inspect a node whose sensitivity is declared in its source.` },
+  setup: { type: 'setup', text: conceptText`Big is ready to explain ${conceptLink(sensitiveConcept.id, "sensitivity")}.` },
+  applySensitivityOnlyFilterInspectMatchingGraph: { type: 'test', text: conceptText`Apply a sensitivity-only ${conceptLink(filters.id, "filter")} and inspect a matching graph node.` },
+  explainSameMatchInListSelectedNode: { type: 'test', text: conceptText`Explain the same match in the list and the selected node's ${conceptLink(sensitiveConcept.id, "Sensitive")} badge.` },
+  inspectReasonForSelectedNodeSSensitivity: { type: 'test', text: conceptText`Inspect the reason for the selected node's ${conceptLink(sensitiveConcept.id, "sensitivity")}.` },
+  addSecondSensitivityFilterShowBothCauses: { type: 'test', text: conceptText`Add a second sensitivity ${conceptLink(filters.id, "filter")} and show both causes.` },
+  inspectNodeWhoseSensitivityDeclaredInSource: { type: 'test', text: conceptText`Inspect a node whose ${conceptLink(sensitiveConcept.id, "sensitivity")} is declared in its source.` },
 });
 const areas = scenarioAreas([bundleCuration], { subAreas: [filters] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'aeea6748-a5bc-41e3-99eb-c17ba3fd8ab8' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -29,7 +29,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aeea6748-a5b
     const nodeKey = 'file:t013 ---- inlinks_depth - branch 2 - depth 1.md';
     await sourceCommand(() => new Workflows(page, expect).navigateToBigBundle());
     await sourceCommand(() => editor.waitForSourceCheck());
-    await sourceCommand(() => checkpoint('Big is ready to explain sensitivity'));
+    await sourceCommand(() => checkpoint(conceptText`Big is ready to explain ${conceptLink(sensitiveConcept.id, "sensitivity")}`));
     return { editor, filterPanel, detail, nodeKey };
   });
 
@@ -43,20 +43,20 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aeea6748-a5b
     await sourceCommand(() => filterPanel.scrollFilterIntoView('Private inlinks'));
     await sourceCommand(() => editor.hoverGraphNode(nodeKey));
     await sourceCommand(() => editor.expectNodeHoverFilter('Private inlinks', { sensitive: true, colored: false }));
-    await sourceCommand(() => checkpoint('the graph hover names the sensitivity filter without a color marker', { keyFrames: [filters, filterSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`the graph hover names the sensitivity ${conceptLink(filters.id, "filter")} without a color marker`, { keyFrames: [filters, filterSensitivity] }));
   });
 
   await test.step(sections.steps.explainSameMatchInListSelectedNode, async () => {
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => editor.hoverListNodeGlyph(nodeKey));
     await sourceCommand(() => editor.expectNodeHoverFilter('Private inlinks', { sensitive: true, colored: false }));
-    await sourceCommand(() => checkpoint('the list hover also shows the sensitivity action without a color marker', { keyFrames: [filters] }));
+    await sourceCommand(() => checkpoint(conceptText`the list hover also shows the ${conceptLink(sensitiveConcept.id, "sensitivity")} action without a color marker`, { keyFrames: [filters] }));
   });
 
   await test.step(sections.steps.inspectReasonForSelectedNodeSSensitivity, async () => {
     await sourceCommand(() => editor.clickListViewRowByNodeKey(nodeKey));
     await sourceCommand(() => detail.hoverSensitivityExplanation(['Marked sensitive by this enabled filter:', 'Private inlinks']));
-    await sourceCommand(() => checkpoint('the selected node names its sensitivity filter', { keyFrames: [filterSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`the selected node names its sensitivity ${conceptLink(filters.id, "filter")}`, { keyFrames: [filterSensitivity] }));
   });
 
   await test.step(sections.steps.addSecondSensitivityFilterShowBothCauses, async () => {
@@ -66,7 +66,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aeea6748-a5b
     await sourceCommand(() => editor.sourceReview.sensitivityReview.getByRole('button', { name: 'Close', exact: true }).click());
     await sourceCommand(() => editor.sourceReview.close());
     await sourceCommand(() => detail.hoverSensitivityExplanation(['Marked sensitive by these enabled filters:', 'Private inlinks', 'Private branches']));
-    await sourceCommand(() => checkpoint('the selected node lists both filters supplying sensitivity', { keyFrames: [filterSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`the selected node lists both ${conceptLink(filters.id, "filters")} supplying sensitivity`, { keyFrames: [filterSensitivity] }));
   });
 
   await test.step(sections.steps.inspectNodeWhoseSensitivityDeclaredInSource, async () => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aeea6748-a5b
     await sourceCommand(() => editor.clickSelectNone());
     await sourceCommand(() => editor.clickListViewRowByNodeKey('file:t004 ---- sensitive page.md'));
     await sourceCommand(() => detail.hoverSensitivityExplanation(['meadow-sensitive is marked in the source.']));
-    await sourceCommand(() => checkpoint('the source-sensitive node explains its source marking', { keyFrames: [sourceSensitivity] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceSensitivity.id, "source-sensitive")} node explains its source marking`, { keyFrames: [sourceSensitivity] }));
   });
 
   void bigBundle;

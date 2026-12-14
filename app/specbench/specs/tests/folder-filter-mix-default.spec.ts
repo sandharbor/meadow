@@ -17,19 +17,19 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { FilterPanelComponent, BundleEditorPage } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, filterMixing, folderFilter, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, filterMixing, folderFilter, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`hidden folders are intersected with soloed folders by default`);
+const name = linkedScenarioName(conceptText`${conceptLink(folderFilter.id, "hidden folders")} are intersected with soloed folders by default`);
 
-const description = linkedScenarioDescription(conceptText`Hide one folder and solo another. The default filter mix should combine those choices
+const description = linkedScenarioDescription(conceptText`Hide one folder and solo another. The default ${conceptLink(filterMixing.id, "filter mix")} should combine those choices
 and show only the expected pages.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the folder counts are visible before filtering.` },
-  hideSoloFolders: { type: 'test', text: conceptText`Hide and solo folders.` },
-  checkResultingList: { type: 'test', text: conceptText`Check the resulting list.` },
+  setup: { type: 'setup', text: conceptText`The folder counts are visible before ${conceptLink(filterMixing.id, "filtering")}.` },
+  hideSoloFolders: { type: 'test', text: conceptText`Hide and solo ${conceptLink(folderFilter.id, "folders")}.` },
+  checkResultingList: { type: 'test', text: conceptText`Check the list after combining the ${conceptLink(folderFilter.id, "folder filters")}.` },
 });
 const areas = scenarioAreas([bundleCuration], { subAreas: [filterMixing] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa68df7-a9cd-48a7-b397-a7138cb61106' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -47,7 +47,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa68df7-a9c
     await sourceCommand(() => filterPanel.expectFolderCount("t024", 4));
     await sourceCommand(() => filterPanel.expectFolderCount("t023", 4));
 
-    await sourceCommand(() => checkpoint("the folder counts are visible before filtering"));
+    await sourceCommand(() => checkpoint(conceptText`the folder counts are visible before ${conceptLink(filterMixing.id, "filtering")}`));
     return { editor, filterPanel };
   });
 
@@ -66,7 +66,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa68df7-a9c
       hides: ["Folder: t024"],
       solos: ["Folder: t023"],
     }));
-    await sourceCommand(() => checkpoint("hidden and soloed folders use the default grouped mix", { keyFrames: [filterMixing, folderFilter] }));
+    await sourceCommand(() => checkpoint(conceptText`hidden and ${conceptLink(folderFilter.id, "soloed folders")} use the default grouped mix`, { keyFrames: [filterMixing, folderFilter] }));
   });
 
   await test.step(sections.steps.checkResultingList, async () => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa68df7-a9c
 
     await sourceCommand(() => editor.switchToListView());
     expect(await sourceCommand(() => editor.getListViewPageCount())).toBe(4);
-    await sourceCommand(() => checkpoint("only the soloed folder remains visible"));
+    await sourceCommand(() => checkpoint(conceptText`only the ${conceptLink(folderFilter.id, "soloed folder")} remains visible`));
   });
 
   void bigBundle;

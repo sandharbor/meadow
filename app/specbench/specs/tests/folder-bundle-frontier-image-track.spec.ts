@@ -24,20 +24,20 @@ import {
   SelectedPageDetailComponent,
 } from "../src/run/pages/index.js";
 import { Fixture, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, frontier, htmlGeneration, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, images, folderBundles, scenarioSections, frontier, htmlGeneration, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { customBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-folder" });
 test.use({ fixtureHome: Fixture.FolderStructureSingle });
 
-const name = linkedScenarioName(conceptText`tracks a depth-three frontier image in a folder-derived bundle`);
+const name = linkedScenarioName(conceptText`${conceptLink(tracking.id, "tracks")} a depth-three ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} in a ${conceptLink(folderBundles.id, "folder-derived bundle")}`);
 
-const description = linkedScenarioDescription(conceptText`Find an image beyond a folder bundle's normal traversal boundary and track it. The
+const description = linkedScenarioDescription(conceptText`Find an ${conceptLink(images.id, "image")} beyond a folder bundle's normal traversal boundary and ${conceptLink(tracking.id, "track")} it. The
 tracked image should become part of the generated bundle.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: depth-three frontier image is available to track.` },
-  trackFrontierImage: { type: 'test', text: conceptText`Track the frontier image.` },
-  previewTrackedImage: { type: 'test', text: conceptText`Preview the tracked image.` },
+  setup: { type: 'setup', text: conceptText`Depth-three ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} is available to track.` },
+  trackFrontierImage: { type: 'test', text: conceptText`Track the ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")}.` },
+  previewTrackedImage: { type: 'test', text: conceptText`Preview the ${conceptLink(tracking.id, "tracked")} ${conceptLink(images.id, "image")}.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '78112a8f-5b71-4770-b9e2-e33a205bef9f' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -63,7 +63,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '78112a8f-5b7
     await sourceCommand(() => detail.expectNoPill(Pill.Frontier));
     await sourceCommand(() => detail.expectNoPill(Pill.Tracked));
     await sourceCommand(() => detail.expectButtonEnabled(ActionButton.Track));
-    await sourceCommand(() => checkpoint("depth-three frontier image is available to track", { keyFrames: [frontier] }));
+    await sourceCommand(() => checkpoint(conceptText`depth-three ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} is available to track`, { keyFrames: [frontier] }));
     return { editor, previewModal, detail };
   });
 
@@ -71,7 +71,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '78112a8f-5b7
     await sourceCommand(() => detail.clickAction(ActionButton.Track, page));
     await sourceCommand(() => detail.expectPill(Pill.FrontierImage));
     await sourceCommand(() => detail.expectPill(Pill.Tracked));
-    await sourceCommand(() => checkpoint("depth-three frontier image tracked in the folder bundle", { keyFrames: [tracking] }));
+    await sourceCommand(() => checkpoint(conceptText`depth-three ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} tracked in the ${conceptLink(folderBundles.id, "folder bundle")}`, { keyFrames: [tracking] }));
   });
 
   await test.step(sections.steps.previewTrackedImage, async () => {
@@ -79,7 +79,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '78112a8f-5b7
     await sourceCommand(() => previewModal.waitForPreviewComplete());
     await sourceCommand(() => previewModal.expectUntrackedPagesWarning());
     await sourceCommand(() => previewModal.generatedBundle.expectSingleHeading("Alpha", 60_000));
-    await sourceCommand(() => checkpoint("folder preview succeeds with the tracked frontier image", { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`folder preview succeeds with the tracked ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")}`, { keyFrames: [htmlGeneration] }));
   });
 
   void customBundle;

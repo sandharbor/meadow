@@ -47,3 +47,8 @@ export const FILE_TYPES = [
   'other',
 ] as const;
 export type FileType = (typeof FILE_TYPES)[number];
+
+import type { fileNode, ParticipatesIn } from '../../../../concepts/index.js';
+export type FileTypeMeadowConceptParticipations = [
+  ParticipatesIn<typeof fileNode, 'file-types', typeof FILE_TYPES>,
+];

@@ -22,18 +22,18 @@ import {
   SelectedPageDetailComponent,
 } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, frontier, frontierEmbeddedAssets, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, images, scenarioSections, frontier, frontierEmbeddedAssets, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`tracks a frontier image in a page-derived bundle`);
+const name = linkedScenarioName(conceptText`tracks a ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} in a page-derived bundle`);
 
-const description = linkedScenarioDescription(conceptText`Find and track a frontier image in a page-rooted bundle. The image should be included
+const description = linkedScenarioDescription(conceptText`Find and track a ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} in a page-rooted bundle. The image should be included
 when the bundle is generated.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: page-derived frontier image is available to track.` },
-  trackFrontierImage: { type: 'test', text: conceptText`Track the frontier image.` },
+  setup: { type: 'setup', text: conceptText`Page-derived ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} is available to track.` },
+  trackFrontierImage: { type: 'test', text: conceptText`Track the ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")}.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'c6ff4187-9d76-4de3-bb43-b697ee898364' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -57,7 +57,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c6ff4187-9d7
     await sourceCommand(() => detail.expectNoPill(Pill.Frontier));
     await sourceCommand(() => detail.expectNoPill(Pill.Tracked));
     await sourceCommand(() => detail.expectButtonEnabled(ActionButton.Track));
-    await sourceCommand(() => checkpoint("page-derived frontier image is available to track", { keyFrames: [frontier, frontierEmbeddedAssets] }));
+    await sourceCommand(() => checkpoint(conceptText`page-derived ${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} is available to track`, { keyFrames: [frontier, frontierEmbeddedAssets] }));
     return { detail };
   });
 
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c6ff4187-9d7
     await sourceCommand(() => detail.clickAction(ActionButton.Track, page));
     await sourceCommand(() => detail.expectPill(Pill.FrontierImage));
     await sourceCommand(() => detail.expectPill(Pill.Tracked));
-    await sourceCommand(() => checkpoint("frontier image tracked in the page-derived bundle", { keyFrames: [tracking] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(frontier.id, "frontier")} ${conceptLink(images.id, "image")} tracked in the page-derived bundle`, { keyFrames: [tracking] }));
   });
 
   void bigBundle;

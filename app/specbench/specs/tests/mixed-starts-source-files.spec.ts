@@ -12,7 +12,7 @@ test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 test.use({ featureFlags: { meadowBundleImport: true } });
 
-const name = linkedScenarioName(conceptText`Source files default on and match the published folder used for Meadow bundle imports`);
+const name = linkedScenarioName(conceptText`Source files default on and match the published folder used for ${conceptLink(meadowBundleStart.id, "Meadow bundle")} imports`);
 const description = linkedScenarioDescription(conceptText`With import enabled, generate the individual ${conceptLink(sourcesExport.id, 'Sources Export')} files from three sources. Compare the saved folder with the site served to ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} import scenarios.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Preview the bundle with ${conceptLink(mixedStartingSelections.id, 'Mixed Starting Selections')} and open its generation options.` },
@@ -39,14 +39,14 @@ test(name.name, { annotation: [
     await sourceCommand(() => modal.openCustomizeSidebar());
     const options = new CustomizeTab(page, expect).generationOptions;
     await sourceCommand(() => options.expectOptionsHeading());
-    await sourceCommand(() => checkpoint('generation options are open for the mixed-start bundle', { keyFrames: [mixedStartingSelections] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleGeneration.id, "generation")} options are open for the mixed-start bundle`, { keyFrames: [mixedStartingSelections] }));
     return { modal, options };
   });
   const { version } = await test.step(sections.steps.exportFiles, async () => {
     await sourceCommand(() => options.expectSourceFilesDefault());
     await sourceCommand(() => options.disableSourcesExport());
     await sourceCommand(() => options.expectSourceFilesDefault());
-    await sourceCommand(() => checkpoint('individual source files stay enabled when the ZIP is off', { keyFrames: [sourcesExport] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourcesExport.id, "individual source files")} stay enabled when the ZIP is off`, { keyFrames: [sourcesExport] }));
     await sourceCommand(() => modal.closeCustomizeSidebar());
     await sourceCommand(() => modal.saveChangesIfNeeded());
     const versions = new GeneratedBundleVersions(page, expect, slug);
@@ -60,7 +60,7 @@ test(name.name, { annotation: [
     const canonical = MeadowBundleFiles.canonical();
     expect([...generated.entries.keys()].sort()).toEqual([...canonical.entries.keys()].sort());
     for (const [relative, bytes] of canonical.entries) expect(generated.entries.get(relative), relative).toEqual(bytes);
-    await sourceCommand(() => checkpoint('the saved files and manifest match the import fixture byte for byte', { keyFrames: [sourcesExport] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourcesExport.id, "saved files and manifest")} match the import fixture byte for byte`, { keyFrames: [sourcesExport] }));
   });
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: [`bundles/${slug}/raw/folder_scope_snapshot.json`] }));
 });

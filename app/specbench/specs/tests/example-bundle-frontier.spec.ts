@@ -17,22 +17,22 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, frontier, filters, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, frontier, filters, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { exampleBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`example bundle frontier pages show in graph view with frontier filter`);
+const name = linkedScenarioName(conceptText`example bundle ${conceptLink(frontier.id, "frontier pages")} show in graph view with frontier ${conceptLink(filters.id, "filter")}`);
 
-const description = linkedScenarioDescription(conceptText`Open the example bundle and enable the frontier filter. Check that pages beyond the
+const description = linkedScenarioDescription(conceptText`Open the example bundle and enable the ${conceptLink(frontier.id, "frontier")} filter. Check that pages beyond the
 normal traversal boundary appear in the graph.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: example bundle editor loaded.` },
-  enableFrontierPagesInCuration: { type: 'test', text: conceptText`Enable frontier pages in curation.` },
-  soloFrontier: { type: 'test', text: conceptText`Solo the frontier.` },
-  switchListViewVerifyMultipleFrontierPages: { type: 'test', text: conceptText`Switch to list view and verify multiple frontier pages are visible` },
+  setup: { type: 'setup', text: conceptText`Example ${conceptLink(bundleCuration.id, "bundle editor")} loaded.` },
+  enableFrontierPagesInCuration: { type: 'test', text: conceptText`Enable ${conceptLink(frontier.id, "frontier pages")} in curation.` },
+  soloFrontier: { type: 'test', text: conceptText`Solo the ${conceptLink(frontier.id, "frontier")}.` },
+  switchListViewVerifyMultipleFrontierPages: { type: 'test', text: conceptText`Switch to list view and verify multiple ${conceptLink(frontier.id, "frontier pages")} are visible.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0c45455-93e3-4e43-9a7e-ff6d7660d483' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -47,14 +47,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0c45455-93e
     await sourceCommand(() => bundleList.goto());
     await sourceCommand(() => bundleList.clickAddExampleBundleLink());
     await sourceCommand(() => editor.waitForLoad("example-bundle"));
-    await sourceCommand(() => checkpoint("example bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`example ${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
     return { editor, filterPanel };
   });
 
   await test.step(sections.steps.enableFrontierPagesInCuration, async () => {
     await sourceCommand(() => filterPanel.enableFilter("Frontier"));
     await sourceCommand(() => page.waitForTimeout(500));
-    await sourceCommand(() => checkpoint("frontier filter visible", { keyFrames: [frontier] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(frontier.id, "frontier")} filter visible`, { keyFrames: [frontier] }));
   });
 
   await test.step(sections.steps.soloFrontier, async () => {
@@ -67,11 +67,11 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'c0c45455-93e
     await sourceCommand(() => page.waitForTimeout(250));
     const frontierPageCount = await sourceCommand(() => editor.getListViewPageCount());
     expect(frontierPageCount).toBeGreaterThan(1);
-    await sourceCommand(() => checkpoint("frontier filter soloed with multiple pages", { keyFrames: [filters] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(frontier.id, "frontier")} filter soloed with multiple pages`, { keyFrames: [filters] }));
 
     void exampleBundle;
 
-    await sourceCommand(() => checkpoint("frontier exploration leaves accepted material unchanged"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(frontier.id, "frontier")} exploration leaves accepted material unchanged`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

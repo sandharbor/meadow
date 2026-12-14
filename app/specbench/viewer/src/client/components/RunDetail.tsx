@@ -257,7 +257,7 @@ function FilterOptions<T extends { id: string }>({ preferenceId, options, availa
 }
 
 const conceptTypes: Record<string, string> = {
-  artifact: 'Artifacts', 'behavioral-rule': 'Behavioral rules', capability: 'Capabilities', entity: 'Entities',
+  artifact: 'Artifacts', 'behavioral-rule': 'Behavioral rules', 'bundle-node-kind': 'Bundle node kinds', capability: 'Capabilities', entity: 'Entities',
   interface: 'Interfaces', mechanism: 'Mechanisms', process: 'Processes', role: 'Roles', service: 'Services', state: 'States',
 }
 const conceptType = (doc: ConceptView) => doc.kind && Object.hasOwn(conceptTypes, doc.kind) ? doc.kind : 'other'

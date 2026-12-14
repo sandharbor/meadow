@@ -308,3 +308,8 @@ export async function emitVersionAwarenessAssets(input: {
     routeIndex,
   };
 }
+
+import type { newerVersionLink, ParticipatesIn } from '../../../../../../../concepts/index.js';
+export type NewerVersionLinkMeadowConceptParticipations = [
+  ParticipatesIn<typeof newerVersionLink, 'render-link', typeof VERSION_AWARENESS_JAVASCRIPT>,
+];

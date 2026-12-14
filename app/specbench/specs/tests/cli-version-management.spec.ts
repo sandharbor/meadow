@@ -16,7 +16,7 @@ limitations under the License.
 
 import fs from "fs";
 import path from "path";
-import { scenarioSections, cli, versioning, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, frozenVersion, restoringFrozenVersion, scenarioSections, cli, versioning, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { expect, test } from "../src/run/test-fixtures.js";
 import { Bundle } from "../src/run/workflows.js";
 
@@ -50,19 +50,19 @@ test.use({ bundleMode: "single-file" });
 test.use({ executionSurface: "cli" });
 test.use({ recordVideo: false });
 
-const name = linkedScenarioName(conceptText`CLI manages generated versions through create read update restore cancel and delete`);
+const name = linkedScenarioName(conceptText`${conceptLink(cli.id, "CLI")} manages ${conceptLink(versioning.id, "generated versions")} through create read update restore cancel and delete`);
 
-const description = linkedScenarioDescription(conceptText`Create and save generated versions through the CLI. Edit notes, cancel a temporary
+const description = linkedScenarioDescription(conceptText`Create and save ${conceptLink(versioning.id, "generated versions")} through the ${conceptLink(cli.id, "CLI")}. Edit notes, cancel a temporary
 successor, restore damaged frozen files, and delete local files while retaining version
 history.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the initial generation is saved.` },
-  editVersionNotes: { type: 'test', text: conceptText`Edit version notes.` },
-  createCancelTemporarySuccessor: { type: 'test', text: conceptText`Create and cancel a temporary successor.` },
-  saveDurableSuccessor: { type: 'test', text: conceptText`Save a durable successor.` },
-  damageRestoreFrozenVersion: { type: 'test', text: conceptText`Damage and restore the frozen version.` },
-  deleteFrozenLocalFiles: { type: 'test', text: conceptText`Delete the frozen local files.` },
-  checkVersionCommandHelp: { type: 'test', text: conceptText`Check version command help.` },
+  setup: { type: 'setup', text: conceptText`The initial ${conceptLink(bundleGeneration.id, "generation")} is saved.` },
+  editVersionNotes: { type: 'test', text: conceptText`Edit ${conceptLink(versioning.id, "version")} notes.` },
+  createCancelTemporarySuccessor: { type: 'test', text: conceptText`Create and cancel a ${conceptLink(versioning.id, "temporary successor")}.` },
+  saveDurableSuccessor: { type: 'test', text: conceptText`Save a ${conceptLink(versioning.id, "durable successor")}.` },
+  damageRestoreFrozenVersion: { type: 'test', text: conceptText`Damage and restore the frozen ${conceptLink(versioning.id, "version")}.` },
+  deleteFrozenLocalFiles: { type: 'test', text: conceptText`Delete the ${conceptLink(frozenVersion.id, "frozen local files")}.` },
+  checkVersionCommandHelp: { type: 'test', text: conceptText`Check ${conceptLink(versioning.id, "version")} command help.` },
 });
 const areas = scenarioAreas([bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-6302-4432-851c-241d7446a677' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -89,7 +89,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
     const originalVersionId = initial.versions[0].versionId;
     expect(originalVersionId).toBe(generated.versionId);
 
-    await sourceCommand(() => checkpoint("the initial generation is saved"));
+    await sourceCommand(() => checkpoint(conceptText`the initial ${conceptLink(bundleGeneration.id, "generation")} is saved`));
     return { originalVersionId };
   });
 
@@ -111,7 +111,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
       localFilesState: "present",
     });
 
-    await sourceCommand(() => checkpoint("version notes persist"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(versioning.id, "version")} notes persist`));
   });
 
   await test.step(sections.steps.createCancelTemporarySuccessor, async () => {
@@ -130,7 +130,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
       currentVersionId: originalVersionId,
     });
 
-    await sourceCommand(() => checkpoint("cancellation restores the original version"));
+    await sourceCommand(() => checkpoint(conceptText`cancellation restores the original ${conceptLink(versioning.id, "version")}`));
   });
 
   await test.step(sections.steps.saveDurableSuccessor, async () => {
@@ -143,7 +143,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
       "bundle", "save-generation", Bundle.Big, "--version", successor.versionId,
     ], { artifactName: "versions-save-successor" }));
 
-    await sourceCommand(() => checkpoint("the successor is saved"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(versioning.id, "successor")} is saved`));
   });
 
   const { frozenVersionDirectory } = await test.step(sections.steps.damageRestoreFrozenVersion, async () => {
@@ -168,7 +168,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
     // e2e-allow-raw-data: Repair must restore the exact original frozen HTML bytes.
     expect(fs.readFileSync(frozenIndexPath, "utf8")).toBe(frozenIndex);
 
-    await sourceCommand(() => checkpoint("restoration recovers the original content"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(restoringFrozenVersion.id, "restoration")} recovers the original content`));
     return { frozenVersionDirectory };
   });
 
@@ -187,7 +187,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
     });
     expect(fs.existsSync(frozenVersionDirectory)).toBe(false);
 
-    await sourceCommand(() => checkpoint("local deletion retains version history"));
+    await sourceCommand(() => checkpoint(conceptText`local deletion retains ${conceptLink(versioning.id, "version")} history`));
   });
 
   await test.step(sections.steps.checkVersionCommandHelp, async () => {
@@ -200,7 +200,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8b742038-630
     expect(help).toContain("Local deletion never deletes publication records");
     void cli;
     void versioning;
-    await sourceCommand(() => checkpoint("help explains version creation cancellation and deletion"));
+    await sourceCommand(() => checkpoint(conceptText`help explains ${conceptLink(versioning.id, "version")} creation cancellation and deletion`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

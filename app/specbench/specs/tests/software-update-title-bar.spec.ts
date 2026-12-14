@@ -20,7 +20,7 @@ import { expect, test } from '../src/run/test-fixtures.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`The title-bar update indicator downloads and restarts only after each approval`);
+const name = linkedScenarioName(conceptText`The title-bar ${conceptLink(softwareUpdate.id, "update")} indicator downloads and restarts only after each approval`);
 
 const description = linkedScenarioDescription(conceptText`When the ${conceptLink(desktopHost.id, 'Desktop Host')} finds a newer release, the title bar offers it without downloading it. The indicator opens ${conceptLink(softwareUpdate.id, 'Software Update')}, where Download and then Restart to Update are separate approvals; the indicator follows the download and the restart.`);
 const sections = scenarioSections({
@@ -59,7 +59,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'afca6dcc-b73
     await sourceCommand(() => indicator.expectLabel('Update to 0.6.0'));
     await sourceCommand(() => indicator.expectClickableInsideDragRegion());
     await sourceCommand(() => host.expectApprovals([]));
-    await sourceCommand(() => checkpoint('the title bar offers Meadow 0.6.0 and nothing has been downloaded', { keyFrames: [softwareUpdate] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "title bar")} offers Meadow 0.6.0 and nothing has been downloaded`, { keyFrames: [softwareUpdate] }));
   });
 
   await test.step(sections.steps.approveDownload, async () => {
@@ -73,7 +73,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'afca6dcc-b73
     await sourceCommand(() => dialog.expectDownloadProgress(40));
     await sourceCommand(() => indicator.expectLabel('Downloading 40%'));
     await sourceCommand(() => dialog.expectNoAction('Restart to Update'));
-    await sourceCommand(() => checkpoint('the approved download is 40% complete and restarting is not yet offered'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "approved download")} is 40% complete and restarting is not yet offered`));
   });
 
   await test.step(sections.steps.approveRestart, async () => {
@@ -82,13 +82,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'afca6dcc-b73
     await sourceCommand(() => dialog.expectAction('Restart to Update'));
     await sourceCommand(() => indicator.expectLabel('Restart to update'));
     await sourceCommand(() => host.expectApprovals(['download']));
-    await sourceCommand(() => checkpoint('Meadow 0.6.0 is downloaded and waits for the Restart to Update approval', { keyFrames: [softwareUpdate] }));
+    await sourceCommand(() => checkpoint(conceptText`Meadow 0.6.0 is downloaded and waits for the Restart to ${conceptLink(softwareUpdate.id, "Update")} approval`, { keyFrames: [softwareUpdate] }));
     await sourceCommand(() => dialog.choose('Restart to Update'));
     await sourceCommand(() => host.expectApprovals(['download', 'install']));
     await sourceCommand(() => host.report({ ...offered, phase: 'installing', percent: 100 }));
     await sourceCommand(() => dialog.expectText('Restarting to install Meadow 0.6.0...'));
     await sourceCommand(() => indicator.expectLabel('Restarting…'));
-    await sourceCommand(() => checkpoint('the restart was approved and Meadow is quitting to install 0.6.0'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(softwareUpdate.id, "restart")} was approved and Meadow is quitting to install 0.6.0`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

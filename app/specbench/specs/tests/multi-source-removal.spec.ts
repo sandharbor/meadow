@@ -5,22 +5,22 @@ import { SourceGraphFiles, MeadowHomeBundleConfig } from '../src/run/utils/index
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../src/run/pages/index.js';
 import { SourcesControl } from '../src/run/pages/areas/bundle/sourcing/SourcesControl.js';
-import { scenarioSections, bundleSource, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
+import { conceptLink, orphan, sourceReviewAcceptance, bundle, scenarioSections, bundleSource, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Multi-source removal reviews orphans and ignored source names stay quiet until reconsidered`);
+const name = linkedScenarioName(conceptText`${conceptLink(bundleSource.id, "Multi-source")} removal reviews orphans and ignored source names stay quiet until reconsidered`);
 
-const description = linkedScenarioDescription(conceptText`Remove a registered source and review its orphaned pages. Ignored source names should
+const description = linkedScenarioDescription(conceptText`Remove a registered source and review its ${conceptLink(orphan.id, "orphaned pages")}. Ignored source names should
 stay quiet until the user chooses to reconsider them.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the reference source and its original pages are connected.` },
-  removeReferenceSource: { type: 'test', text: conceptText`Remove the reference source.` },
-  acceptSourceUpdate: { type: 'test', text: conceptText`Accept the source update.` },
-  ignoreMissingSourceReminder: { type: 'test', text: conceptText`Ignore the missing source reminder.` },
-  addAnotherReferenceIgnoredSource: { type: 'test', text: conceptText`Add another reference to the ignored source.` },
-  reconsiderIgnoredSource: { type: 'test', text: conceptText`Reconsider the ignored source.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(bundleSource.id, "reference source")} and its original pages are connected.` },
+  removeReferenceSource: { type: 'test', text: conceptText`Remove the ${conceptLink(bundleSource.id, "reference source")}.` },
+  acceptSourceUpdate: { type: 'test', text: conceptText`${conceptLink(sourceReviewAcceptance.id, "Accept the source update")}.` },
+  ignoreMissingSourceReminder: { type: 'test', text: conceptText`Ignore the ${conceptLink(bundleSource.id, "missing source")} reminder.` },
+  addAnotherReferenceIgnoredSource: { type: 'test', text: conceptText`Add another reference to the ${conceptLink(bundleSource.id, "ignored source")}.` },
+  reconsiderIgnoredSource: { type: 'test', text: conceptText`Reconsider the ${conceptLink(bundleSource.id, "ignored source")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceSetupEdit, sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c324-4d76-ac2e-c6923fcb3356' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -36,7 +36,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c32
     const study = bundleConfig.requireNode({ bundleNodeName: 'Study' });
     const referenceFile = path.join(testServer.sourceGraphsDir, 'multi-source/reference/Study.md');
     const referenceContent = new SourceGraphFiles(path.dirname(referenceFile)).text(path.basename(referenceFile));
-    await sourceCommand(() => checkpoint('the reference source and its original pages are connected'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(bundleSource.id, "reference source")} and its original pages are connected`));
     return { editor, sources, bundleConfig, study, referenceFile, referenceContent };
   });
 
@@ -47,7 +47,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c32
     await sourceCommand(() => editor.sourceReview.orphans.expectSummaryCount(2));
     await sourceCommand(() => editor.sourceReview.orphans.showExplanation('Study'));
     expect(bundleConfig.findNode({ bundleNodeId: study.bundleNodeId })).toEqual(study);
-    await sourceCommand(() => checkpoint('deliberate removal offers mandatory cleanup while preserving saved configuration until acceptance', { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`deliberate removal offers mandatory cleanup while preserving saved configuration until ${conceptLink(sourceReviewAcceptance.id, "acceptance")}`, { keyFrames: [bundleSource] }));
   });
 
   await test.step(sections.steps.acceptSourceUpdate, async () => {
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c32
     expect(bundleConfig.findNode({ bundleNodeName: 'Appendix' })).toBeUndefined();
     expect(new SourceGraphFiles(path.dirname(referenceFile)).text(path.basename(referenceFile))).toBe(referenceContent);
     expect(bundleConfig.read().sourceOutputLayout).toBe('multi');
-    await sourceCommand(() => checkpoint('source removal cleans both unreachable entries and preserves the source files'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleSource.id, "source removal")} cleans both unreachable entries and preserves the source files`));
   });
 
   await test.step(sections.steps.ignoreMissingSourceReminder, async () => {
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c32
     await sourceCommand(() => editor.waitForLoad('multi-source-page'));
     await sourceCommand(() => editor.waitForSourceCheck());
     await sourceCommand(() => sources.expectNotice());
-    await sourceCommand(() => checkpoint('the ignored source name stays quiet after reloading'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(bundleSource.id, "ignored source name")} stays quiet after reloading`));
   });
 
   await test.step(sections.steps.addAnotherReferenceIgnoredSource, async () => {
@@ -80,7 +80,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c32
     expect(bundleConfig.read().ignoredSourceNames).toContain('reference');
     await sourceCommand(() => sources.open());
     await sourceCommand(() => sources.expectReferences('reference', ['notes://Start', 'notes://Frontier']));
-    await sourceCommand(() => checkpoint('the saved ignored name also suppresses a newly captured reference', { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`the saved ${conceptLink(bundleSource.id, "ignored name")} also suppresses a newly captured reference`, { keyFrames: [bundleSource] }));
   });
 
   await test.step(sections.steps.reconsiderIgnoredSource, async () => {
@@ -90,7 +90,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '94c8b2ba-c32
     const otherConfig = new MeadowHomeBundleConfig(testServer.configDir, 'multi-source-mixed', expect).read();
     expect(otherConfig.sources).toHaveLength(3);
     expect(otherConfig.ignoredSourceNames ?? []).toEqual([]);
-    await sourceCommand(() => checkpoint('reconsidering the source restores its notice without changing the other bundle'));
+    await sourceCommand(() => checkpoint(conceptText`reconsidering the source restores its notice without changing the other ${conceptLink(bundle.id, "bundle")}`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

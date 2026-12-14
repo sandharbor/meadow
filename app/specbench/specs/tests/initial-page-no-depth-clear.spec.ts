@@ -18,21 +18,21 @@ import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage } from "../src/run/pages/index.js";
 import { SelectedPageDetailComponent } from "../src/run/pages/areas/bundle/curation/SelectedPageDetailComponent.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, initialPage, bundleConfig, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, overrides, scenarioSections, initialPage, bundleConfig, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { exampleBundle, exampleBundleInitialPageTitle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`a publisher should not be able to remove the depth on the initial page`);
+const name = linkedScenarioName(conceptText`a publisher should not be able to remove the ${conceptLink(bundleConfig.id, "depth")} on the ${conceptLink(initialPage.id, "initial page")}`);
 
-const description = linkedScenarioDescription(conceptText`Select the starting page and inspect its depth controls. Its required traversal depths
+const description = linkedScenarioDescription(conceptText`Select the starting page and inspect its ${conceptLink(bundleConfig.id, "depth")} controls. Its required traversal depths
 should not be removable.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: initial page depth has no remove override button.` },
-  compareRegularPageOverride: { type: 'test', text: conceptText`Compare a regular page override.` },
-  openDetailsVerifyRemoveOverrideButtonVisible: { type: 'test', text: conceptText`Open details and verify the Remove override button IS visible` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(initialPage.id, "Initial page")} depth has no remove override button.` },
+  compareRegularPageOverride: { type: 'test', text: conceptText`Compare a regular ${conceptLink(overrides.id, "page override")}.` },
+  openDetailsVerifyRemoveOverrideButtonVisible: { type: 'test', text: conceptText`Open details and verify the Remove ${conceptLink(overrides.id, "override")} button IS visible.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '5f71211d-5ca3-48b0-8655-686be2662d65' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5f71211d-5ca
     // The initial page has a depth set but the Remove override button should NOT be visible
     const initialDetail = new SelectedPageDetailComponent(editor.getSelectedPageRoot(), expect);
     await sourceCommand(() => initialDetail.expectRemoveOutlinksDepthNotVisible());
-    await sourceCommand(() => checkpoint("initial page depth has no remove override button", { keyFrames: [initialPage] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(initialPage.id, "initial page")} depth has no remove override button`, { keyFrames: [initialPage] }));
     return { editor };
   });
 
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5f71211d-5ca
     await sourceCommand(() => overrideDetail.openDetails());
     await sourceCommand(() => page.waitForTimeout(250));
     await sourceCommand(() => overrideDetail.expectRemoveOutlinksDepthVisible());
-    await sourceCommand(() => checkpoint("non-initial page depth has remove override button", { keyFrames: [bundleConfig] }));
+    await sourceCommand(() => checkpoint(conceptText`non-${conceptLink(initialPage.id, "initial page")} depth has remove override button`, { keyFrames: [bundleConfig] }));
   });
 
   void exampleBundle;

@@ -21,7 +21,7 @@ import type {
   MutateBundleNodeCliResult,
 } from "../../../contracts/types/shared/cli/cliOperations.js";
 import { materializeCreateSafeBundleSource } from "../src/agent-evals/scenarios/createSafeBundle.js";
-import { scenarioSections, bundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, nodeDetails, bundleConfig, overrides, blacklist, sourceSensitivity, tracking, scenarioSections, bundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { cli } from "../../../concepts/index.js";
 import { expect, test } from "../src/run/test-fixtures.js";
 
@@ -30,22 +30,22 @@ test.use({ executionSurface: "cli" });
 test.use({ fixtureHome: "home_fixture_minimal" });
 test.use({ recordVideo: false });
 
-const name = linkedScenarioName(conceptText`CLI supports every single-node inspection and curation operation by path or ID`);
+const name = linkedScenarioName(conceptText`CLI supports every single-node inspection and ${conceptLink(bundleCuration.id, "curation")} operation by path or ID`);
 
-const description = linkedScenarioDescription(conceptText`Inspect and curate individual pages through the CLI using paths and stable IDs. Check
+const description = linkedScenarioDescription(conceptText`Inspect and curate individual pages through the ${conceptLink(cli.id, "CLI")} using paths and stable IDs. Check
 tracking, concurrent edits, depth overrides, blacklisting, sensitivity, and cross-bundle
 lookup.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: two bundles share the same read-only source.` },
-  inspectPageRelatedPaths: { type: 'test', text: conceptText`Inspect a page and its related paths.` },
-  trackPageInBothBundles: { type: 'test', text: conceptText`Track the page in both bundles.` },
-  editTwoNodesConcurrently: { type: 'test', text: conceptText`Edit two nodes concurrently.` },
-  findPageAcrossBundles: { type: 'test', text: conceptText`Find the page across bundles.` },
-  overrideInheritTraversalDepths: { type: 'test', text: conceptText`Override and inherit traversal depths.` },
-  blacklistRestorePage: { type: 'test', text: conceptText`Blacklist and restore the page.` },
-  changeSourceSensitivity: { type: 'test', text: conceptText`Change source sensitivity.` },
-  untrackPage: { type: 'test', text: conceptText`Untrack the page.` },
-  checkNodeCommandHelp: { type: 'test', text: conceptText`Check node command help.` },
+  setup: { type: 'setup', text: conceptText`Two ${conceptLink(bundles.id, "bundles")} share the same read-only source.` },
+  inspectPageRelatedPaths: { type: 'test', text: conceptText`Inspect a ${conceptLink(nodeDetails.id, "page")} and its related paths.` },
+  trackPageInBothBundles: { type: 'test', text: conceptText`Track the page in both ${conceptLink(bundles.id, "bundles")}.` },
+  editTwoNodesConcurrently: { type: 'test', text: conceptText`Edit two ${conceptLink(bundleConfig.id, "node configurations")} concurrently.` },
+  findPageAcrossBundles: { type: 'test', text: conceptText`Find the page across ${conceptLink(bundles.id, "bundles")}.` },
+  overrideInheritTraversalDepths: { type: 'test', text: conceptText`${conceptLink(overrides.id, "Override")} and inherit traversal depths.` },
+  blacklistRestorePage: { type: 'test', text: conceptText`${conceptLink(blacklist.id, "Blacklist")} and restore the page.` },
+  changeSourceSensitivity: { type: 'test', text: conceptText`Change ${conceptLink(sourceSensitivity.id, "source sensitivity")}.` },
+  untrackPage: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Untrack")} the page.` },
+  checkNodeCommandHelp: { type: 'test', text: conceptText`Check ${conceptLink(cli.id, "node command help")}.` },
 });
 const areas = scenarioAreas([bundleCuration, bundles]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf1-4d17-a98d-a389f02fea68' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       await sourceCommand(() => create());
       await sourceCommand(() => create("node-operations-copy"));
 
-      await sourceCommand(() => checkpoint("two bundles share the same read-only source"));
+      await sourceCommand(() => checkpoint(conceptText`two ${conceptLink(bundles.id, "bundles")} share the same read-only source`));
     });
 
     await test.step(sections.steps.inspectPageRelatedPaths, async () => {
@@ -112,7 +112,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       expect(described.related.allPathsFromHere[0].bundleNodeKey).toBe("file:Charlie Munger.md");
       expect(described.related.deeperPathsFromHere[0].bundleNodeKey).toBe("file:Charlie Munger.md");
 
-      await sourceCommand(() => checkpoint("page details include related traversal paths"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(nodeDetails.id, "page")} details include related traversal paths`));
     });
 
     const { nodeId } = await test.step(sections.steps.trackPageInBothBundles, async () => {
@@ -147,7 +147,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       ], { artifactName: "track-charlie-in-copy" }));
       expect(copyTracked.node.bundleNodeId).not.toBe(nodeId);
 
-      await sourceCommand(() => checkpoint("tracking retries preserve identity and copies use separate identities"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "tracking")} retries preserve identity and copies use separate identities`));
       return { nodeId };
     });
 
@@ -188,7 +188,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       expect(concurrentCharlieState.node).toMatchObject({ tracked: true, blacklisted: true });
       expect(concurrentWarrenState.node.config).toMatchObject({ outlinksDepth: 1, inlinksDepth: 0 });
 
-      await sourceCommand(() => checkpoint("concurrent edits preserve both node updates"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleConfig.id, "concurrent edits")} preserve both node updates`));
     });
 
     await test.step(sections.steps.findPageAcrossBundles, async () => {
@@ -201,7 +201,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
         { slug: "notable-mental-models", blacklisted: false },
       ]);
 
-      await sourceCommand(() => checkpoint("the page is found in all three bundles"));
+      await sourceCommand(() => checkpoint(conceptText`the page is found in all three ${conceptLink(bundles.id, "bundles")}`));
     });
 
     await test.step(sections.steps.overrideInheritTraversalDepths, async () => {
@@ -223,7 +223,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       expect(inheritedDepths.node.config).not.toHaveProperty("outlinksDepth");
       expect(inheritedDepths.node.config).not.toHaveProperty("inlinksDepth");
 
-      await sourceCommand(() => checkpoint("depth overrides can return to inherited values"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(overrides.id, "depth overrides")} can return to inherited values`));
     });
 
     await test.step(sections.steps.blacklistRestorePage, async () => {
@@ -237,7 +237,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       ], { artifactName: "unblacklist-charlie" }));
       expect(unblacklisted).toMatchObject({ changed: true, node: { tracked: true, blacklisted: false } });
 
-      await sourceCommand(() => checkpoint("blacklisting is reversible"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(blacklist.id, "blacklisting")} is reversible`));
     });
 
     await test.step(sections.steps.changeSourceSensitivity, async () => {
@@ -252,7 +252,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       ], { artifactName: "mark-charlie-not-sensitive" }));
       expect(notSensitive).toMatchObject({ changed: true, node: { sensitive: false } });
 
-      await sourceCommand(() => checkpoint("source sensitivity changes require checkpoint acceptance"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceSensitivity.id, "source sensitivity")} changes require checkpoint acceptance`));
     });
 
     await test.step(sections.steps.untrackPage, async () => {
@@ -268,7 +268,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       ], { artifactName: "retry-untrack-charlie-by-path" }));
       expect(untrackedAgain.changed).toBe(false);
 
-      await sourceCommand(() => checkpoint("untracking removes identity and can be retried"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "untracking")} removes identity and can be retried`));
     });
 
     await test.step(sections.steps.checkNodeCommandHelp, async () => {
@@ -281,7 +281,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '03acf875-6cf
       expect(help).toContain("find-in-bundles");
       void cli;
       void bundles;
-      await sourceCommand(() => checkpoint("help documents node identity depth and cross-bundle lookup"));
+      await sourceCommand(() => checkpoint(conceptText`help documents node identity ${conceptLink(bundleConfig.id, "depth")} and cross-bundle lookup`));
     });
 
     await sourceCommand(() => assertMeadowHomeState());

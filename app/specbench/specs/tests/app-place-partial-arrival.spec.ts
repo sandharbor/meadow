@@ -2,19 +2,19 @@
 
 import { test, expect } from "../src/run/test-fixtures.js";
 import { AppPlace, BundleEditorPage } from "../src/run/pages/index.js";
-import { scenarioSections, appPlace, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, bundle, scenarioSections, appPlace, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`A link the app cannot follow all the way opens as deep as it can and says where it stopped`);
+const name = linkedScenarioName(conceptText`A ${conceptLink(appPlace.id, "link")} the app cannot follow all the way opens as deep as it can and says where it stopped`);
 
 const description = linkedScenarioDescription(conceptText`Follow a link that asks for more than the bundle can show: a custom filter
 that does not exist and a selected page that is gone. The app opens as deep
-as it can, selects the page that still exists, and a callout says exactly
+as it can, selects the page that still exists, and a ${conceptLink(callout.id, "callout")} says exactly
 where it stopped. The Runtime receives the same report a CLI caller reads.`);
 const sections = scenarioSections({
-  followLinkIntoBigBundle: { type: 'test', text: conceptText`Follow the link into the big bundle.` },
-  checkReportSenderReadsBack: { type: 'test', text: conceptText`Check the report the sender reads back.` },
+  followLinkIntoBigBundle: { type: 'test', text: conceptText`Follow the link into the ${conceptLink(bundle.id, "big bundle")}.` },
+  checkReportSenderReadsBack: { type: 'test', text: conceptText`Check the ${conceptLink(appPlace.id, "report")} the sender reads back.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '2771ea2c-ce5c-44d6-81dd-eabb2aa8f97a' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -28,7 +28,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2771ea2c-ce5
       + "Custom filter couldn't open: there is no custom filter missing-filter.×",
     ));
     await sourceCommand(() => places.expectCurrent("/bundle/meadow-test-bundle-big?select=id:ef63f962db68"));
-    await sourceCommand(() => checkpoint("the app reached the bundle and the page that still exists", { keyFrames: [callout, appPlace] }));
+    await sourceCommand(() => checkpoint(conceptText`the app reached the ${conceptLink(bundle.id, "bundle")} and the page that still exists`, { keyFrames: [callout, appPlace] }));
     return { places, requested };
   });
 
@@ -42,7 +42,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2771ea2c-ce5
       notice: expect.stringContaining("there is no custom filter missing-filter"),
     });
     await sourceCommand(() => places.dismissArrivalCallout());
-    await sourceCommand(() => checkpoint("the arrival report matches what the app reached"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(appPlace.id, "arrival report")} matches what the app reached`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

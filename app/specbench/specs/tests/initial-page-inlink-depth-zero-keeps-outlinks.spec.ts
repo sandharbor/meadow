@@ -23,7 +23,7 @@ import {
   SelectedPageDetailComponent,
 } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, excalidraw, images, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
+import { conceptLink, bundleConfig, startingSelection, scenarioSections, excalidraw, images, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
 import { customBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
@@ -38,15 +38,15 @@ test.use({ fixtureHome: Fixture.Minimal });
  * (png, svg, excalidraw) should still appear — only the inlink-side traversal
  * should collapse.
  */
-const name = linkedScenarioName(conceptText`setting initial-page inlink depth to 0 keeps the depth-1 outlink media visible`);
+const name = linkedScenarioName(conceptText`setting initial-page ${conceptLink(bundleConfig.id, "inlink depth")} to 0 keeps the depth-1 outlink media visible`);
 
-const description = linkedScenarioDescription(conceptText`Set the starting page's incoming-link depth to zero. Its depth-one outgoing media should
+const description = linkedScenarioDescription(conceptText`Set the ${conceptLink(startingSelection.id, "starting page")}'s incoming-link depth to zero. Its depth-one outgoing media should
 remain visible.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`The Excalidraw thumbnail rendered for the embedded \`.excalidraw\` page tries to use a Web Worker for font subsetting; our vendor bundle has no Worker URL configured, so the renderer logs and falls back to the main thread. Same expected noise as \`excalidraw-thumbnail-and-preview\`.` },
-  selectInitialPageUseListViewReliably: { type: 'test', text: conceptText`Select the initial page. Use list view to reliably pick the initial-page row, then return to graph view so the recorded video shows the visual change when inlink depth is reduced.` },
-  removeIncomingTraversal: { type: 'test', text: conceptText`Remove incoming traversal.` },
-  checkOutgoingMediaDepthOutlinkMediaShould: { type: 'test', text: conceptText`Check the outgoing media. The depth-1 outlink media should still be present — switch to list view and assert each file type the user cares about is still in the graph. Titles in list view drop the extension (the file type lives in its own cell), so match by title + file-type cell.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(excalidraw.id, "Excalidraw")} thumbnail rendered for the embedded \`.excalidraw\` page tries to use a Web Worker for font subsetting; our vendor bundle has no Worker URL configured, so the renderer logs and falls back to the main thread. Same expected noise as \`excalidraw-thumbnail-and-preview\`.` },
+  selectInitialPageUseListViewReliably: { type: 'test', text: conceptText`Select the ${conceptLink(initialPage.id, "initial page")}. Use list view to reliably pick the initial-page row, then return to graph view so the recorded video shows the visual change when inlink depth is reduced.` },
+  removeIncomingTraversal: { type: 'test', text: conceptText`Remove ${conceptLink(bundleConfig.id, "incoming traversal")}.` },
+  checkOutgoingMediaDepthOutlinkMediaShould: { type: 'test', text: conceptText`Check the outgoing media. The depth-1 outlink media should still be present — switch to ${conceptLink(bundleCuration.id, "list view")} and assert each file type the user cares about is still in the graph. Titles in list view drop the extension (the file type lives in its own cell), so match by title + file-type cell.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing], { subAreas: [sourceSetupNew] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '32d62495-d925-46a4-8627-97c343887ec3' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -80,7 +80,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '32d62495-d92
 
     // Slug is derived from the title via lowercase → spaces+dashes collapse.
     await sourceCommand(() => editor.waitForLoad("t006-embedded-media"));
-    await sourceCommand(() => checkpoint("editor loaded with t006 - embedded media as initial page"));
+    await sourceCommand(() => checkpoint(conceptText`editor loaded with t006 - embedded media as ${conceptLink(initialPage.id, "initial page")}`));
     return { releaseWorkerWarning, editor };
   });
 
@@ -91,14 +91,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '32d62495-d92
     await sourceCommand(() => page.waitForTimeout(250));
     await sourceCommand(() => editor.switchToGraphView());
     await sourceCommand(() => page.waitForTimeout(250));
-    await sourceCommand(() => checkpoint("initial node selected in graph view, inlinks visible", { keyFrames: [initialPage] }));
+    await sourceCommand(() => checkpoint(conceptText`initial node selected in ${conceptLink(bundleCuration.id, "graph view")}, inlinks visible`, { keyFrames: [initialPage] }));
   });
 
   await test.step(sections.steps.removeIncomingTraversal, async () => {
     const detail = new SelectedPageDetailComponent(editor.getSelectedPageRoot(), expect);
     await sourceCommand(() => detail.setInlinksDepth(0));
     await sourceCommand(() => page.waitForTimeout(1000));
-    await sourceCommand(() => checkpoint("after setting inlink depth to 0"));
+    await sourceCommand(() => checkpoint(conceptText`after setting ${conceptLink(bundleConfig.id, "inlink depth")} to 0`));
   });
 
   await test.step(sections.steps.checkOutgoingMediaDepthOutlinkMediaShould, async () => {
@@ -107,9 +107,9 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '32d62495-d92
     await sourceCommand(() => editor.expectListViewRowByTitleAndFileTypePresent("t006 --- meadow", "png"));
     await sourceCommand(() => editor.expectListViewRowByTitleAndFileTypePresent("t006 --- meadow-flower", "svg"));
     await sourceCommand(() => editor.expectListViewRowByTitleAndFileTypePresent("t006 --- meadow-flower", "excalidraw"));
-    await sourceCommand(() => checkpoint("depth-1 outlink media still present in list view", { keyFrames: [images, excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`depth-1 outlink media still present in ${conceptLink(bundleCuration.id, "list view")}`, { keyFrames: [images, excalidraw] }));
     await sourceCommand(() => editor.sourceReview.accept());
-    await sourceCommand(() => checkpoint("accepted incoming-depth change preserves the outgoing media"));
+    await sourceCommand(() => checkpoint(conceptText`accepted incoming-${conceptLink(bundleConfig.id, "depth")} change preserves the outgoing media`));
 
     void customBundle;
 

@@ -18,7 +18,7 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { PreviewPublishModal, ChangesTab, CustomizeTab } from "../src/run/pages/index.js";
 import { Workflows, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { seedTrackedAndLinkedFile } from "../src/run/utils/index.js";
 import { OpenKnowledgeFormatBundle } from "./open-knowledge-format-support.js";
@@ -35,15 +35,15 @@ test.use({
   },
 });
 
-const name = linkedScenarioName(conceptText`OKF: auto-detect a source index page without reserved rename`);
+const name = linkedScenarioName(conceptText`${conceptLink(openKnowledgeFormat.id, "OKF")}: auto-detect a source index page without reserved rename`);
 
-const description = linkedScenarioDescription(conceptText`Enable Open Knowledge Format with an existing source index page. Meadow should use it
+const description = linkedScenarioDescription(conceptText`Enable ${conceptLink(openKnowledgeFormat.id, "Open Knowledge Format")} with an existing source index page. Meadow should use it
 directly without treating it as a reserved-name rename.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: preview loaded.` },
-  enableAutomaticIndexDetection: { type: 'test', text: conceptText`Enable automatic index detection.` },
-  generateKnowledgePackage: { type: 'test', text: conceptText`Generate the knowledge package.` },
-  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the generated package files.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} loaded.` },
+  enableAutomaticIndexDetection: { type: 'test', text: conceptText`Enable ${conceptLink(openKnowledgeFormat.id, "automatic index detection")}.` },
+  generateKnowledgePackage: { type: 'test', text: conceptText`${conceptLink(bundleGeneration.id, "Generate")} the knowledge package.` },
+  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the ${conceptLink(bundleGeneration.id, "generated")} package files.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'faf07c58-2ffa-4c39-9942-d575c41bb4cc' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'faf07c58-2ff
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundlePreview());
     const modal = new PreviewPublishModal(page, expect);
-    await sourceCommand(() => checkpoint("preview loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} loaded`));
     return { modal };
   });
 
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'faf07c58-2ff
     const customizeTab = new CustomizeTab(page, expect);
     const okf = await sourceCommand(() => customizeTab.generationOptions.openOpenKnowledgeFormatSettings());
     await sourceCommand(() => okf.expectSelectedIndex(sourceIndexPageName, "root"));
-    await sourceCommand(() => checkpoint("auto okf index page selected", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`auto ${conceptLink(openKnowledgeFormat.id, "okf")} index page selected`, { keyFrames: [customize] }));
     return { okf };
   });
 
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'faf07c58-2ff
 
     const changesTab = new ChangesTab(page, expect);
     await sourceCommand(() => changesTab.waitForRegenerationComplete());
-    await sourceCommand(() => checkpoint("okf generation complete with source index page", { keyFrames: [openKnowledgeFormat] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} generation complete with source index page`, { keyFrames: [openKnowledgeFormat] }));
   });
 
   await test.step(sections.steps.inspectGeneratedPackageFiles, async () => {
@@ -84,7 +84,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'faf07c58-2ff
     okfBundle.expectFileToBeAbsent("index-original.md");
     void bigBundle;
 
-    await sourceCommand(() => checkpoint("the source index becomes the package entry page"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(openKnowledgeFormat.id, "source index")} becomes the package entry page`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

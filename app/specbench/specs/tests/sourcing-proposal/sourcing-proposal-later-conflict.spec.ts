@@ -10,16 +10,16 @@ import { configurationConflictsDialog, changesTray, conceptLink, scenarioSection
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Pending sourcing proposals preserve later curation decisions and require conflict resolution`);
+const name = linkedScenarioName(conceptText`Pending sourcing ${conceptLink(pendingSourceProposal.id, "proposals")} preserve later curation decisions and require ${conceptLink(sourceReviewConfigurationMerge.id, "conflict")} resolution`);
 
 const description = linkedScenarioDescription(conceptText`Untrack two pages in a proposal, defer it, and blacklist the same pages in accepted curation. A separate
 tracking edit must survive either resolution. The ${conceptLink(configurationConflictsDialog.id, 'Configuration Conflicts Dialog')} from the ${conceptLink(changesTray.id, 'Changes Tray')} is captured open before choosing, then
 one keeps the saved blacklist and the other applies the proposed untrack.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: an unrelated page is available for a later accepted tracking edit.` },
-  proposalSUntracksRemainIsolatedWhileAccepted: { type: 'test', text: conceptText`The proposal's untracks remain isolated while accepted curation stays editable.` },
-  reloadRecomputesConflictsWithoutOverwritingEitherSide: { type: 'test', text: conceptText`Reload recomputes the conflicts without overwriting either side.` },
-  keepSavedBlacklistForLeafApplyProposed: { type: 'test', text: conceptText`Keep the saved blacklist for Leaf and apply the proposed untrack for Retained.` },
+  setup: { type: 'setup', text: conceptText`An unrelated page is available for a later accepted ${conceptLink(tracking.id, "tracking")} edit.` },
+  proposalSUntracksRemainIsolatedWhileAccepted: { type: 'test', text: conceptText`The ${conceptLink(pendingSourceProposal.id, "proposal")}'s untracks remain isolated while accepted curation stays editable.` },
+  reloadRecomputesConflictsWithoutOverwritingEitherSide: { type: 'test', text: conceptText`Reload recomputes the ${conceptLink(sourceReviewConfigurationMerge.id, "conflicts")} without overwriting either side.` },
+  keepSavedBlacklistForLeafApplyProposed: { type: 'test', text: conceptText`Keep the saved ${conceptLink(blacklist.id, "blacklist")} for Leaf and apply the proposed untrack for Retained.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'b5ad609f-77b6-4cbf-9e1f-80ff8d52db07' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, checkpoint, assertMeadowHomeState }) => {
@@ -37,7 +37,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b5ad609f-77b
     await sourceCommand(() => editor.clickContextMenuItemAndAwaitAutoSave('Untrack'));
     expect(nodeConfig.findNode({ bundleNodeName: 'Reference' })).toBeUndefined();
     await sourceCommand(() => sourcing.openByLink('sourcing-review'));
-    await sourceCommand(() => checkpoint('an unrelated page is available for a later accepted tracking edit'));
+    await sourceCommand(() => checkpoint(conceptText`an unrelated page is available for a later accepted ${conceptLink(tracking.id, "tracking")} edit`));
     return { editor, sourcing, nodeConfig };
   });
 
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b5ad609f-77b
       await sourceCommand(() => sourcing.select(name));
       await sourceCommand(() => sourcing.untrackSelected());
     }
-    await sourceCommand(() => checkpoint('Leaf and Retained have pending untrack choices before Later'));
+    await sourceCommand(() => checkpoint(conceptText`Leaf and Retained have pending ${conceptLink(tracking.id, "untrack")} choices before Later`));
     await sourceCommand(() => sourcing.later());
     await sourceCommand(() => editor.switchToListView());
     for (const name of ['Leaf', 'Retained']) {
@@ -62,7 +62,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b5ad609f-77b
     ]));
     const referenceId = nodeConfig.requireNode({ bundleNodeName: 'Reference' }).bundleNodeId;
     for (const name of ['Leaf', 'Retained']) expect(nodeConfig.requireNode({ bundleNodeName: name }).listType).toBe('blacklist');
-    await sourceCommand(() => checkpoint('accepted curation blacklists Leaf and Retained and retains the independent tracked page'));
+    await sourceCommand(() => checkpoint(conceptText`accepted curation ${conceptLink(blacklist.id, "blacklists")} Leaf and Retained and retains the independent tracked page`));
     return { referenceId };
   });
 
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b5ad609f-77b
     await sourceCommand(() => sourcing.resolveConflicts(2));
     const conflict = sourcing.conflictReview;
     for (const text of ['Leaf', 'Retained', 'blacklist', 'Removed']) await sourceCommand(() => expect(conflict).toContainText(text));
-    await sourceCommand(() => checkpoint('both conflicts are open and unresolved before choosing', { keyFrames: [sourceReviewConfigurationMerge, configurationConflictsDialog] }));
+    await sourceCommand(() => checkpoint(conceptText`both ${conceptLink(sourceReviewConfigurationMerge.id, "conflicts")} are open and unresolved before choosing`, { keyFrames: [sourceReviewConfigurationMerge, configurationConflictsDialog] }));
     return { conflict };
   });
 
@@ -87,7 +87,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b5ad609f-77b
     expect(nodeConfig.requireNode({ bundleNodeName: 'Reference' }).bundleNodeId).toBe(referenceId);
     expect(nodeConfig.requireNode({ bundleNodeName: 'Leaf' }).listType).toBe('blacklist');
     expect(nodeConfig.findNode({ bundleNodeName: 'Retained' })).toBeUndefined();
-    await sourceCommand(() => checkpoint('saved and proposed resolutions are accepted with unrelated tracking preserved'));
+    await sourceCommand(() => checkpoint(conceptText`saved and proposed resolutions are accepted with unrelated ${conceptLink(tracking.id, "tracking")} preserved`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

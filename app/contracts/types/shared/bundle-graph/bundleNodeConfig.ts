@@ -79,7 +79,12 @@ export interface BundleNodeConfigDocument {
   nodes: BundleNodeConfig[];
 }
 
-import type { bundleNodeId, ParticipatesIn } from '../../../../concepts/index.js';
+import type { bundleNodeId, collectionNode, fileNode, folderNode, ParticipatesIn } from '../../../../concepts/index.js';
 export type BundleNodeIdentityMeadowConceptParticipations = [
   ParticipatesIn<typeof bundleNodeId, 'declare-identity', BundleNodeId>,
+];
+export type BundleNodeConfigMeadowConceptParticipations = [
+  ParticipatesIn<typeof fileNode, 'configuration', FileBundleNodeConfig>,
+  ParticipatesIn<typeof folderNode, 'configuration', FolderBundleNodeConfig>,
+  ParticipatesIn<typeof collectionNode, 'configuration', CollectionBundleNodeConfig>,
 ];

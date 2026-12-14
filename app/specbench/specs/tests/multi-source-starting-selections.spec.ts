@@ -3,23 +3,23 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../src/run/pages/index.js';
 import { SourcesControl } from '../src/run/pages/areas/bundle/sourcing/SourcesControl.js';
-import { scenarioSections, bundleSource, startingSelection, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleCuration, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
+import { conceptLink, sourceReviewIdentity, folderNode, collectionNode, bundleNodeId, scenarioSections, bundleSource, startingSelection, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleCuration, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
 import { MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Multi-source starting selections preserve the page start when adding a folder and require explicit repair`);
+const name = linkedScenarioName(conceptText`Multi-source ${conceptLink(startingSelection.id, "starting selections")} preserve the page start when adding a ${conceptLink(folderNode.id, "folder")} and require explicit repair`);
 
 const description = linkedScenarioDescription(conceptText`Add a folder to a bundle that already starts from a page. Preserve the page selection
-and require explicit repair when a starting selection becomes invalid.`);
+and require explicit repair when a ${conceptLink(startingSelection.id, "starting selection")} becomes invalid.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the original page start and its source identities are established.` },
-  addFolderStart: { type: 'test', text: conceptText`Add a folder start.` },
-  saveStartingSelectionsTheseFilesAreAlready: { type: 'test', text: conceptText`Save the starting selections; these files are already included.` },
-  removeRequiredPageStart: { type: 'test', text: conceptText`Remove the required page start.` },
-  chooseReplacementStart: { type: 'test', text: conceptText`Choose a replacement start.` },
-  acceptStartingSelections: { type: 'test', text: conceptText`Accept the starting selections.` },
+  setup: { type: 'setup', text: conceptText`The original page start and its source ${conceptLink(sourceReviewIdentity.id, "identities")} are established.` },
+  addFolderStart: { type: 'test', text: conceptText`Add a ${conceptLink(folderNode.id, "folder start")}.` },
+  saveStartingSelectionsTheseFilesAreAlready: { type: 'test', text: conceptText`Save the ${conceptLink(startingSelection.id, "starting selections")}; these files are already included.` },
+  removeRequiredPageStart: { type: 'test', text: conceptText`Remove the ${conceptLink(startingSelection.id, "required page start")}.` },
+  chooseReplacementStart: { type: 'test', text: conceptText`Choose a ${conceptLink(startingSelection.id, "replacement start")}.` },
+  acceptStartingSelections: { type: 'test', text: conceptText`Accept the ${conceptLink(startingSelection.id, "starting selections")}.` },
 });
 const areas = scenarioAreas([bundleSourcing, bundleCuration], { subAreas: [sourceSetupEdit, sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'aa046ed6-74f2-4249-af5d-5479b96797f3' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -35,7 +35,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aa046ed6-74f
     const beforeConfig = bundleConfig.read();
     const originalOverview = bundleConfig.requireNode({ sourceId: 'source000001', bundleNodeName: 'Overview' });
     const originalStart = bundleConfig.requireNode({ bundleNodeId: beforeConfig.entryBundleNodeId });
-    await sourceCommand(() => checkpoint('the original page start and its source identities are established'));
+    await sourceCommand(() => checkpoint(conceptText`the original page start and its source ${conceptLink(sourceReviewIdentity.id, "identities")} are established`));
     return { editor, sources, bundleConfig, beforeConfig, originalOverview, originalStart };
   });
 
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aa046ed6-74f
     await sourceCommand(() => sources.editStartingSelections());
     await sourceCommand(() => sources.addStartingSelection());
     await sourceCommand(() => sources.setStartingSelection(2, 'research', 'folder', 'Same'));
-    await sourceCommand(() => checkpoint('the original file stays first when a source folder is added', { keyFrames: [startingSelection] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(startingSelection.id, "original file")} stays first when a source folder is added`, { keyFrames: [startingSelection] }));
   });
 
   const { collection, acceptedConfig } = await test.step(sections.steps.saveStartingSelectionsTheseFilesAreAlready, async () => {
@@ -62,7 +62,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aa046ed6-74f
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000003/Study.md', true));
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000002/Same/Inside.md', true));
     const acceptedConfig = bundleConfig.readText();
-    await sourceCommand(() => checkpoint('the accepted collection retains the original page and adds the folder start'));
+    await sourceCommand(() => checkpoint(conceptText`the accepted ${conceptLink(collectionNode.id, "collection")} retains the original page and adds the ${conceptLink(folderNode.id, "folder start")}`));
     return { collection, acceptedConfig };
   });
 
@@ -72,12 +72,12 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aa046ed6-74f
     await sourceCommand(() => sources.editStartingSelections());
     await sourceCommand(() => expect(page.getByRole('textbox', { name: 'Path for starting selection 1', exact: true })).toHaveValue('Start.md'));
     expect(bundleConfig.readText()).toBe(acceptedConfig);
-    await sourceCommand(() => checkpoint('the missing start remains selected until the user chooses its replacement'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(startingSelection.id, "missing start")} remains selected until the user chooses its replacement`));
   });
 
   await test.step(sections.steps.chooseReplacementStart, async () => {
     await sourceCommand(() => sources.setStartingSelection(1, 'notes', 'file', 'Overview.md'));
-    await sourceCommand(() => checkpoint('the replacement start is selected and ready to accept', { keyFrames: [bundleSource, startingSelection] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(startingSelection.id, "replacement start")} is selected and ready to accept`, { keyFrames: [bundleSource, startingSelection] }));
   });
 
   await test.step(sections.steps.acceptStartingSelections, async () => {
@@ -90,7 +90,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'aa046ed6-74f
       ...(collection.bundleNodeKind === 'collection' ? collection.memberBundleNodeIds.slice(1) : []),
     ]);
     expect(repairedNodes.some(node => node.bundleNodeId === originalStart.bundleNodeId)).toBe(false);
-    await sourceCommand(() => checkpoint('the repaired collection retains its identity and surviving folder selection', { keyFrames: [sourceSnapshot] }));
+    await sourceCommand(() => checkpoint(conceptText`the repaired ${conceptLink(collectionNode.id, "collection")} retains its ${conceptLink(bundleNodeId.id, "identity")} and surviving folder selection`, { keyFrames: [sourceSnapshot] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

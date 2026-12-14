@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { scenarioSections, bundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from "../../../concepts/index.js";
+import { conceptLink, archived as archivedConcept, bundle as bundleConcept, scenarioSections, bundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from "../../../concepts/index.js";
 import { cli } from "../../../concepts/index.js";
 import { expect, test } from "../src/run/test-fixtures.js";
 
@@ -33,15 +33,15 @@ test.use({ bundleMode: "single-file" });
 test.use({ executionSurface: "cli" });
 test.use({ recordVideo: false });
 
-const name = linkedScenarioName(conceptText`CLI archives and lists current and archived bundles as JSON`);
+const name = linkedScenarioName(conceptText`CLI archives and lists current and archived ${conceptLink(bundles.id, "bundles")} as JSON`);
 
-const description = linkedScenarioDescription(conceptText`Archive a bundle through the CLI and inspect the current and archived lists. Restore it
+const description = linkedScenarioDescription(conceptText`Archive a bundle through the ${conceptLink(cli.id, "CLI")} and inspect the current and archived lists. Restore it
 and check that command help describes the supported operations.`);
 const sections = scenarioSections({
-  archiveSmallBundle: { type: 'test', text: conceptText`Archive the small bundle.` },
-  inspectBothBundleLists: { type: 'test', text: conceptText`Inspect both bundle lists.` },
-  restoreSmallBundle: { type: 'test', text: conceptText`Restore the small bundle.` },
-  checkCommandHelp: { type: 'test', text: conceptText`Check command help.` },
+  archiveSmallBundle: { type: 'test', text: conceptText`${conceptLink(archivedConcept.id, "Archive")} the small bundle.` },
+  inspectBothBundleLists: { type: 'test', text: conceptText`Inspect both ${conceptLink(bundleConcept.id, "bundle")} lists.` },
+  restoreSmallBundle: { type: 'test', text: conceptText`Restore the small ${conceptLink(bundleConcept.id, "bundle")}.` },
+  checkCommandHelp: { type: 'test', text: conceptText`Check ${conceptLink(cli.id, "command help")}.` },
 });
 const areas = scenarioAreas([bundles]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'bcd26c10-bbf1-4558-8c9d-8799e8b0abfe' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'bcd26c10-bbf
       archivedAt: expect.any(String),
     });
 
-    await sourceCommand(() => checkpoint("the small bundle is archived"));
+    await sourceCommand(() => checkpoint(conceptText`the small bundle is ${conceptLink(archivedConcept.id, "archived")}`));
   });
 
   await test.step(sections.steps.inspectBothBundleLists, async () => {
@@ -86,7 +86,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'bcd26c10-bbf
     expect(archivedBundles.map((bundle) => bundle.slug)).toEqual(["meadow-test-bundle-small"]);
     expect(archivedBundles[0].archivedAt).toEqual(expect.any(String));
 
-    await sourceCommand(() => checkpoint("current and archived lists contain the expected bundles"));
+    await sourceCommand(() => checkpoint(conceptText`current and archived lists contain the expected ${conceptLink(bundles.id, "bundles")}`));
   });
 
   await test.step(sections.steps.restoreSmallBundle, async () => {
@@ -117,7 +117,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'bcd26c10-bbf
       "meadow-test-bundle-small",
     ]);
 
-    await sourceCommand(() => checkpoint("the restored bundle returns to the current list"));
+    await sourceCommand(() => checkpoint(conceptText`the restored ${conceptLink(bundleConcept.id, "bundle")} returns to the current list`));
   });
 
   await test.step(sections.steps.checkCommandHelp, async () => {
@@ -138,7 +138,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'bcd26c10-bbf
     void cli;
     void bundles;
 
-    await sourceCommand(() => checkpoint("help documents bundle and history commands"));
+    await sourceCommand(() => checkpoint(conceptText`help documents ${conceptLink(bundleConcept.id, "bundle")} and history commands`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

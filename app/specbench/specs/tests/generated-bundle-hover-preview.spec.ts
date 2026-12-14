@@ -20,20 +20,20 @@ import {
   PreviewPublishModal,
 } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`generated-bundle hover preview links navigate from nested pages`);
+const name = linkedScenarioName(conceptText`generated-bundle ${conceptLink(htmlGeneration.id, "hover preview links")} navigate from nested pages`);
 
-const description = linkedScenarioDescription(conceptText`Open a nested generated page and hover over a link to a root page. Links inside the
+const description = linkedScenarioDescription(conceptText`Open a nested ${conceptLink(htmlGeneration.id, "generated page")} and hover over a link to a root page. Links inside the
 preview should resolve against that root page and navigate correctly.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the generated bundle has hover previews enabled.` },
-  inspectRootBacklinkNestedPage: { type: 'test', text: conceptText`Inspect a root backlink from a nested page.` },
-  thisBacklinkFetchesRootPageWhileCurrent: { type: 'test', text: conceptText`This backlink fetches a root page while the current page is nested under t001/. Its preview links must resolve against the fetched root page, not against the nested page displaying the popup.` },
-  followLinkInHoverPreview: { type: 'test', text: conceptText`Follow the link in the hover preview.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(bundleGeneration.id, "generated")} bundle has hover previews enabled.` },
+  inspectRootBacklinkNestedPage: { type: 'test', text: conceptText`Inspect a root ${conceptLink(previewBrowser.id, "backlink")} from a nested page.` },
+  thisBacklinkFetchesRootPageWhileCurrent: { type: 'test', text: conceptText`This backlink fetches a root page while the current page is nested under t001/. Its ${conceptLink(previewBrowser.id, "preview")} links must resolve against the fetched root page, not against the nested page displaying the popup.` },
+  followLinkInHoverPreview: { type: 'test', text: conceptText`Follow the link in the hover ${conceptLink(previewBrowser.id, "preview")}.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '6f8a8ed1-f84c-4753-b987-cef81539b2d8' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -61,7 +61,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f8a8ed1-f84
     await sourceCommand(() => addKeyFrame(customize));
     await sourceCommand(() => modal.closeCustomizeSidebar());
 
-    await sourceCommand(() => checkpoint("the generated bundle has hover previews enabled"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(bundleGeneration.id, "generated")} bundle has hover previews enabled`));
     return { generatedBundle };
   });
 
@@ -82,13 +82,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '6f8a8ed1-f84
       "t001 ---- child 2",
       "t001 - deeply nested",
     ));
-    await sourceCommand(() => checkpoint("hover preview exposes a navigable nested-page link", { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`hover ${conceptLink(previewBrowser.id, "preview")} exposes a navigable nested-page link`, { keyFrames: [htmlGeneration] }));
   });
 
   await test.step(sections.steps.followLinkInHoverPreview, async () => {
     await sourceCommand(() => generatedBundle.hoverPreview.clickLink("t001 ---- child 2"));
     await sourceCommand(() => generatedBundle.expectHeading("t001 ---- child 2"));
-    await sourceCommand(() => checkpoint("navigated through hover preview link"));
+    await sourceCommand(() => checkpoint(conceptText`navigated through hover ${conceptLink(previewBrowser.id, "preview")} link`));
   });
 
   void bigBundle;

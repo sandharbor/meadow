@@ -24,7 +24,7 @@ import {
   SelectedPageDetailComponent,
 } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, excalidraw, images, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
+import { conceptLink, bundleConfig, startingSelection, scenarioSections, excalidraw, images, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
 import { customBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
@@ -40,15 +40,15 @@ test.use({ fixtureHome: Fixture.Minimal });
  * nesting the source graph one level deeper shouldn't change anything the
  * graph builder cares about.
  */
-const name = linkedScenarioName(conceptText`setting initial-page inlink depth to 0 keeps the depth-1 outlink media visible (nested source dir)`);
+const name = linkedScenarioName(conceptText`setting initial-page ${conceptLink(bundleConfig.id, "inlink depth")} to 0 keeps the depth-1 outlink media visible (nested source dir)`);
 
-const description = linkedScenarioDescription(conceptText`Set the starting page's incoming-link depth to zero in a nested source directory. Its
+const description = linkedScenarioDescription(conceptText`Set the ${conceptLink(startingSelection.id, "starting page")}'s incoming-link depth to zero in a nested source directory. Its
 depth-one outgoing media should remain visible.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: editor loaded with t006 - embedded media as initial page.` },
-  selectInitialPageUseListViewReliably: { type: 'test', text: conceptText`Select the initial page. Use list view to reliably pick the initial-page row, then return to graph view so the recorded video shows the visual change when inlink depth is reduced.` },
-  removeIncomingTraversal: { type: 'test', text: conceptText`Remove incoming traversal.` },
-  checkOutgoingMediaDepthOutlinkMediaShould: { type: 'test', text: conceptText`Check the outgoing media. The depth-1 outlink media should still be present — switch to list view and assert each file type the user cares about is still in the graph. Titles in list view drop the extension (the file type lives in its own cell), so match by title + file-type cell.` },
+  setup: { type: 'setup', text: conceptText`Editor loaded with t006 - embedded media as ${conceptLink(initialPage.id, "initial page")}.` },
+  selectInitialPageUseListViewReliably: { type: 'test', text: conceptText`Select the ${conceptLink(initialPage.id, "initial page")}. Use list view to reliably pick the initial-page row, then return to graph view so the recorded video shows the visual change when inlink depth is reduced.` },
+  removeIncomingTraversal: { type: 'test', text: conceptText`Remove ${conceptLink(bundleConfig.id, "incoming traversal")}.` },
+  checkOutgoingMediaDepthOutlinkMediaShould: { type: 'test', text: conceptText`Check the outgoing media. The depth-1 outlink media should still be present — switch to ${conceptLink(bundleCuration.id, "list view")} and assert each file type the user cares about is still in the graph. Titles in list view drop the extension (the file type lives in its own cell), so match by title + file-type cell.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing], { subAreas: [sourceSetupNew] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'f6510873-acc2-4902-a532-b60aff409868' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -99,7 +99,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f6510873-acc
 
       // Slug is derived from the title via lowercase → spaces+dashes collapse.
       await sourceCommand(() => editor.waitForLoad("t006-embedded-media"));
-      await sourceCommand(() => checkpoint("editor loaded with t006 - embedded media as initial page"));
+      await sourceCommand(() => checkpoint(conceptText`editor loaded with t006 - embedded media as ${conceptLink(initialPage.id, "initial page")}`));
       return { editor };
     });
 
@@ -110,14 +110,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f6510873-acc
       await sourceCommand(() => page.waitForTimeout(250));
       await sourceCommand(() => editor.switchToGraphView());
       await sourceCommand(() => page.waitForTimeout(250));
-      await sourceCommand(() => checkpoint("initial node selected in graph view, inlinks visible", { keyFrames: [initialPage] }));
+      await sourceCommand(() => checkpoint(conceptText`initial node selected in ${conceptLink(bundleCuration.id, "graph view")}, inlinks visible`, { keyFrames: [initialPage] }));
     });
 
     await test.step(sections.steps.removeIncomingTraversal, async () => {
       const detail = new SelectedPageDetailComponent(editor.getSelectedPageRoot(), expect);
       await sourceCommand(() => detail.setInlinksDepth(0));
       await sourceCommand(() => page.waitForTimeout(1000));
-      await sourceCommand(() => checkpoint("after setting inlink depth to 0"));
+      await sourceCommand(() => checkpoint(conceptText`after setting ${conceptLink(bundleConfig.id, "inlink depth")} to 0`));
     });
 
     await test.step(sections.steps.checkOutgoingMediaDepthOutlinkMediaShould, async () => {
@@ -126,9 +126,9 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'f6510873-acc
       await sourceCommand(() => editor.expectListViewRowByTitleAndFileTypePresent("t006 --- meadow", "png"));
       await sourceCommand(() => editor.expectListViewRowByTitleAndFileTypePresent("t006 --- meadow-flower", "svg"));
       await sourceCommand(() => editor.expectListViewRowByTitleAndFileTypePresent("t006 --- meadow-flower", "excalidraw"));
-      await sourceCommand(() => checkpoint("depth-1 outlink media still present in list view", { keyFrames: [images, excalidraw] }));
+      await sourceCommand(() => checkpoint(conceptText`depth-1 outlink media still present in ${conceptLink(bundleCuration.id, "list view")}`, { keyFrames: [images, excalidraw] }));
       await sourceCommand(() => editor.sourceReview.accept());
-      await sourceCommand(() => checkpoint("accepted incoming-depth change preserves the outgoing media"));
+      await sourceCommand(() => checkpoint(conceptText`accepted incoming-${conceptLink(bundleConfig.id, "depth")} change preserves the outgoing media`));
 
       void customBundle;
 

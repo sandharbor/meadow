@@ -6,22 +6,22 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { pageIdentityPanel, changesTray, scenarioSections, sourceReviewIdentity, sourceChangesDuringReview, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
+import { conceptLink, sourceMove, pendingProposalRevalidation, pageIdentityPanel, changesTray, scenarioSections, sourceReviewIdentity, sourceChangesDuringReview, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`A refresh asks only about newly renamed files and keeps earlier identity decisions`);
+const name = linkedScenarioName(conceptText`A refresh asks only about newly renamed files and keeps earlier ${conceptLink(sourceReviewIdentity.id, "identity decisions")}`);
 
-const description = linkedScenarioDescription(conceptText`Decide every identity in a rename review, then refresh after another page is renamed and
+const description = linkedScenarioDescription(conceptText`Decide every ${conceptLink(sourceReviewIdentity.id, "identity")} in a rename review, then refresh after another page is renamed and
 extended. Identity review is required again, but only the new file needs a choice; the earlier decisions are listed as
 already decided with their choices intact, and stay in place when one of them is changed.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: every identity in the first rename review is decided.` },
-  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Prepare the scenario and verify its starting state.` },
-  onlyNewFileAsksForChoice: { type: 'test', text: conceptText`Only the new file asks for a choice.` },
-  earlierDecisionsAreListedAsAlreadyDecided: { type: 'test', text: conceptText`Earlier decisions are listed as already decided, with their choices intact.` },
-  earlierDecisionCanStillChangeItStays: { type: 'test', text: conceptText`An earlier decision can still change, and it stays with the decided files.` },
+  setup: { type: 'setup', text: conceptText`Every ${conceptLink(sourceReviewIdentity.id, "identity")} in the first rename review is decided.` },
+  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Refresh the proposal to include another ${conceptLink(sourceMove.id, "rename")}.` },
+  onlyNewFileAsksForChoice: { type: 'test', text: conceptText`Only the new file asks for a ${conceptLink(sourceReviewIdentity.id, "choice")}.` },
+  earlierDecisionsAreListedAsAlreadyDecided: { type: 'test', text: conceptText`${conceptLink(sourceReviewIdentity.id, "Earlier decisions")} are listed as already decided, with their choices intact.` },
+  earlierDecisionCanStillChangeItStays: { type: 'test', text: conceptText`An ${conceptLink(sourceReviewIdentity.id, "earlier decision")} can still change, and it stays with the decided files.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewIdentity] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '3f58ea0a-6f02-4de3-869d-2965c0b497d2' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, assertMeadowHomeState }) => {
@@ -44,7 +44,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3f58ea0a-6f0
     await sourceCommand(() => sourcing.confirmIdentities());
     const earlier = { ...proposal.current.identities };
     expect(Object.keys(earlier).sort()).toEqual(['100000000002', '100000000003', '100000000006', '100000000007']);
-    await sourceCommand(() => checkpoint('every identity in the first rename review is decided'));
+    await sourceCommand(() => checkpoint(conceptText`every ${conceptLink(sourceReviewIdentity.id, "identity")} in the first rename review is decided`));
     return { sourcing, proposal, earlier };
   });
 
@@ -70,7 +70,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3f58ea0a-6f0
     await sourceCommand(() => sourcing.expectIdentityDecision('100000000007', 'Same file'));
     await sourceCommand(() => sourcing.expectIdentityMatch('100000000006', 'Retained One.md'));
     expect(proposal.current.identities).toEqual(earlier);
-    await sourceCommand(() => checkpoint('after a refresh only the new file needs a choice and earlier decisions stay decided', { keyFrames: [sourceChangesDuringReview] }));
+    await sourceCommand(() => checkpoint(conceptText`after a ${conceptLink(pendingProposalRevalidation.id, "refresh")} only the new file needs a choice and earlier decisions stay decided`, { keyFrames: [sourceChangesDuringReview] }));
     return { decided };
   });
 
@@ -79,7 +79,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3f58ea0a-6f0
     await sourceCommand(() => expect(decided.getByTestId('source-move-100000000007')).toBeVisible());
     await sourceCommand(() => sourcing.decideIdentity('100000000005', 'Beyond.md'));
     await sourceCommand(() => sourcing.confirmIdentities());
-    await sourceCommand(() => checkpoint('the new decision and the changed earlier one are both kept', { keyFrames: [sourceReviewIdentity] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceReviewIdentity.id, "new decision")} and the changed earlier one are both kept`, { keyFrames: [sourceReviewIdentity] }));
 
     await sourceCommand(() => sourcing.accept());
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
@@ -87,7 +87,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '3f58ea0a-6f0
     expect(nodeConfig.findNode({ bundleNodeId: '100000000002' })?.bundleNodeName).toBe('Gateway');
     expect(nodeConfig.findNode({ bundleNodeId: '100000000003' })).toBeUndefined();
     expect(nodeConfig.findNode({ bundleNodeId: '100000000007' })).toBeUndefined();
-    await sourceCommand(() => checkpoint('acceptance applies earlier and later identity decisions together'));
+    await sourceCommand(() => checkpoint(conceptText`acceptance applies earlier and later ${conceptLink(sourceReviewIdentity.id, "identity decisions")} together`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({

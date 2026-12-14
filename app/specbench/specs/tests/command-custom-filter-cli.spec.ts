@@ -3,21 +3,21 @@
 import path from 'node:path';
 import { SourceGraphFiles } from '../src/run/utils/index.js';
 import { test, expect } from '../src/run/test-fixtures.js';
-import { filters, filterSensitivity, cli, bundleCuration, scenarioAreas, scenarioSections, linkedScenarioName, linkedScenarioDescription, conceptText, conceptLink } from '../../../concepts/index.js';
+import { sensitive, sourceSnapshot, filters, filterSensitivity, cli, bundleCuration, scenarioAreas, scenarioSections, linkedScenarioName, linkedScenarioDescription, conceptText, conceptLink } from '../../../concepts/index.js';
 import type { CustomFilterConfig } from '../../../contracts/types/shared/curation/customFilters.js';
 import { commandClassifier, commandFilterBundle as slug, type ExecutionResponse } from './command-filter-fixture.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ executionSurface: 'cli', recordVideo: false });
-const name = linkedScenarioName(conceptText`CLI command filters classify captured nodes, recover from errors and reuse persistent decisions`);
+const name = linkedScenarioName(conceptText`CLI ${conceptLink(filters.id, "command filters")} classify captured nodes, recover from errors and reuse persistent decisions`);
 const description = linkedScenarioDescription(conceptText`Create a ${conceptLink(filters.id, 'Command Selector')} through the CLI, pause and resume real subprocesses, inspect failure diagnostics, repair and rerun, and verify ${conceptLink(filterSensitivity.id, 'effective sensitivity')}. Restart the Runtime to prove cache reuse, force fresh classification and accept a source edit to invalidate its inputs.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Prepare a deterministic external classifier with controlled execution and failure.` },
-  create: { type: 'test', text: conceptText`Create and inspect a command filter with the default batching and concurrent invocation limits.` },
-  pause: { type: 'test', text: conceptText`Pause dispatch while four batches are running, then resume and distinguish intentional failures from negative decisions.` },
-  recover: { type: 'test', text: conceptText`Repair the program and rerun. Query the selected nodes and prove that matching untracked material is effectively sensitive.` },
-  cache: { type: 'test', text: conceptText`Restart and reuse persistent results, edit actions without reclassification, then force a fresh evaluation.` },
-  changed: { type: 'test', text: conceptText`Accept changed source content through public source commands and observe automatic reevaluation.` },
+  setup: { type: 'setup', text: conceptText`Prepare a deterministic ${conceptLink(filters.id, "external classifier")} with controlled execution and failure.` },
+  create: { type: 'test', text: conceptText`Create and inspect a ${conceptLink(filters.id, "command filter")} with the default batching and concurrent invocation limits.` },
+  pause: { type: 'test', text: conceptText`Pause dispatch while four ${conceptLink(filters.id, "batches")} are running, then resume and distinguish intentional failures from negative decisions.` },
+  recover: { type: 'test', text: conceptText`Repair the program and rerun. Query the selected nodes and prove that matching untracked material is effectively ${conceptLink(sensitive.id, "sensitive")}.` },
+  cache: { type: 'test', text: conceptText`Restart and reuse ${conceptLink(filters.id, "persistent results")}, edit actions without reclassification, then force a fresh evaluation.` },
+  changed: { type: 'test', text: conceptText`Accept changed source content through public source commands and observe automatic ${conceptLink(filters.id, "reevaluation")}.` },
 });
 const areas = scenarioAreas([bundleCuration], { subAreas: [filters] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15ac-414a-9655-684454205f82' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, meadowCli, testServer, checkpoint, skipMeadowHomeStateCheck, expectLogErrors }) => {
@@ -26,7 +26,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15a
   const command = (...args: string[]) => ['bundle', 'filters', slug, ...args];
   await test.step(sections.steps.setup, async () => {
     fixture.flag('hold'); fixture.flag('fail');
-    await sourceCommand(() => checkpoint('external classifier waits for a release and can fail on inlink nodes'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(filters.id, "external classifier")} waits for a release and can fail on inlink nodes`));
   });
   await test.step(sections.steps.create, async () => {
     const filter = await sourceCommand(() => meadowCli.runJson<CustomFilterConfig>(command('create', '--id', id, '--name', 'CLI private classifier', '--command', fixture.executable,
@@ -35,7 +35,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15a
     const inspected = await sourceCommand(() => meadowCli.runJson<CustomFilterConfig>(command('show', id), { artifactName: 'inspect-command-filter' }));
     expect(inspected.selectors[0].command?.args).toEqual(fixture.args);
     await expect.poll(fixture.started).toBe(4);
-    await sourceCommand(() => checkpoint('the CLI created the saved definition and four bounded batches are active'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(cli.id, "CLI")} created the saved definition and four bounded batches are active`));
   });
   await test.step(sections.steps.pause, async () => {
     const paused = await sourceCommand(() => meadowCli.runJson<ExecutionResponse>(command('pause', id), { artifactName: 'pause-classifier' }));
@@ -58,7 +58,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15a
     expect(result.evaluations[0].completed).toBeGreaterThan(0);
     expect(result.evaluations[0].diagnostics.some(item => item.stderr.includes('Intentional classifier failure'))).toBe(true);
     expect(Object.values(result.evaluations[0].nodes).some(node => node.state === 'completed' && node.selected === false)).toBe(true);
-    await sourceCommand(() => checkpoint('CLI diagnostics distinguish failed batches from completed negative decisions'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(cli.id, "CLI")} diagnostics distinguish failed batches from completed negative decisions`));
   });
   const { selected, revision } = await test.step(sections.steps.recover, async () => {
     fixture.flag('fail', false);
@@ -72,7 +72,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15a
     await sourceCommand(() => meadowCli.run(['bundle', 'node', 'untrack', slug, '--path', untracked.bundleNodeKey.slice(5)], { artifactName: 'untrack-classified-node' }));
     const protectedNode = await sourceCommand(() => meadowCli.runFailure(['bundle', 'node', 'track', slug, '--path', untracked.bundleNodeKey.slice(5)], { artifactName: 'sensitive-node-protected' }));
     expect(protectedNode.stderr).toContain('sensitive');
-    await sourceCommand(() => checkpoint('repaired classification selects the expected seven nodes and protects automatic inclusion'));
+    await sourceCommand(() => checkpoint(conceptText`repaired ${conceptLink(filters.id, "classification")} selects the expected seven nodes and protects automatic inclusion`));
     return { selected, revision: completed.evaluations[0].revision };
   });
   await test.step(sections.steps.cache, async () => {
@@ -98,7 +98,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15a
     fixture.flag('must-not-run', false);
     await sourceCommand(() => meadowCli.run(command('rerun', id), { artifactName: 'recover-force-test' }));
     await sourceCommand(() => meadowCli.run(command('wait', id), { artifactName: 'force-test-recovered' }));
-    await sourceCommand(() => checkpoint('persistent cache survives restart and action edits while force rerun really executes again'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(filters.id, "persistent cache")} survives restart and action edits while force rerun really executes again`));
   });
   await test.step(sections.steps.changed, async () => {
     const sourcePath = selected.nodes[0].bundleNodeKey.slice(5);
@@ -113,7 +113,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e86ae72b-15a
     await sourceCommand(() => meadowCli.run(command('enable', id), { artifactName: 'enable-classifier' }));
     await sourceCommand(() => meadowCli.run(command('delete', id), { artifactName: 'delete-classifier' }));
     void cli;
-    await sourceCommand(() => checkpoint('accepted source changes invalidate classification and CLI management remains available'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceSnapshot.id, "accepted source")} changes invalidate classification and CLI management remains available`));
   });
   await sourceCommand(() => skipMeadowHomeStateCheck());
 });

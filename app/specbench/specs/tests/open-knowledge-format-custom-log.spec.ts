@@ -18,7 +18,7 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { PreviewPublishModal, ChangesTab, CustomizeTab } from "../src/run/pages/index.js";
 import { Workflows, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { seedTrackedAndLinkedFile, seedTrackedFile } from "../src/run/utils/index.js";
 import { OpenKnowledgeFormatBundle } from "./open-knowledge-format-support.js";
@@ -37,15 +37,15 @@ test.use({
   },
 });
 
-const name = linkedScenarioName(conceptText`OKF: choose a custom tracked log page from the settings typeahead`);
+const name = linkedScenarioName(conceptText`${conceptLink(openKnowledgeFormat.id, "OKF")}: choose a custom tracked log page from the settings typeahead`);
 
-const description = linkedScenarioDescription(conceptText`Choose a tracked page as the Open Knowledge Format log through the settings search.
+const description = linkedScenarioDescription(conceptText`Choose a tracked page as the ${conceptLink(openKnowledgeFormat.id, "Open Knowledge Format")} log through the settings search.
 Generate the bundle and verify that the chosen page becomes the log.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: preview loaded.` },
-  chooseCustomLogPage: { type: 'test', text: conceptText`Choose a custom log page.` },
-  generateKnowledgePackage: { type: 'test', text: conceptText`Generate the knowledge package.` },
-  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the generated package files.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} loaded.` },
+  chooseCustomLogPage: { type: 'test', text: conceptText`Choose a ${conceptLink(openKnowledgeFormat.id, "custom log page")}.` },
+  generateKnowledgePackage: { type: 'test', text: conceptText`${conceptLink(bundleGeneration.id, "Generate")} the knowledge package.` },
+  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the ${conceptLink(bundleGeneration.id, "generated")} package files.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'd5c7a445-f8b2-4d0a-8896-acb8452cfc86' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd5c7a445-f8b
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundlePreview());
     const modal = new PreviewPublishModal(page, expect);
-    await sourceCommand(() => checkpoint("preview loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} loaded`));
     return { modal };
   });
 
@@ -78,7 +78,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd5c7a445-f8b
     const okf = await sourceCommand(() => customizeTab.generationOptions.openOpenKnowledgeFormatSettings());
     await sourceCommand(() => okf.expectLogPageNotSuggested(orphanLogChoicePageName, "orphan"));
     await sourceCommand(() => okf.chooseLogPage(releaseNotesPageName));
-    await sourceCommand(() => checkpoint("custom okf log page selected", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`custom ${conceptLink(openKnowledgeFormat.id, "okf")} log page selected`, { keyFrames: [customize] }));
     return { okf };
   });
 
@@ -87,7 +87,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd5c7a445-f8b
 
     const changesTab = new ChangesTab(page, expect);
     await sourceCommand(() => changesTab.waitForRegenerationComplete());
-    await sourceCommand(() => checkpoint("okf generation complete with custom log page", { keyFrames: [openKnowledgeFormat] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} generation complete with custom log page`, { keyFrames: [openKnowledgeFormat] }));
   });
 
   await test.step(sections.steps.inspectGeneratedPackageFiles, async () => {
@@ -96,7 +96,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd5c7a445-f8b
     await sourceCommand(() => okfBundle.expectFileToContain("log.md", "Custom OKF release notes."));
     void bigBundle;
 
-    await sourceCommand(() => checkpoint("the selected log becomes the package log page"));
+    await sourceCommand(() => checkpoint(conceptText`the selected log becomes the ${conceptLink(openKnowledgeFormat.id, "package")} log page`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

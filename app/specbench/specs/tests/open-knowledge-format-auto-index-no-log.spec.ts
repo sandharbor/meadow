@@ -18,7 +18,7 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { PreviewPublishModal, ChangesTab, CustomizeTab } from "../src/run/pages/index.js";
 import { Workflows, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, customize, openKnowledgeFormat, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import { seedTrackedAndLinkedFile } from "../src/run/utils/index.js";
 import { OpenKnowledgeFormatBundle } from "./open-knowledge-format-support.js";
@@ -35,15 +35,15 @@ test.use({
   },
 });
 
-const name = linkedScenarioName(conceptText`OKF: auto-detect index.md and omit log.md when no log page exists`);
+const name = linkedScenarioName(conceptText`${conceptLink(openKnowledgeFormat.id, "OKF")}: auto-detect index.md and omit log.md when no log page exists`);
 
-const description = linkedScenarioDescription(conceptText`Enable Open Knowledge Format for a source with an index but no log page. The index
+const description = linkedScenarioDescription(conceptText`Enable ${conceptLink(openKnowledgeFormat.id, "Open Knowledge Format")} for a source with an index but no log page. The index
 should be detected automatically and no log should be invented.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: preview loaded.` },
-  chooseAutomaticIndexDetection: { type: 'test', text: conceptText`Choose automatic index detection.` },
-  generateKnowledgePackage: { type: 'test', text: conceptText`Generate the knowledge package.` },
-  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the generated package files.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} loaded.` },
+  chooseAutomaticIndexDetection: { type: 'test', text: conceptText`Choose ${conceptLink(openKnowledgeFormat.id, "automatic index detection")}.` },
+  generateKnowledgePackage: { type: 'test', text: conceptText`${conceptLink(bundleGeneration.id, "Generate")} the knowledge package.` },
+  inspectGeneratedPackageFiles: { type: 'test', text: conceptText`Inspect the ${conceptLink(bundleGeneration.id, "generated")} package files.` },
 });
 const areas = scenarioAreas([bundleGeneration], { subAreas: [customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '7e00589f-d582-413b-a337-02cee8ffe895' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7e00589f-d58
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundlePreview());
     const modal = new PreviewPublishModal(page, expect);
-    await sourceCommand(() => checkpoint("preview loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} loaded`));
     return { modal };
   });
 
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7e00589f-d58
     await sourceCommand(() => okf.expectSelectedIndex(sourceIndexPageName, "root"));
     await sourceCommand(() => okf.expectNoReachableLogPageFound());
     await sourceCommand(() => okf.chooseNoLog());
-    await sourceCommand(() => checkpoint("auto index and no log selected", { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "auto index")} and no log selected`, { keyFrames: [customize] }));
     return { okf };
   });
 
@@ -76,7 +76,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7e00589f-d58
 
     const changesTab = new ChangesTab(page, expect);
     await sourceCommand(() => changesTab.waitForRegenerationComplete());
-    await sourceCommand(() => checkpoint("okf generation complete with auto index and no log", { keyFrames: [openKnowledgeFormat] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(openKnowledgeFormat.id, "okf")} generation complete with auto index and no log`, { keyFrames: [openKnowledgeFormat] }));
   });
 
   await test.step(sections.steps.inspectGeneratedPackageFiles, async () => {
@@ -87,7 +87,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '7e00589f-d58
     okfBundle.expectFileToBeAbsent("index-original.md");
     void bigBundle;
 
-    await sourceCommand(() => checkpoint("the package contains the automatic index and no log page"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(openKnowledgeFormat.id, "package")} contains the automatic index and no log page`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

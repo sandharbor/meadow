@@ -8,7 +8,7 @@ import { startDevTools } from '../src/run/devTools.js';
 import { DevSavedStatesPage } from '../src/run/pages/dev-tools/SavedStatesPage.js';
 import { BundleEditorPage } from '../src/run/pages/index.js';
 import { Workflows } from '../src/run/workflows.js';
-import { scenarioSections, checkpoint as checkpointConcept, localServices, serviceTarget, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
+import { conceptLink, publishing, scenarioSections, checkpoint as checkpointConcept, localServices, serviceTarget, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas } from '../../../concepts/index.js';
 import { minioBucketName } from '../../../tooling/local_services/src/index.js';
 import { MinioS3 } from '../src/run/utils/MinioS3.js';
 import { getRuntimePaths } from '../../../runtime/supervisor/src/runtimePaths.js';
@@ -26,22 +26,22 @@ async function stopRuntime(home: string): Promise<void> {
   await waitForRuntimeHomeRelease(descriptor);
 }
 
-const name = linkedScenarioName(conceptText`Dev Tools forks a scenario checkpoint into a fresh home with Local services`);
+const name = linkedScenarioName(conceptText`Dev Tools forks a scenario ${conceptLink(checkpointConcept.id, "checkpoint")} into a fresh home with Local services`);
 
-const description = linkedScenarioDescription(conceptText`Fork this scenario at its own checkpoint. After a source move and a published
+const description = linkedScenarioDescription(conceptText`Fork this scenario at its own ${conceptLink(checkpointConcept.id, "checkpoint")}. After a source move and a published
 object, the checkpoint is opened in Dev Tools the way the SpecBench viewer opens
 it: the whole home and its object storage are restored into a fresh home and
 partition, Hosted Development is refused because local storage holds state,
 and the forked app shows the same pending move on current code.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: a pending move and a published page exist before the fork.` },
-  openCheckpointInDevToolsWayReport: { type: 'test', text: conceptText`Open the checkpoint in Dev Tools the way the SpecBench viewer does.` },
-  verifyScenarioDevToolsOpenedCheckpointLocal: { type: 'test', text: conceptText`Verify the scenario: Dev Tools opened the checkpoint with Local services and refused Hosted Development.` },
-  checkWhatForkRestored: { type: 'test', text: conceptText`Check what the fork restored.` },
-  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Prepare the scenario and verify its starting state.` },
-  verifyScenarioForkHoldsCapturedHomeObject: { type: 'test', text: conceptText`Verify the scenario: the fork holds the captured home and object storage.` },
-  reviewMoveInForkedApplication: { type: 'test', text: conceptText`Review the move in the forked application.` },
-  moveHappenedAfterScenarioSLastSource: { type: 'test', text: conceptText`The move happened after the scenario's last source check, exactly as in the captured home, so the fork discovers it on its first check.` },
+  setup: { type: 'setup', text: conceptText`A pending move and a ${conceptLink(publishing.id, "published")} page exist before the fork.` },
+  openCheckpointInDevToolsWayReport: { type: 'test', text: conceptText`Open the ${conceptLink(checkpointConcept.id, "checkpoint")} in Dev Tools the way the SpecBench viewer does.` },
+  verifyScenarioDevToolsOpenedCheckpointLocal: { type: 'test', text: conceptText`Check that Dev Tools opened the ${conceptLink(checkpointConcept.id, "checkpoint")} with Local services and refused Hosted Development.` },
+  checkWhatForkRestored: { type: 'test', text: conceptText`Check what the ${conceptLink(checkpointConcept.id, "fork")} restored.` },
+  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Verify that the ${conceptLink(checkpointConcept.id, "checkpoint")} includes the published page in object storage.` },
+  verifyScenarioForkHoldsCapturedHomeObject: { type: 'test', text: conceptText`Check that the ${conceptLink(checkpointConcept.id, "fork")} holds the captured home and object storage.` },
+  reviewMoveInForkedApplication: { type: 'test', text: conceptText`Review the move in the ${conceptLink(checkpointConcept.id, "forked application")}.` },
+  moveHappenedAfterScenarioSLastSource: { type: 'test', text: conceptText`The move happened after the scenario's last source check, exactly as in the ${conceptLink(checkpointConcept.id, "captured home")}, so the fork discovers it on its first check.` },
 });
 const areas = scenarioAreas([]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '581b954b-d946-45f4-888c-8e6d829757d6' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, minioS3, artifactDir, checkpoint, addKeyFrame, skipMeadowHomeStateCheck }, testInfo) => {
@@ -50,7 +50,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '581b954b-d94
     await sourceCommand(() => new BundleEditorPage(page, expect).waitForSourceCheck());
     await sourceCommand(() => sourceChanges.apply('move-nested-page'));
     await sourceCommand(() => minioS3.putObjectContent('bundles/forked/index.html', '<h1>Published before the checkpoint</h1>', 'text/html'));
-    await sourceCommand(() => checkpoint('a pending move and a published page exist before the fork'));
+    await sourceCommand(() => checkpoint(conceptText`a pending move and a ${conceptLink(publishing.id, "published")} page exist before the fork`));
   });
 
   const { runId, scenario, devHomes, devTools } = await test.step(sections.steps.openCheckpointInDevToolsWayReport, async () => {
@@ -91,7 +91,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '581b954b-d94
       const { state, destination } = await sourceCommand(() => opened.json()) as { state: { homeDirectory: string; partition: string }; destination: string };
       forkHome = state.homeDirectory;
       expect(forkHome).not.toBe(testServer.configDir);
-      await sourceCommand(() => checkpoint('Dev Tools opened the checkpoint with Local services and refused Hosted Development', { keyFrames: [serviceTarget] }));
+      await sourceCommand(() => checkpoint(conceptText`Dev Tools opened the ${conceptLink(checkpointConcept.id, "checkpoint")} with Local services and refused Hosted Development`, { keyFrames: [serviceTarget] }));
       return { state, destination };
     });
 
@@ -118,7 +118,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '581b954b-d94
     }
 
     await test.step(sections.steps.verifyScenarioForkHoldsCapturedHomeObject, async () => {
-      await sourceCommand(() => checkpoint('the fork holds the captured home and object storage', { keyFrames: [localServices] }));
+      await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(checkpointConcept.id, "fork")} holds the captured home and object storage`, { keyFrames: [localServices] }));
     });
 
     const { review } = await test.step(sections.steps.reviewMoveInForkedApplication, async () => {
@@ -132,7 +132,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '581b954b-d94
     await test.step(sections.steps.moveHappenedAfterScenarioSLastSource, async () => {
       await sourceCommand(() => review.checkAgain());
       await sourceCommand(() => review.expectMove('Moved', 't001/deeper/t001 ---- child 2.md', 'source-changes/moved/t001 ---- child 2.md'));
-      await sourceCommand(() => checkpoint('the forked application reviews the same pending move', { keyFrames: [checkpointConcept] }));
+      await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(checkpointConcept.id, "forked application")} reviews the same pending move`, { keyFrames: [checkpointConcept] }));
     });
   } finally {
     await sourceCommand(() => page.goto('about:blank').catch(() => undefined));

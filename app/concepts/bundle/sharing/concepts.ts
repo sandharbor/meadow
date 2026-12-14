@@ -44,11 +44,24 @@ export const publicationRevision = define({
   definition: text`A provider-specific record that publishes one saved generated bundle version at one provider address.`,
   mechanics: [
     text`Changing either the generated version or the publish slug creates a revision. It records its predecessor, reader connection, retention choice, remote state, and immutable provider identity.`,
-    text`A retained prior publication keeps its old URLs usable. Where the provider supports connected revisions, Open the newer version maps a page’s durable bundle-node ID through the successor route index, including after source rename or multi-source layout adoption. It is a reader navigation choice, not an automatic HTTP redirect.`,
-    text`The same successor manifest directs a ${link(id.meadowBundleStart, "Meadow Bundle")} to the latest connected site. Meadow looks for its source files there and asks before switching. A disconnected revision offers no update.`,
+    text`Keeping an earlier publication revision preserves its URLs. Connecting the revisions lets a reader follow the ${link(id.newerVersionLink, "Newer Version Link")} from an older page.`,
+    text`The provider’s successor manifest also directs a ${link(id.meadowBundleStart, "Meadow Bundle")} to the latest connected site. Meadow looks for its source files there and asks before switching. A disconnected revision offers no update.`,
     text`The provider's returned URL is the authoritative address to relay unchanged, including revision suffixes and encoded paths. It cannot be reconstructed from the bundle slug alone.`,
   ],
   interplay: text`${link(id.publishing, "Publishing")} creates and manages revisions independently for each provider, while ${link(id.versioning, "Generated Bundle Version")} remains provider-neutral.`,
+});
+
+export const newerVersionLink = define({
+  id: id.newerVersionLink, name: "Newer Version Link", aliases: ["Open the newer version"], kind: "mechanism",
+  parentId: id.publicationRevision, appAreaIds: area,
+  implementationRoles: ["select-successor", "render-link"] as const,
+  definition: text`The “Open the newer version” link on a retained ${link(id.publicationRevision, "Publication Revision")}. It lets readers open the newest connected publication revision or keep reading the page they opened.`,
+  mechanics: [
+    text`When an older page loads, it checks the provider’s successor manifest. The provider selects the newest revision still available along the connected sequence. A disconnected revision ends that sequence. If the lookup fails, the older page stays readable without the link.`,
+    text`For example, publish two connected revisions, delete the first, then publish a connected third revision. The second offers a link to the third. The deleted first revision remains in publication history and has no entry in the successor manifest.`,
+    text`The newer revision’s route index maps the current ${link(id.bundleNodeId, "Bundle Node ID")} to the matching page, even after a ${link(id.sourceMove, "Source Move")}. A page without an ID can match by path. If no page matches, the notice explains that the page is missing and the link opens the newer bundle’s entry page.`,
+  ],
+  interplay: text`${link(id.publishing, "Publishing")} updates the successor manifest. The reader chooses whether to follow the link. Opening an older URL never triggers an automatic redirect through this mechanism.`,
 });
 
 export const s3 = define({
@@ -83,4 +96,4 @@ export const providerSecrets = define({
   interplay: text`${link(id.publishing, "Publishing")} reads a destination's credentials from these files, while ${link(id.git, "Meadow Home Git History")} records the rest of the Home. They are separate from the ${link(id.runtimeService, "Runtime capability")} that authenticates official clients to the local Runtime.`,
 });
 
-export const sharingConcepts = [publishing, localExport, publicationRevision, s3, deletion, git, providerSecrets] as const;
+export const sharingConcepts = [publishing, localExport, publicationRevision, newerVersionLink, s3, deletion, git, providerSecrets] as const;

@@ -30,7 +30,7 @@ import {
   EXPECTED_GENERATED_PAGES,
   materializeCreateSafeBundleSource,
 } from "../src/agent-evals/scenarios/createSafeBundle.js";
-import { scenarioSections, customize, tagPageGeneration, generatedPagesDirectory, bundles, conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
+import { bundleSource, sourceSetupNew, bundleSlug, tracking, sensitive as sensitiveConcept, bundleConfig as bundleConfigConcept, htmlGeneration, sourceSnapshot, scenarioSections, customize, tagPageGeneration, generatedPagesDirectory, bundles, conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
 import { scenarioDesignPressures, preventAccidentalSharing } from "../../../concepts/index.js";
 import { cli } from "../../../concepts/index.js";
 import { expect, test } from "../src/run/test-fixtures.js";
@@ -53,22 +53,22 @@ test.use({ executionSurface: "cli" });
 test.use({ fixtureHome: "home_fixture_minimal" });
 test.use({ recordVideo: false });
 
-const name = linkedScenarioName(conceptText`CLI creates a page bundle and safely tracks its working graph`);
+const name = linkedScenarioName(conceptText`${conceptLink(cli.id, "CLI")} creates a page bundle and safely tracks its working graph`);
 
 const description = linkedScenarioDescription(conceptText`Create a bundle from a read-only source, track safe pages, and generate and save it
 through the CLI. Check retries, stale saves, sensitive-page protection, and the
 resulting files, including tag pages in the ${conceptLink(generatedPagesDirectory.id, 'Generated Pages Directory')}.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: a read-only source is ready.` },
-  createBundle: { type: 'test', text: conceptText`Create the bundle.` },
-  retryCreationCheckSlugConflicts: { type: 'test', text: conceptText`Retry creation and check slug conflicts.` },
-  trackSafeContent: { type: 'test', text: conceptText`Track safe content.` },
-  generateInspectPreview: { type: 'test', text: conceptText`Generate and inspect the preview.` },
-  saveCurrentGeneration: { type: 'test', text: conceptText`Save the current generation.` },
-  createCopyTrackSelectedPages: { type: 'test', text: conceptText`Create a copy and track selected pages.` },
-  tryTrackSensitiveContent: { type: 'test', text: conceptText`Try to track sensitive content.` },
-  inspectSavedConfigurationContent: { type: 'test', text: conceptText`Inspect saved configuration and content.` },
-  checkCommandHelp: { type: 'test', text: conceptText`Check command help.` },
+  setup: { type: 'setup', text: conceptText`A ${conceptLink(bundleSource.id, "read-only source")} is ready.` },
+  createBundle: { type: 'test', text: conceptText`${conceptLink(sourceSetupNew.id, "Create the bundle")}.` },
+  retryCreationCheckSlugConflicts: { type: 'test', text: conceptText`Retry creation and check ${conceptLink(bundleSlug.id, "slug")} conflicts.` },
+  trackSafeContent: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Track")} safe content.` },
+  generateInspectPreview: { type: 'test', text: conceptText`${conceptLink(bundleGeneration.id, "Generate")} and inspect the preview.` },
+  saveCurrentGeneration: { type: 'test', text: conceptText`Save the current ${conceptLink(bundleGeneration.id, "generation")}.` },
+  createCopyTrackSelectedPages: { type: 'test', text: conceptText`Create a copy and ${conceptLink(tracking.id, "track")} selected pages.` },
+  tryTrackSensitiveContent: { type: 'test', text: conceptText`Try to track ${conceptLink(sensitiveConcept.id, "sensitive")} content.` },
+  inspectSavedConfigurationContent: { type: 'test', text: conceptText`Inspect saved ${conceptLink(bundleConfigConcept.id, "configuration")} and content.` },
+  checkCommandHelp: { type: 'test', text: conceptText`Check ${conceptLink(cli.id, "command help")}.` },
 });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
 const areas = scenarioAreas([bundles, bundleCuration, bundleGeneration], { subAreas: [customize, tagPageGeneration] });
@@ -84,7 +84,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
 
   try {
     await test.step(sections.steps.setup, async () => {
-      await sourceCommand(() => checkpoint("a read-only source is ready"));
+      await sourceCommand(() => checkpoint(conceptText`a ${conceptLink(bundleSource.id, "read-only source")} is ready`));
     });
 
     await test.step(sections.steps.createBundle, async () => {
@@ -118,7 +118,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
         displayCommand: "meadow bundle track notable-mental-models --all-safe",
       });
 
-      await sourceCommand(() => checkpoint("creation tracks the entry page"));
+      await sourceCommand(() => checkpoint(conceptText`creation ${conceptLink(tracking.id, "tracks")} the entry page`));
     });
 
     await test.step(sections.steps.retryCreationCheckSlugConflicts, async () => {
@@ -151,7 +151,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       expect(conflict.stderr).toContain("Bundle slug 'notable-mental-models' already exists");
       expect(conflict.stderr).toContain("Choose a different --slug");
 
-      await sourceCommand(() => checkpoint("creation retries safely and rejects conflicting slugs"));
+      await sourceCommand(() => checkpoint(conceptText`creation retries safely and rejects conflicting ${conceptLink(bundleSlug.id, "slugs")}`));
     });
 
     await test.step(sections.steps.trackSafeContent, async () => {
@@ -201,7 +201,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       expect(retriedSafe.alreadyTracked).toHaveLength(32);
       expect(retriedSafe.sensitiveSkipped).toHaveLength(3);
 
-      await sourceCommand(() => checkpoint("safe tracking skips sensitive content and is repeatable"));
+      await sourceCommand(() => checkpoint(conceptText`safe tracking skips ${conceptLink(sensitiveConcept.id, "sensitive")} content and is repeatable`));
     });
 
     const { generated } = await test.step(sections.steps.generateInspectPreview, async () => {
@@ -258,7 +258,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       expect(staleSave.stderr).toContain("is not the current generated version");
       expect(staleSave.stderr).toContain(`Save ${generated.versionId}`);
 
-      await sourceCommand(() => checkpoint("regeneration preserves identity and refuses stale saves"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleGeneration.id, "regeneration")} preserves identity and refuses stale saves`));
       return { generated };
     });
 
@@ -323,7 +323,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       expect(generatedFiles.some(file => file.includes("2026-02-10"))).toBe(false);
       expect(generatedFiles.some(file => file.toLowerCase().includes("thoughts on munger"))).toBe(false);
 
-      await sourceCommand(() => checkpoint("saved output includes safe pages and assets"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(htmlGeneration.id, "saved output")} includes safe pages and assets`));
     });
 
     const { keyFor } = await test.step(sections.steps.createCopyTrackSelectedPages, async () => {
@@ -373,7 +373,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
         "Warren Buffett",
       ]);
 
-      await sourceCommand(() => checkpoint("explicit page selection tracks only the requested pages"));
+      await sourceCommand(() => checkpoint(conceptText`explicit page selection ${conceptLink(tracking.id, "tracks")} only the requested pages`));
       return { keyFor };
     });
 
@@ -388,7 +388,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       expect(sensitiveRefusal.stderr).toContain("Refusing to track sensitive node");
       expect(sensitiveRefusal.stderr).toContain("No sensitive-content override is available");
 
-      await sourceCommand(() => checkpoint("sensitive tracking is refused"));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(sensitiveConcept.id, "sensitive")} tracking is refused`));
     });
 
     await test.step(sections.steps.inspectSavedConfigurationContent, async () => {
@@ -414,7 +414,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       expect(() => new AcceptedSourcingState(testServer.configDir, "notable-mental-models").retainedPageText("2026-02-02.md")).toThrow();
       expect(() => new AcceptedSourcingState(testServer.configDir, "notable-mental-models").retainedPageText("Thoughts on Munger's Investment Portfolio.md")).toThrow();
 
-      await sourceCommand(() => checkpoint("saved files agree with the accepted graph"));
+      await sourceCommand(() => checkpoint(conceptText`saved files agree with the ${conceptLink(sourceSnapshot.id, "accepted graph")}`));
     });
 
     await test.step(sections.steps.checkCommandHelp, async () => {
@@ -466,7 +466,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5d8ab79c-23c
       void cli;
       void bundles;
 
-      await sourceCommand(() => checkpoint("help documents creation tracking generation and saving"));
+      await sourceCommand(() => checkpoint(conceptText`help documents creation tracking ${conceptLink(bundleGeneration.id, "generation")} and saving`));
     });
 
     await sourceCommand(() => assertMeadowHomeState());

@@ -3,24 +3,24 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { Workflows } from '../src/run/workflows.js';
 import { BundleEditorPage } from '../src/run/pages/index.js';
-import { pageIdentityPanel, changesTray, scenarioSections, sourceMove, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewIdentity, sourceReviewWorkspace } from '../../../concepts/index.js';
+import { conceptLink, sourceReviewAcceptance, pageIdentityPanel, changesTray, scenarioSections, sourceMove, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewIdentity, sourceReviewWorkspace } from '../../../concepts/index.js';
 import { MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Sourcing moves a nested group while unchanged name-only links retain all three identities`);
+const name = linkedScenarioName(conceptText`Sourcing ${conceptLink(sourceMove.id, "moves")} a nested group while unchanged name-only links retain all three ${conceptLink(sourceReviewIdentity.id, "identities")}`);
 
 const description = linkedScenarioDescription(conceptText`Move a nested group whose links use page names. Accept the move and verify that all
-three page identities survive.`);
+three page ${conceptLink(sourceReviewIdentity.id, "identities")} survive.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the accepted source state is established before changing files.` },
-  moveNestedGroup: { type: 'test', text: conceptText`Move the nested group.` },
-  changeEveryIdentityDirectlyCollapsedGroupS: { type: 'test', text: conceptText`Change every identity directly from the collapsed group's choice column.` },
-  keepExpandedGroupIntactWhenOneFile: { type: 'test', text: conceptText`Keep the expanded group intact when one file gets a different decision. Hold the write so the selection and counts must update before a server response.` },
-  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Prepare the scenario and verify its starting state.` },
-  verifyScenarioOneExpandedGroupKeepsAll: { type: 'test', text: conceptText`Verify the scenario: one expanded group keeps all three files and shows mixed choices.` },
-  setWholeGroupBackSameFile: { type: 'test', text: conceptText`Set the whole group back to Same file.` },
-  acceptSourceUpdate: { type: 'test', text: conceptText`Accept the source update.` },
+  setup: { type: 'setup', text: conceptText`Check the ${conceptLink(sourceSnapshot.id, "accepted source")} snapshot before editing files.` },
+  moveNestedGroup: { type: 'test', text: conceptText`${conceptLink(sourceMove.id, "Move")} the nested group.` },
+  changeEveryIdentityDirectlyCollapsedGroupS: { type: 'test', text: conceptText`Change every ${conceptLink(sourceReviewIdentity.id, "identity")} directly from the collapsed group's choice column.` },
+  keepExpandedGroupIntactWhenOneFile: { type: 'test', text: conceptText`Keep the ${conceptLink(sourceReviewIdentity.id, "expanded group")} intact when one file gets a different decision. Hold the write so the selection and counts must update before a server response.` },
+  prepareScenarioVerifyStartingState: { type: 'test', text: conceptText`Choose New file for one page and inspect the mixed ${conceptLink(sourceReviewIdentity.id, "identity decisions")} while saving.` },
+  verifyScenarioOneExpandedGroupKeepsAll: { type: 'test', text: conceptText`Check that one ${conceptLink(sourceReviewIdentity.id, "expanded group")} keeps all three files and shows mixed choices.` },
+  setWholeGroupBackSameFile: { type: 'test', text: conceptText`Set the whole group back to ${conceptLink(sourceReviewIdentity.id, "Same file")}.` },
+  acceptSourceUpdate: { type: 'test', text: conceptText`${conceptLink(sourceReviewAcceptance.id, "Accept the source update")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewIdentity, sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '2f0bd0e6-f5e7-4016-ad12-eeade9f8569b' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, addKeyFrame, skipMeadowHomeStateCheck }) => {
@@ -31,7 +31,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2f0bd0e6-f5e
     const bundleConfig = new MeadowHomeBundleConfig(testServer.configDir, 'meadow-test-bundle-big', expect);
     const original = bundleConfig.readNodes().filter(node => node.bundleNodeName.startsWith('t001 ---- child'));
     expect(original).toHaveLength(3);
-    await sourceCommand(() => checkpoint('the accepted source state is established before changing files'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceSnapshot.id, "accepted source state")} is established before changing files`));
     return { editor, bundleConfig, original };
   });
 
@@ -42,13 +42,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2f0bd0e6-f5e
     await sourceCommand(() => editor.sourceReview.expectMoveCount(3));
     await sourceCommand(() => editor.sourceReview.expectDirectoryGroupCollapsed('t001', 'source-changes/nested', 3));
     await sourceCommand(() => editor.sourceReview.refreshIdentitySources());
-    await sourceCommand(() => checkpoint('a collapsed overview summarizes the shared change for three files', { keyFrames: [sourceMove] }));
+    await sourceCommand(() => checkpoint(conceptText`a collapsed overview summarizes the ${conceptLink(sourceReviewIdentity.id, "shared change")} for three files`, { keyFrames: [sourceMove] }));
   });
 
   await test.step(sections.steps.changeEveryIdentityDirectlyCollapsedGroupS, async () => {
     await sourceCommand(() => editor.sourceReview.chooseCompactIdentity(original[0].bundleNodeId, 'Different'));
     await sourceCommand(() => editor.sourceReview.expectCompactIdentity(original[0].bundleNodeId, 'Different', 3));
-    await sourceCommand(() => checkpoint('the compact group choice applies Different to all three files', { keyFrames: [sourceMove] }));
+    await sourceCommand(() => checkpoint(conceptText`the compact ${conceptLink(sourceReviewIdentity.id, "group choice")} applies Different to all three files`, { keyFrames: [sourceMove] }));
     await sourceCommand(() => editor.sourceReview.chooseCompactIdentity(original[0].bundleNodeId, 'Same'));
     await sourceCommand(() => editor.sourceReview.expectCompactIdentity(original[0].bundleNodeId, 'Same', 3));
     for (const node of original) {
@@ -88,7 +88,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2f0bd0e6-f5e
     await sourceCommand(() => editor.sourceReview.expectDirectoryGroupExpanded('t001', 'source-changes/nested', 3));
     await sourceCommand(() => editor.sourceReview.expectMixedIdentityGroup(original[0].bundleNodeId));
     await sourceCommand(() => editor.sourceReview.expectIdentityDecision(original[1].bundleNodeId, 'Same file'));
-    await sourceCommand(() => checkpoint('one expanded group keeps all three files and shows mixed choices', { keyFrames: [sourceMove] }));
+    await sourceCommand(() => checkpoint(conceptText`one ${conceptLink(sourceReviewIdentity.id, "expanded group")} keeps all three files and shows mixed choices`, { keyFrames: [sourceMove] }));
   });
 
   await test.step(sections.steps.setWholeGroupBackSameFile, async () => {
@@ -97,7 +97,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2f0bd0e6-f5e
     await sourceCommand(() => editor.sourceReview.expectDirectoryGroupExpanded('t001', 'source-changes/nested', 3));
     await sourceCommand(() => editor.sourceReview.continueToGraph());
     for (const node of original) await sourceCommand(() => editor.sourceReview.orphans.expectNotListed(node.bundleNodeName));
-    await sourceCommand(() => checkpoint('all three reachable pages are proposed as moves', { keyFrames: [sourceMove] }));
+    await sourceCommand(() => checkpoint(conceptText`all three reachable pages are proposed as ${conceptLink(sourceMove.id, "moves")}`, { keyFrames: [sourceMove] }));
   });
 
   await test.step(sections.steps.acceptSourceUpdate, async () => {
@@ -109,7 +109,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2f0bd0e6-f5e
       expect(updated.find(item => item.bundleNodeId === node.bundleNodeId)).toEqual({ ...node, sourceGraphSubdirectory: directory });
       await sourceCommand(() => editor.expectListViewNodeVisible(`file:${directory}/${node.bundleNodeName}.md`, true));
     }
-    await sourceCommand(() => checkpoint('unchanged links reach the relocated group after acceptance', { keyFrames: [sourceSnapshot] }));
+    await sourceCommand(() => checkpoint(conceptText`unchanged links reach the relocated group after ${conceptLink(sourceReviewAcceptance.id, "acceptance")}`, { keyFrames: [sourceSnapshot] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

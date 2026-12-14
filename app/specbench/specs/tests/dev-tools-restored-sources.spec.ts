@@ -8,7 +8,7 @@ import { test, expect } from '../src/run/test-fixtures.js';
 import { startDevTools } from '../src/run/devTools.js';
 import { BundleListPage, BundleEditorPage } from '../src/run/pages/index.js';
 import { SourcesControl } from '../src/run/pages/areas/bundle/sourcing/SourcesControl.js';
-import { scenarioSections, checkpoint as checkpointConcept, bundleSource, startingSelection, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
+import { conceptLink, sourceSnapshot, sourceChange, folderNode, collectionNode, scenarioSections, checkpoint as checkpointConcept, bundleSource, startingSelection, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
 import { getRuntimePaths } from '../../../runtime/supervisor/src/runtimePaths.js';
 import { readRuntimeSessionDescriptor } from '../../../runtime/supervisor/src/sessionDescriptor.js';
 import { postRuntimeControl, waitForRuntimeHomeRelease } from '../../../runtime/supervisor/src/runtimeClient.js';
@@ -16,16 +16,16 @@ import { postRuntimeControl, waitForRuntimeHomeRelease } from '../../../runtime/
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source', executionSurfaces: ['dev-tools', 'browser'] });
 
-const name = linkedScenarioName(conceptText`Dev Tools restores accepted multi-source starts without inventing source changes`);
+const name = linkedScenarioName(conceptText`Dev Tools restores accepted ${conceptLink(bundleSource.id, "multi-source")} starts without inventing source changes`);
 
 const description = linkedScenarioDescription(conceptText`Restore an accepted page-and-folder collection into a new Dev Tools home.
 Refreshing the relocated sources must leave the accepted snapshot alone;
-a real edit after restoration must still produce a readable source review.`);
+a real edit after restoration must still produce a readable ${conceptLink(sourceReviewWorkspace.id, "source review")}.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Accept a folder alongside the existing page start, then capture it.` },
-  openCheckpointIntoOwnDevToolsHome: { type: 'test', text: conceptText`Open the checkpoint into its own Dev Tools home and launch the web app.` },
-  verifyScenarioRestoredCollectionHasNoPhantom: { type: 'test', text: conceptText`Verify the scenario: the restored collection has no phantom changes after refreshing sources.` },
-  realChangeInForkStillDiscoveredExplained: { type: 'test', text: conceptText`A real change in the fork is still discovered and explained.` },
+  setup: { type: 'setup', text: conceptText`Accept a folder alongside the existing ${conceptLink(startingSelection.id, "page start")}, then capture it.` },
+  openCheckpointIntoOwnDevToolsHome: { type: 'test', text: conceptText`Open the ${conceptLink(checkpointConcept.id, "checkpoint")} into its own Dev Tools home and launch the web app.` },
+  verifyScenarioRestoredCollectionHasNoPhantom: { type: 'test', text: conceptText`Check that the restored collection has no phantom changes after ${conceptLink(sourceSnapshot.id, "refreshing")} sources.` },
+  realChangeInForkStillDiscoveredExplained: { type: 'test', text: conceptText`A real change in the ${conceptLink(checkpointConcept.id, "fork")} is still discovered and explained.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceSetupEdit, sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '2e2a6687-4377-4afb-bcfd-496e131dce69' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, artifactDir, checkpoint, skipMeadowHomeStateCheck }, testInfo) => {
@@ -42,7 +42,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2e2a6687-437
     await sourceCommand(() => sources.addStartingSelection());
     await sourceCommand(() => sources.setStartingSelection(2, 'research', 'folder', 'Same'));
     await sourceCommand(() => sources.saveWithoutMaterialChanges());
-    await sourceCommand(() => checkpoint('the accepted collection retains the original page and adds the folder start'));
+    await sourceCommand(() => checkpoint(conceptText`the accepted ${conceptLink(collectionNode.id, "collection")} retains the original page and adds the ${conceptLink(folderNode.id, "folder start")}`));
   });
 
   const { devHomes, devTools } = await test.step(sections.steps.openCheckpointIntoOwnDevToolsHome, async () => {
@@ -81,7 +81,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2e2a6687-437
       await sourceCommand(() => expect(page.getByTestId('sourcing-status').getByRole('button', { name: /source changes.*Review/i })).toHaveCount(0));
       expect(new AcceptedSourcingState(forkHome, 'multi-source-page').current).toMatchObject({ acceptedId });
       expect(new AcceptedSourcingState(forkHome, 'multi-source-page').current.candidateId).toBeUndefined();
-      await sourceCommand(() => checkpoint('the restored collection has no phantom changes after refreshing sources', { keyFrames: [checkpointConcept, startingSelection] }));
+      await sourceCommand(() => checkpoint(conceptText`the restored collection has no phantom changes after ${conceptLink(sourceSnapshot.id, "refreshing")} sources`, { keyFrames: [checkpointConcept, startingSelection] }));
       return { forkEditor, refresh };
     });
 
@@ -90,7 +90,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2e2a6687-437
       await sourceCommand(() => refresh());
       await sourceCommand(() => forkEditor.sourceReview.open());
       await sourceCommand(() => forkEditor.sourceReview.expectModified('_mw_sources/source000001/Overview.md'));
-      await sourceCommand(() => checkpoint('the restored collection reviews a real source edit', { keyFrames: [bundleSource] }));
+      await sourceCommand(() => checkpoint(conceptText`the restored collection reviews a real ${conceptLink(sourceChange.id, "source edit")}`, { keyFrames: [bundleSource] }));
     });
   } finally {
     await sourceCommand(() => page.goto('about:blank').catch(() => undefined));

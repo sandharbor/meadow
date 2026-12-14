@@ -8,7 +8,7 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { trackAddedPages, changesTray, scenarioSections, sourceReviewCleanup, sourceReviewAcceptance, orphan, blacklist, overrides, scopeExclusion, bridgeExclusion, conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
+import { bundleConfig, trackAddedPages, changesTray, scenarioSections, sourceReviewCleanup, sourceReviewAcceptance, orphan, blacklist, overrides, scopeExclusion, bridgeExclusion, conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
@@ -19,10 +19,10 @@ const description = linkedScenarioDescription(conceptText`Combine a staged ${con
 unreachable configurations, retains the causal blacklist, and leaves source files untouched.
 Re-expansion tracks returning pages afresh and cannot revive the cleaned page's identity or depth override.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: accepted configuration includes the bridge dependents and the externally linked leaf.` },
-  verifyScenarioBothExternalIntentionalDeparturesRequire: { type: 'test', text: conceptText`Verify the scenario: both external and intentional departures require cleanup on acceptance.` },
-  returningPagesAreFreshAdditionsTrackedBy: { type: 'test', text: conceptText`Returning pages are fresh additions: tracked by default, without the cleaned override.` },
-  departingTrackedAfreshNewIdentityWithoutCleaned: { type: 'test', text: conceptText`Departing is tracked afresh: a new identity, without the cleaned depth override.` },
+  setup: { type: 'setup', text: conceptText`Accepted ${conceptLink(bundleConfig.id, "configuration")} includes the bridge dependents and the externally linked leaf.` },
+  verifyScenarioBothExternalIntentionalDeparturesRequire: { type: 'test', text: conceptText`Check that both external and intentional departures require cleanup on ${conceptLink(sourceReviewAcceptance.id, "acceptance")}.` },
+  returningPagesAreFreshAdditionsTrackedBy: { type: 'test', text: conceptText`Returning pages are fresh additions: tracked by default, without the cleaned ${conceptLink(overrides.id, "override")}.` },
+  departingTrackedAfreshNewIdentityWithoutCleaned: { type: 'test', text: conceptText`Departing is tracked afresh: a new identity, without the cleaned ${conceptLink(overrides.id, "depth override")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 
@@ -37,7 +37,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '98d3a524-50f
 
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
     const original = nodeConfig.readNodes();
-    await sourceCommand(() => checkpoint('accepted configuration includes the bridge dependents and the externally linked leaf'));
+    await sourceCommand(() => checkpoint(conceptText`accepted ${conceptLink(bundleConfig.id, "configuration")} includes the bridge dependents and the externally linked leaf`));
     return { editor, sourcing, nodeConfig, original };
   });
 
@@ -57,12 +57,12 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '98d3a524-50f
     }
     expect(nodeConfig.readNodes()).toEqual(original);
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Keep in config', exact: true })).toHaveCount(0));
-    await sourceCommand(() => checkpoint('both external and intentional departures require cleanup on acceptance', { keyFrames: [sourceReviewCleanup] }));
+    await sourceCommand(() => checkpoint(conceptText`both external and intentional departures require cleanup on ${conceptLink(sourceReviewAcceptance.id, "acceptance")}`, { keyFrames: [sourceReviewCleanup] }));
     await sourceCommand(() => sourcing.accept());
     for (const name of ['Leaf', 'Departing', 'Outside']) expect(nodeConfig.findNode({ bundleNodeName: name })).toBeUndefined();
     expect(nodeConfig.findNode({ bundleNodeName: 'Bridge' })?.listType).toBe('blacklist');
     for (const name of ['Leaf', 'Departing', 'Outside']) expect(fs.existsSync(path.join(testServer.sourceGraphsDir, 'sourcing-review-data', `${name}.md`))).toBe(true);
-    await sourceCommand(() => checkpoint('accepted configuration is cleaned while the blacklist and external files remain'));
+    await sourceCommand(() => checkpoint(conceptText`accepted configuration is cleaned while the ${conceptLink(blacklist.id, "blacklist")} and external files remain`));
 
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => editor.rightClickRow('Bridge'));
@@ -75,7 +75,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '98d3a524-50f
 
   await test.step(sections.steps.returningPagesAreFreshAdditionsTrackedBy, async () => {
     await sourceCommand(() => expect(sourcing.selectedPage.getByText('Tracked', { exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint('returning pages are fresh additions without the cleaned override'));
+    await sourceCommand(() => checkpoint(conceptText`returning pages are fresh additions without the cleaned ${conceptLink(overrides.id, "override")}`));
     await sourceCommand(() => sourcing.accept());
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => editor.expectListViewRowByExactNamePresent('Departing'));
@@ -86,7 +86,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '98d3a524-50f
     const returning = nodeConfig.findNode({ bundleNodeName: 'Departing' }) as { bundleNodeId: string; outlinksDepth?: number } | undefined;
     expect(returning?.bundleNodeId).not.toBe('100000000004');
     expect(returning?.outlinksDepth).toBeUndefined();
-    await sourceCommand(() => checkpoint('accepted re-expansion admits returning material without resurrecting its old configuration'));
+    await sourceCommand(() => checkpoint(conceptText`accepted re-expansion admits returning material without resurrecting its old ${conceptLink(bundleConfig.id, "configuration")}`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md'] }));

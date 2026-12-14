@@ -17,24 +17,24 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, filters, overrides, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, bundle, scenarioSections, filters, overrides, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { exampleBundle, exampleBundleInitialPageTitle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`overrides filter on example bundle does not include the initial page`);
+const name = linkedScenarioName(conceptText`${conceptLink(overrides.id, "overrides")} filter on example bundle does not include the ${conceptLink(initialPage.id, "initial page")}`);
 
-const description = linkedScenarioDescription(conceptText`Apply the Overrides filter to the example bundle. The initial page's required depths
+const description = linkedScenarioDescription(conceptText`Apply the ${conceptLink(overrides.id, "Overrides")} filter to the example bundle. The ${conceptLink(initialPage.id, "initial page")}'s required depths
 should not count as a custom override.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: example bundle loaded.` },
-  enableOverrideFilter: { type: 'test', text: conceptText`Enable the override filter.` },
-  soloOverriddenPages: { type: 'test', text: conceptText`Solo the overridden pages.` },
-  switchListViewInspectWhichPagesAre: { type: 'test', text: conceptText`Switch to list view to inspect which pages are shown` },
-  thereShouldBeAtLeastOneOverride: { type: 'test', text: conceptText`There should be at least one override page (e.g. "Cognitive Biases")` },
-  initialPageMustNOTAppearDepthSetting: { type: 'test', text: conceptText`The initial page must NOT appear — its depth setting is not an override` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundle.id, "Example bundle")} loaded.` },
+  enableOverrideFilter: { type: 'test', text: conceptText`Enable the ${conceptLink(overrides.id, "override")} filter.` },
+  soloOverriddenPages: { type: 'test', text: conceptText`Solo the ${conceptLink(overrides.id, "overridden pages")}.` },
+  switchListViewInspectWhichPagesAre: { type: 'test', text: conceptText`Switch to ${conceptLink(bundleCuration.id, "list view")} to inspect which pages are shown.` },
+  thereShouldBeAtLeastOneOverride: { type: 'test', text: conceptText`There should be at least one ${conceptLink(overrides.id, "override")} page (e.g. "Cognitive Biases")` },
+  initialPageMustNOTAppearDepthSetting: { type: 'test', text: conceptText`The initial page must NOT appear — its depth setting is not an ${conceptLink(overrides.id, "override")}.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '234c4657-7b31-4f5a-9e4c-750bbbf1c5e7' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -49,13 +49,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '234c4657-7b3
     await sourceCommand(() => bundleList.goto());
     await sourceCommand(() => bundleList.clickAddExampleBundleLink());
     await sourceCommand(() => editor.waitForLoad("example-bundle"));
-    await sourceCommand(() => checkpoint("example bundle loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundle.id, "example bundle")} loaded`));
     return { editor, filterPanel };
   });
 
   await test.step(sections.steps.enableOverrideFilter, async () => {
     await sourceCommand(() => filterPanel.enableFilter("Depth Override"));
-    await sourceCommand(() => checkpoint("overrides filter enabled", { keyFrames: [filters] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(overrides.id, "overrides")} filter enabled`, { keyFrames: [filters] }));
   });
 
   await test.step(sections.steps.soloOverriddenPages, async () => {
@@ -75,7 +75,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '234c4657-7b3
 
   await test.step(sections.steps.initialPageMustNOTAppearDepthSetting, async () => {
     await sourceCommand(() => editor.expectListViewRowByExactNameNotPresent(exampleBundleInitialPageTitle));
-    await sourceCommand(() => checkpoint("overrides soloed without initial page", { keyFrames: [overrides, initialPage] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(overrides.id, "overrides")} soloed without initial page`, { keyFrames: [overrides, initialPage] }));
   });
 
   void exampleBundle;

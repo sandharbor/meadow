@@ -27,9 +27,9 @@ export const blacklist = defineMeadowConcept({
   kind: "mechanism",
   searchFacet: true,
   appAreaIds: curationArea,
-  definition: conceptText`The explicit exclusion of a source page or source-folder subtree from a bundle.`,
+  definition: conceptText`The explicit exclusion of a ${conceptLink(coreConceptIds.fileNode, "source file")} or a ${conceptLink(coreConceptIds.folderNode, "folder")} and its subtree from a bundle.`,
   mechanics: [
-    conceptText`A page blacklist stops traversal through that page; independent routes can retain its descendants. A folder blacklist is a hard subtree boundary.`,
+    conceptText`A page blacklist stops traversal through that page; independent routes can retain its descendants. Blacklisting a folder excludes its entire subtree, including descendants linked from elsewhere.`,
     conceptText`Removing the blacklist restores pages that remain reachable under the bundle's other constraints.`,
   ],
   interplay: conceptText`Blacklisting constrains ${conceptLink(coreConceptIds.tracking, "Bundle Node Tracking")} and protects the generated graph before ${conceptLink(coreConceptIds.htmlGeneration, "HTML Bundle Generation")}.`,
@@ -44,6 +44,7 @@ export const bundleConfig = defineMeadowConcept({
   appAreaIds: curationArea,
   definition: conceptText`The durable configuration that records a bundle node's inclusion and applicable traversal or membership choices.`,
   mechanics: [
+    conceptText`${conceptLink(coreConceptIds.fileNode, "File Nodes")} and ${conceptLink(coreConceptIds.folderNode, "Folder Nodes")} can have traversal depths. A ${conceptLink(coreConceptIds.collectionNode, "Collection Node")} records its ordered members by ID.`,
     conceptText`Curation tracking and simple settings save immediately. Traversal edits and exclusions with wider graph effects are staged in a sourcing proposal; Later preserves the draft and Discard restores accepted configuration. Acceptance commits the reviewed settings with their captured material.`,
   ],
   interplay: conceptText`${conceptLink(coreConceptIds.overrides, "Page Configuration Overrides")} exposes pages whose settings differ from bundle defaults; ${conceptLink(coreConceptIds.initialPage, "Initial Bundle Page")} has additional invariants.`,

@@ -17,29 +17,29 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, FilterPanelComponent } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, linkGap, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, linkGap, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`outlink gap filter auto-calculates threshold and selects correct pages`);
+const name = linkedScenarioName(conceptText`${conceptLink(linkGap.id, "outlink gap filter")} auto-calculates threshold and selects correct pages`);
 
-const description = linkedScenarioDescription(conceptText`Enable the outgoing-link gap filter. Check its calculated threshold and the pages
+const description = linkedScenarioDescription(conceptText`Enable the outgoing-${conceptLink(linkGap.id, "link gap")} filter. Check its calculated threshold and the pages
 selected by that threshold.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: bundle editor loaded.` },
-  enableOutlinkGapFilter: { type: 'test', text: conceptText`Enable the outlink-gap filter.` },
-  checkAutomaticThreshold: { type: 'test', text: conceptText`Check the automatic threshold.` },
-  soloMatchingPages: { type: 'test', text: conceptText`Solo the matching pages.` },
-  selectVisiblePages: { type: 'test', text: conceptText`Select the visible pages.` },
-  checkSelection: { type: 'test', text: conceptText`Check the selection.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundleCuration.id, "Bundle editor")} loaded.` },
+  enableOutlinkGapFilter: { type: 'test', text: conceptText`Enable the ${conceptLink(linkGap.id, "outlink-gap filter")}.` },
+  checkAutomaticThreshold: { type: 'test', text: conceptText`Check the ${conceptLink(linkGap.id, "automatic threshold")}.` },
+  soloMatchingPages: { type: 'test', text: conceptText`Solo the ${conceptLink(linkGap.id, "matching pages")}.` },
+  selectVisiblePages: { type: 'test', text: conceptText`Select the pages shown by the ${conceptLink(linkGap.id, "outlink gap filter")}.` },
+  checkSelection: { type: 'test', text: conceptText`Check which pages meet the ${conceptLink(linkGap.id, "outlink gap")} threshold.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '8ffd467d-ec88-4ef7-894d-72fe4354dd1a' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, checkpoint, assertMeadowHomeState }) => {
   await test.step(sections.steps.setup, async () => {
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundle());
-    await sourceCommand(() => checkpoint("bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
   });
 
   const { editor, filterPanel } = await test.step(sections.steps.enableOutlinkGapFilter, async () => {
@@ -47,30 +47,30 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '8ffd467d-ec8
     const filterPanel = new FilterPanelComponent(page, expect);
     await sourceCommand(() => filterPanel.enableFilter("Outlink Gap"));
     await sourceCommand(() => page.waitForTimeout(250));
-    await sourceCommand(() => checkpoint("outlink gap filter enabled"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(linkGap.id, "outlink gap filter")} enabled`));
     return { editor, filterPanel };
   });
 
   await test.step(sections.steps.checkAutomaticThreshold, async () => {
     const threshold = await sourceCommand(() => filterPanel.getFilterThresholdValue("Outlink Gap"));
     expect(threshold).toBe(9);
-    await sourceCommand(() => checkpoint("outlink gap threshold is 9", { keyFrames: [linkGap] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(linkGap.id, "outlink gap")} threshold is 9`, { keyFrames: [linkGap] }));
   });
 
   await test.step(sections.steps.soloMatchingPages, async () => {
     await sourceCommand(() => filterPanel.clickSoloOnFilter("Outlink Gap"));
-    await sourceCommand(() => checkpoint("outlink gap filter soloed"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(linkGap.id, "outlink gap filter")} soloed`));
   });
 
   await test.step(sections.steps.selectVisiblePages, async () => {
     await sourceCommand(() => editor.clickSelectAll());
-    await sourceCommand(() => checkpoint("all visible pages selected"));
+    await sourceCommand(() => checkpoint(conceptText`All pages shown by the ${conceptLink(linkGap.id, "outlink gap filter")} are selected.`));
   });
 
   await test.step(sections.steps.checkSelection, async () => {
     const titles = await sourceCommand(() => editor.getSelectedPageTitles());
     expect(titles.length).toBeGreaterThanOrEqual(1);
-    await sourceCommand(() => checkpoint("verified pages selected with outlink gap"));
+    await sourceCommand(() => checkpoint(conceptText`verified pages selected with ${conceptLink(linkGap.id, "outlink gap")}`));
   });
 
   void bigBundle;

@@ -17,21 +17,21 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, startingSelection, scenarioSections, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { exampleBundle, exampleBundleInitialPageTitle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`a publisher should not be able to blacklist the initial page`);
+const name = linkedScenarioName(conceptText`a publisher should not be able to blacklist the ${conceptLink(initialPage.id, "initial page")}`);
 
-const description = linkedScenarioDescription(conceptText`Select the bundle's starting page and inspect its actions. Meadow should prevent
+const description = linkedScenarioDescription(conceptText`Select the bundle's ${conceptLink(startingSelection.id, "starting page")} and inspect its actions. Meadow should prevent
 blacklisting the page that anchors the bundle.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: initial page context menu has no blacklist.` },
-  compareRegularPage: { type: 'test', text: conceptText`Compare a regular page.` },
-  rightClickNonInitialPageBlacklistSHOULD: { type: 'test', text: conceptText`Right-click a non-initial page — Blacklist SHOULD appear` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(initialPage.id, "Initial page")} context menu has no blacklist.` },
+  compareRegularPage: { type: 'test', text: conceptText`Compare the ${conceptLink(initialPage.id, "initial page")} with a regular page.` },
+  rightClickNonInitialPageBlacklistSHOULD: { type: 'test', text: conceptText`Right-click a non-${conceptLink(initialPage.id, "initial page")} — Blacklist SHOULD appear.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '4cf8d25d-1de3-4074-a122-225250114627' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -51,7 +51,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4cf8d25d-1de
     // Right-click the initial page — Blacklist should NOT appear
     await sourceCommand(() => editor.rightClickRow(exampleBundleInitialPageTitle));
     await sourceCommand(() => editor.expectContextMenuItemNotVisible("Blacklist"));
-    await sourceCommand(() => checkpoint("initial page context menu has no blacklist", { keyFrames: [initialPage] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(initialPage.id, "initial page")} context menu has no blacklist`, { keyFrames: [initialPage] }));
     return { editor };
   });
 
@@ -62,7 +62,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4cf8d25d-1de
   await test.step(sections.steps.rightClickNonInitialPageBlacklistSHOULD, async () => {
     await sourceCommand(() => editor.rightClickRow("Cognitive Biases"));
     await sourceCommand(() => editor.expectContextMenuItemVisible("Blacklist"));
-    await sourceCommand(() => checkpoint("non-initial page context menu has blacklist"));
+    await sourceCommand(() => checkpoint(conceptText`non-${conceptLink(initialPage.id, "initial page")} context menu has blacklist`));
   });
 
   void exampleBundle;

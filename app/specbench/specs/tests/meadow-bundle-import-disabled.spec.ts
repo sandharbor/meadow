@@ -13,7 +13,7 @@ test.use({ featureFlags: { meadowBundleImport: false } });
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: Fixture.MultiSource });
 
-const name = linkedScenarioName(conceptText`With import off, bundle creation offers only local sources`);
+const name = linkedScenarioName(conceptText`With import off, ${conceptLink(sourceSetupNew.id, "bundle creation")} offers only ${conceptLink(bundleSource.id, "local sources")}`);
 const description = linkedScenarioDescription(conceptText`Turning off ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} import removes both ways to start from a published bundle. Multiple sources still accepts a local directory.`);
 const sections = scenarioSections({
   checkStarts: { type: 'test', text: conceptText`Open ${conceptLink(sourceSetupNew.id, 'Source Setup - New')} and check that the choices are a page, folders, and multiple sources.` },
@@ -31,7 +31,7 @@ test(name.name, { annotation: [
     await sourceCommand(() => list.goto());
     await sourceCommand(() => list.clickCreateNewBundle());
     await sourceCommand(() => create.expectLocalEntryStrategiesOnly());
-    await sourceCommand(() => checkpoint('the three local creation choices are available', { keyFrames: [sourceSetupNew] }));
+    await sourceCommand(() => checkpoint(conceptText`the three ${conceptLink(sourceSetupNew.id, "local creation choices")} are available`, { keyFrames: [sourceSetupNew] }));
     return { create };
   });
 
@@ -41,7 +41,7 @@ test(name.name, { annotation: [
     await sourceCommand(() => create.addLocalSource(1, 'notebook', path.join(testServer.sourceGraphsDir, 'field-notebook')));
     await sourceCommand(() => create.expectSourceName(1, 'notebook'));
     await sourceCommand(() => create.expectLocalSourcesOnly());
-    await sourceCommand(() => checkpoint('a local source is named and no bundle import control appears', { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`a ${conceptLink(bundleSource.id, "local source")} is named and no bundle import control appears`, { keyFrames: [bundleSource] }));
   });
   await sourceCommand(() => assertMeadowHomeState());
 });

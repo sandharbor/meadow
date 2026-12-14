@@ -10,7 +10,7 @@ export const bundleNodeKey = defineMeadowConcept({
   searchFacet: false,
   appAreaIds: [coreConceptIds.bundleSourcing, coreConceptIds.bundleCuration, coreConceptIds.bundleGeneration],
   implementationRoles: ['construct', 'parse', 'render', 'graph-lookup'] as const,
-  definition: conceptText`The current address of a file, folder, or collection within one bundle graph. Every discovered node has a key, and edges and traversal routes reference keys.`,
+  definition: conceptText`The current address of a ${conceptLink(coreConceptIds.fileNode, "file")}, ${conceptLink(coreConceptIds.folderNode, "folder")}, or ${conceptLink(coreConceptIds.collectionNode, "collection")} within one bundle graph. Every discovered node has a key, and edges and traversal routes reference keys.`,
   mechanics: [
     conceptText`The executable contract is an immutable, typed value: a file or folder has a normalized source-relative path and, for a registered source, its stable source identity; a collection has its configured node identity. A source-root folder has an empty path.`,
     conceptText`The shared codec is the only authority for string rendering. Encoded keys begin with file:, folder:, or collection:. File and folder locators have no leading slash; registered sources use the reserved _mw_sources/<sourceId> namespace. An absent source identity represents a legacy single-source graph.`,

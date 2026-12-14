@@ -9,21 +9,21 @@ import { BundleListPage, BundleEditorPage, FilterPanelComponent, PreviewPublishM
 import { SourcingWorkspacePage } from '../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { SourcingProposalState } from '../src/run/state/SourcingProposalState.js';
 import { Fixture } from '../src/run/workflows.js';
-import { scenarioSections, trackedNodeBecomesSensitive, changesSinceTracking, blacklist, bridgeExclusion, conceptText, conceptLink,
+import { tracking, sensitive, previewBrowser, scenarioSections, trackedNodeBecomesSensitive, changesSinceTracking, blacklist, bridgeExclusion, conceptText, conceptLink,
   linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleSourcing,
   bundleGeneration, sourceReviewWorkspace, scenarioDesignPressures, preventAccidentalSharing } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Changes since tracking can be resolved by blacklisting a sensitive bridge`);
+const name = linkedScenarioName(conceptText`${conceptLink(changesSinceTracking.id, "Changes since tracking")} can be resolved by ${conceptLink(blacklist.id, "blacklisting")} a sensitive bridge`);
 const description = linkedScenarioDescription(conceptText`Choose ${conceptLink(blacklist.id, 'Blacklist')} for a tracked node that became sensitive. Review the ${conceptLink(bridgeExclusion.id, 'bridge exclusion')} and its dependent departures, preserve an independent route, and verify that discard restores the questions while acceptance excludes the material from preview.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the tracked bridge has dependent pages and an independent route.` },
-  surfaceBridgeOneDependentAsNewlySensitive: { type: 'test', text: conceptText`Surface the bridge and one dependent as newly sensitive, with all three choices.` },
-  stageBlacklistInspectConsequencesBeforeAcceptance: { type: 'test', text: conceptText`Stage the blacklist and inspect its consequences before acceptance.` },
-  discardRestoresAcceptedInclusionSavedSensitivityPolicy: { type: 'test', text: conceptText`Discard restores the accepted inclusion; the saved sensitivity policy still prompts review.` },
-  acceptDeliberateExclusionVerifyPreviewRemainsAvailable: { type: 'test', text: conceptText`Accept the deliberate exclusion and verify preview remains available without unresolved warnings.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(tracking.id, "tracked")} bridge has dependent pages and an independent route.` },
+  surfaceBridgeOneDependentAsNewlySensitive: { type: 'test', text: conceptText`Surface the bridge and one dependent as newly ${conceptLink(sensitive.id, "sensitive")}, with all three choices.` },
+  stageBlacklistInspectConsequencesBeforeAcceptance: { type: 'test', text: conceptText`Stage the ${conceptLink(blacklist.id, "blacklist")} and inspect its consequences before acceptance.` },
+  discardRestoresAcceptedInclusionSavedSensitivityPolicy: { type: 'test', text: conceptText`Discard restores the accepted inclusion; the saved ${conceptLink(sensitive.id, "sensitivity")} policy still prompts review.` },
+  acceptDeliberateExclusionVerifyPreviewRemainsAvailable: { type: 'test', text: conceptText`Accept the deliberate exclusion and verify ${conceptLink(previewBrowser.id, "preview")} remains available without unresolved warnings.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleSourcing, bundleGeneration], { subAreas: [sourceReviewWorkspace] });
 const pressures = scenarioDesignPressures([preventAccidentalSharing]);
@@ -40,7 +40,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '738d7515-a26
     await sourceCommand(() => editor.waitForLoad('sourcing-review'));
     await sourceCommand(() => editor.waitForSourceCheck());
     const saved = nodeConfig.readNodes();
-    await sourceCommand(() => checkpoint('the tracked bridge has dependent pages and an independent route'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(tracking.id, "tracked")} bridge has dependent pages and an independent route`));
     return { editor, filters, review, proposal, nodeConfig, saved };
   });
 
@@ -49,7 +49,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '738d7515-a26
     await sourceCommand(() => filters.fillAndSaveCustomFilter({ name: 'Private bridge', field: 'title', matchType: 'regex', value: '^(Bridge|Departing)$', markSensitive: true }));
     await sourceCommand(() => review.expectSensitivityReviewReady());
     await sourceCommand(() => expect(review.sensitiveTrackingNode('Bridge.md').getByRole('button', { name: /^(Keep tracked|Blacklist|Untrack for now)$/ })).toHaveCount(3));
-    await sourceCommand(() => checkpoint('newly sensitive nodes offer inclusion deliberate exclusion and temporary untracking', { keyFrames: [trackedNodeBecomesSensitive, changesSinceTracking] }));
+    await sourceCommand(() => checkpoint(conceptText`newly ${conceptLink(sensitive.id, "sensitive nodes")} offer inclusion deliberate exclusion and temporary untracking`, { keyFrames: [trackedNodeBecomesSensitive, changesSinceTracking] }));
   });
 
   await test.step(sections.steps.stageBlacklistInspectConsequencesBeforeAcceptance, async () => {
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '738d7515-a26
     await sourceCommand(() => review.select('Retained'));
     await sourceCommand(() => expect(review.selectedPage.getByText('Tracked', { exact: true })).toBeVisible());
     await sourceCommand(() => expect(review.changeKind).toHaveCount(0));
-    await sourceCommand(() => checkpoint('the staged blacklist exposes dependent departures while an independent route remains', { keyFrames: [trackedNodeBecomesSensitive, blacklist] }));
+    await sourceCommand(() => checkpoint(conceptText`the staged ${conceptLink(blacklist.id, "blacklist")} exposes dependent departures while an independent route remains`, { keyFrames: [trackedNodeBecomesSensitive, blacklist] }));
   });
 
   await test.step(sections.steps.discardRestoresAcceptedInclusionSavedSensitivityPolicy, async () => {
@@ -74,7 +74,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '738d7515-a26
     await sourceCommand(() => page.reload());
     await sourceCommand(() => review.expectSensitivityReviewReady());
     await sourceCommand(() => expect(review.sensitivityReviewNodes).toHaveCount(2));
-    await sourceCommand(() => checkpoint('discard restores both sensitivity questions without undoing the policy'));
+    await sourceCommand(() => checkpoint(conceptText`discard restores both ${conceptLink(sensitive.id, "sensitivity")} questions without undoing the policy`));
   });
 
   await test.step(sections.steps.acceptDeliberateExclusionVerifyPreviewRemainsAvailable, async () => {
@@ -91,7 +91,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '738d7515-a26
     const generated = new MeadowHomeBundleConfig(testServer.configDir, 'sourcing-review', expect).generatedPreviewPages();
     for (const title of ['Bridge', 'Departing', 'Outside']) expect(generated.some(filename => filename === `${title}.html` || filename.endsWith(`/${title}.html`))).toBe(false);
     expect(generated.some(filename => filename === 'Retained.html' || filename.endsWith('/Retained.html'))).toBe(true);
-    await sourceCommand(() => checkpoint('accepted blacklisting resolves sensitivity review and excludes dependent output', { keyFrames: [trackedNodeBecomesSensitive] }));
+    await sourceCommand(() => checkpoint(conceptText`accepted ${conceptLink(blacklist.id, "blacklisting")} resolves sensitivity review and excludes dependent output`, { keyFrames: [trackedNodeBecomesSensitive] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

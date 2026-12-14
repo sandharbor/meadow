@@ -67,7 +67,7 @@ export const folderBundles = defineMeadowConcept({
   kind: "entity",
   searchFacet: true,
   appAreaIds: [coreConceptIds.bundles, coreConceptIds.bundleCuration],
-  definition: conceptText`A bundle whose starting structure contains a selected folder, alone or within an ordered collection of files and folders.`,
+  definition: conceptText`A bundle whose starting structure contains a selected ${conceptLink(coreConceptIds.folderNode, "folder")}, alone or within an ordered collection of files and folders.`,
   mechanics: [
     conceptText`Folder roots drive recursive structural discovery, explicit-root tracking, and generated folder or collection home pages.`,
     conceptText`Only the selected roots are tracked at creation. Discovered descendants remain untracked, and generation publishes only tracked nodes: untracked pages and folders contribute no output, names, or links. A tracked page beneath an untracked folder is listed under its nearest published ancestor.`,
@@ -150,9 +150,10 @@ export const meadowBundleStart = defineMeadowConcept({
 });
 
 export const collectionNode = defineMeadowConcept({
-  id: coreConceptIds.collectionNode, name: 'Collection Node', kind: 'entity', searchFacet: false,
+  id: coreConceptIds.collectionNode, name: 'Collection Node', kind: 'bundle-node-kind', searchFacet: true,
+  implementationRoles: ['node', 'configuration'] as const,
   appAreaIds: [coreConceptIds.bundles, coreConceptIds.bundleCuration, coreConceptIds.bundleGeneration],
-  definition: conceptText`A generated grouping node with ordered file or folder members and no physical source of its own.`,
+  definition: conceptText`A generated grouping node with ordered ${conceptLink(coreConceptIds.fileNode, "file")} or ${conceptLink(coreConceptIds.folderNode, "folder")} members and no physical source of its own.`,
   mechanics: [conceptText`Adding a second starting selection creates a collection without replacing the original page or its durable identity. Membership edges consume no link-depth budget. A reviewed collection may retain a single surviving selection, but cannot be empty or contain another collection. Folder members retain ordinary structural discovery and folder policy semantics.`],
   interplay: conceptText`Collections group ${conceptLink(coreConceptIds.startingSelection, 'Starting Selections')} and supply a generated home page. They do not admit sources or change parsed-file link semantics.`,
 });

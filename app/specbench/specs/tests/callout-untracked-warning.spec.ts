@@ -16,26 +16,26 @@ limitations under the License.
 
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage, PreviewPublishModal } from "../src/run/pages/index.js";
-import { scenarioSections, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleReview } from "../../../concepts/index.js";
+import { conceptLink, tracking, bundles, bundle, previewBrowser, bundleCuration, scenarioSections, callout, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleReview } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Callout preview warns about untracked pages`);
+const name = linkedScenarioName(conceptText`${conceptLink(callout.id, "Callout")} preview warns about untracked pages`);
 
-const description = linkedScenarioDescription(conceptText`Preview a bundle with untracked pages. Inspect the warning that prompts the user to
+const description = linkedScenarioDescription(conceptText`Preview a bundle with ${conceptLink(tracking.id, "untracked pages")}. Inspect the warning that prompts the user to
 review those pages before publishing.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: bundle list loaded.` },
-  openBigBundle: { type: 'test', text: conceptText`Open the big bundle.` },
-  previewBundle: { type: 'test', text: conceptText`Preview the bundle.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundles.id, "Bundle list")} loaded.` },
+  openBigBundle: { type: 'test', text: conceptText`Open the ${conceptLink(bundle.id, "big bundle")}.` },
+  previewBundle: { type: 'test', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} the bundle.` },
 });
 const areas = scenarioAreas([bundleReview]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '4ca9ede4-b658-40dc-96e2-487c29608fea' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, checkpoint, skipMeadowHomeStateCheck }) => {
   const { bundleList } = await test.step(sections.steps.setup, async () => {
     const bundleList = new BundleListPage(page, expect);
     await sourceCommand(() => bundleList.goto());
-    await sourceCommand(() => checkpoint("bundle list loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundles.id, "bundle list")} loaded`));
     return { bundleList };
   });
 
@@ -43,7 +43,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4ca9ede4-b65
     await sourceCommand(() => bundleList.clickBundle("meadow-test-bundle-big"));
     const editor = new BundleEditorPage(page, expect);
     await sourceCommand(() => editor.waitForLoad("meadow-test-bundle-big"));
-    await sourceCommand(() => checkpoint("bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
     return { editor };
   });
 
@@ -52,7 +52,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4ca9ede4-b65
     const modal = new PreviewPublishModal(page, expect);
     await sourceCommand(() => modal.waitForPreviewComplete());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint("preview shows untracked warning", { keyFrames: [callout] }));
+    await sourceCommand(() => checkpoint(conceptText`preview shows ${conceptLink(tracking.id, "untracked")} warning`, { keyFrames: [callout] }));
   });
 
   void bigBundle;

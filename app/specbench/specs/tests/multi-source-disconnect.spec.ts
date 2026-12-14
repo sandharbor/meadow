@@ -5,26 +5,26 @@ import path from 'node:path';
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../src/run/pages/index.js';
 import { SourcesControl } from '../src/run/pages/areas/bundle/sourcing/SourcesControl.js';
-import { scenarioSections, sourceDisconnectedRemoval, bundleSource, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
+import { conceptLink, sourceReviewAcceptance, bundleConfig as bundleConfigConcept, scenarioSections, sourceDisconnectedRemoval, bundleSource, sourceSnapshot, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace, sourceSetupEdit } from '../../../concepts/index.js';
 import { MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 
 test.use({ bundleMode: 'single-file' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Multi-source disconnection preserves captured pages until the source is explicitly removed`);
+const name = linkedScenarioName(conceptText`${conceptLink(bundleSource.id, "Multi-source")} disconnection preserves captured pages until the source is explicitly removed`);
 
-const description = linkedScenarioDescription(conceptText`Make one registered source unavailable. Captured pages should remain usable until the
+const description = linkedScenarioDescription(conceptText`Make one ${conceptLink(bundleSource.id, "registered source")} unavailable. ${conceptLink(sourceSnapshot.id, "Captured pages")} should remain usable until the
 source is explicitly removed and the removal is accepted.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the accepted source state is established before changing files.` },
-  disconnectReferenceSource: { type: 'test', text: conceptText`Disconnect the reference source.` },
-  verifyCapturedPagesRemainAvailable: { type: 'test', text: conceptText`Verify the captured pages remain available.` },
-  removeReferenceSource: { type: 'test', text: conceptText`Remove the reference source.` },
-  cleanupExplainsWhyDisconnectedSourceSFiles: { type: 'test', text: conceptText`Cleanup explains why the disconnected source's files are preserved.` },
-  laterRetainsProposedRegistryAcrossReloadsDirect: { type: 'test', text: conceptText`Later retains the proposed registry across reloads, with a direct route back to its review.` },
-  cancelProposedRemovalWithoutAlteringSourceFiles: { type: 'test', text: conceptText`Cancel the proposed removal without altering the source files or accepted material.` },
-  proposeRemovalAgain: { type: 'test', text: conceptText`Propose the removal again.` },
-  acceptSourceUpdate: { type: 'test', text: conceptText`Accept the source update.` },
+  setup: { type: 'setup', text: conceptText`Check the ${conceptLink(sourceSnapshot.id, "accepted source")} snapshot before editing files.` },
+  disconnectReferenceSource: { type: 'test', text: conceptText`Disconnect the ${conceptLink(bundleSource.id, "reference source")}.` },
+  verifyCapturedPagesRemainAvailable: { type: 'test', text: conceptText`Verify the ${conceptLink(sourceSnapshot.id, "captured pages")} remain available.` },
+  removeReferenceSource: { type: 'test', text: conceptText`Remove the ${conceptLink(bundleSource.id, "reference source")}.` },
+  cleanupExplainsWhyDisconnectedSourceSFiles: { type: 'test', text: conceptText`Cleanup explains why the ${conceptLink(bundleSource.id, "disconnected source")}'s files are preserved.` },
+  laterRetainsProposedRegistryAcrossReloadsDirect: { type: 'test', text: conceptText`Later retains the ${conceptLink(bundleSource.id, "proposed registry")} across reloads, with a direct route back to its review.` },
+  cancelProposedRemovalWithoutAlteringSourceFiles: { type: 'test', text: conceptText`Cancel the ${conceptLink(bundleSource.id, "proposed removal")} without altering the source files or accepted material.` },
+  proposeRemovalAgain: { type: 'test', text: conceptText`Propose the ${conceptLink(bundleSource.id, "removal")} again.` },
+  acceptSourceUpdate: { type: 'test', text: conceptText`${conceptLink(sourceReviewAcceptance.id, "Accept the source update")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceSetupEdit, sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f545-421b-8521-e3267e6d0380' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, sourceChanges, checkpoint, skipMeadowHomeStateCheck, expectLogErrors }) => {
@@ -38,7 +38,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     const sources = new SourcesControl(page, expect);
     const bundleConfig = new MeadowHomeBundleConfig(testServer.configDir, 'multi-source-page', expect);
     const beforeNodes = bundleConfig.readNodesText();
-    await sourceCommand(() => checkpoint('the accepted source state is established before changing files'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceSnapshot.id, "accepted source state")} is established before changing files`));
     return { editor, sources, bundleConfig, beforeNodes };
   });
 
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     await sourceCommand(() => sourceChanges.apply('disconnect-reference', 'multi-source'));
     await sourceCommand(() => sources.open());
     await sourceCommand(() => sources.expectDisconnected('source000003'));
-    await sourceCommand(() => checkpoint('a disconnected source is identified without discarding its captured material', { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`a ${conceptLink(bundleSource.id, "disconnected source")} is identified without discarding its captured material`, { keyFrames: [bundleSource] }));
   });
 
   await test.step(sections.steps.verifyCapturedPagesRemainAvailable, async () => {
@@ -54,7 +54,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000003/Study.md', true));
     expect(bundleConfig.readNodesText()).toBe(beforeNodes);
-    await sourceCommand(() => checkpoint('captured pages and configuration remain intact while the source is disconnected'));
+    await sourceCommand(() => checkpoint(conceptText`captured pages and ${conceptLink(bundleConfigConcept.id, "configuration")} remain intact while the source is disconnected`));
   });
 
   const { registryChanges } = await test.step(sections.steps.removeReferenceSource, async () => {
@@ -69,14 +69,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     expect(bundleConfig.readNodesText()).toBe(beforeNodes);
     await sourceCommand(() => editor.sourceReview.orphans.expectOrphanListed('Study'));
     await sourceCommand(() => editor.sourceReview.orphans.expectOrphanListed('Appendix'));
-    await sourceCommand(() => checkpoint('review shows only the removed source and affected pages while accepted material stays intact', { keyFrames: [sourceSnapshot] }));
+    await sourceCommand(() => checkpoint(conceptText`review shows only the ${conceptLink(bundleSource.id, "removed source")} and affected pages while accepted material stays intact`, { keyFrames: [sourceSnapshot] }));
     return { registryChanges };
   });
 
   await test.step(sections.steps.cleanupExplainsWhyDisconnectedSourceSFiles, async () => {
     await sourceCommand(() => editor.sourceReview.orphans.showExplanation('Study'));
     await sourceCommand(() => editor.sourceReview.orphans.expectExplanation('Study', 'Its files are untouched.'));
-    await sourceCommand(() => checkpoint('source removal cleans configuration at acceptance while retaining source files', { keyFrames: [sourceDisconnectedRemoval] }));
+    await sourceCommand(() => checkpoint(conceptText`source removal cleans configuration at ${conceptLink(sourceReviewAcceptance.id, "acceptance")} while retaining source files`, { keyFrames: [sourceDisconnectedRemoval] }));
   });
 
   const { pendingChanges } = await test.step(sections.steps.laterRetainsProposedRegistryAcrossReloadsDirect, async () => {
@@ -93,14 +93,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     await sourceCommand(() => expect(manageSources.getByRole('textbox', { name: 'Source name research', exact: true })).toHaveValue('research'));
     expect(bundleConfig.read().sources?.map(source => source.id)).toContain('source000003');
     expect(bundleConfig.readNodesText()).toBe(beforeNodes);
-    await sourceCommand(() => checkpoint('Manage sources restores the pending removal after Later and reload while accepted material is retained', { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`Manage ${conceptLink(bundleSource.id, "sources")} restores the pending removal after Later and reload while accepted material is retained`, { keyFrames: [bundleSource] }));
     await sourceCommand(() => pendingChanges.click());
     await sourceCommand(() => expect(manageSources).not.toBeVisible());
     await sourceCommand(() => expect(registryChanges).toContainText('Removed source reference'));
     await sourceCommand(() => editor.sourceReview.orphans.expectOrphanListed('Study'));
     await sourceCommand(() => editor.sourceReview.orphans.expectOrphanListed('Appendix'));
     expect(bundleConfig.readNodesText()).toBe(beforeNodes);
-    await sourceCommand(() => checkpoint('the pending changes indicator returns directly to the source and material review', { keyFrames: [sourceSnapshot] }));
+    await sourceCommand(() => checkpoint(conceptText`the pending changes indicator returns directly to the ${conceptLink(bundleSource.id, "source")} and material review`, { keyFrames: [sourceSnapshot] }));
     return { pendingChanges };
   });
 
@@ -118,7 +118,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     await sourceCommand(() => sources.open());
     await sourceCommand(() => sources.expectDisconnected('source000003'));
     await sourceCommand(() => expect(pendingChanges).toHaveCount(0));
-    await sourceCommand(() => checkpoint('cancelling source removal retains the registry, captured pages, and source files', { keyFrames: [bundleSource] }));
+    await sourceCommand(() => checkpoint(conceptText`cancelling ${conceptLink(bundleSource.id, "source removal")} retains the registry, captured pages, and source files`, { keyFrames: [bundleSource] }));
   });
 
   await test.step(sections.steps.proposeRemovalAgain, async () => {
@@ -133,7 +133,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5ac47ba7-f54
     expect(bundleConfig.readNodes().some(node => node.sourceId === 'source000003')).toBe(false);
     expect(fs.existsSync(path.join(testServer.sourceGraphsDir, 'multi-source/reference-disconnected/Study.md'))).toBe(true);
     await sourceCommand(() => editor.expectListViewNodeVisible('file:_mw_sources/source000003/Study.md', false));
-    await sourceCommand(() => checkpoint('acceptance removes the disconnected source and its orphaned configuration'));
+    await sourceCommand(() => checkpoint(conceptText`acceptance removes the ${conceptLink(bundleSource.id, "disconnected source")} and its orphaned configuration`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

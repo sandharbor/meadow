@@ -4,7 +4,7 @@ import { test, expect } from '../src/run/test-fixtures.js';
 import { Workflows } from '../src/run/workflows.js';
 import { BundleEditorPage, ChangesTab, PreviewPublishModal, PublishToS3Tab, PublishedBundlePage } from '../src/run/pages/index.js';
 import { GeneratedBundleVersions, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
-import { scenarioSections, sourceMove, versioning, publicationRevision, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleGeneration, bundleReview, bundleSharing, sourceReviewIdentity } from '../../../concepts/index.js';
+import { conceptLink, newerVersionLink, publishing, scenarioSections, sourceMove, versioning, publicationRevision, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleGeneration, bundleReview, bundleSharing, sourceReviewIdentity } from '../../../concepts/index.js';
 
 const slug = 'meadow-test-bundle-big';
 const publishSlug = 'source-page-rename';
@@ -13,19 +13,19 @@ const renamedTitle = 't003 ---- renamed section page';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`A published page leads readers to its renamed page after Sourcing acceptance and connected version publication`);
+const name = linkedScenarioName(conceptText`A published page leads readers to its ${conceptLink(sourceMove.id, "renamed")} page after Sourcing acceptance and connected ${conceptLink(versioning.id, "version")} publication`);
 
-const description = linkedScenarioDescription(conceptText`Publish a page, rename its source and update its incoming link, then accept the rename
-as the same page in Sourcing. Create and publish a connected generated version while retaining the earlier files.
+const description = linkedScenarioDescription(conceptText`Publish a page, ${conceptLink(sourceMove.id, "rename")} its source and update its incoming link, then accept the rename
+as the same page in Sourcing. Create and publish a connected ${conceptLink(versioning.id, "generated version")} while retaining the earlier files.
 The old published page should keep its original content and offer a link that opens the renamed page.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the original page is saved and published at its original path.` },
-  renameSourcePageReviewIdentity: { type: 'test', text: conceptText`Rename the source page and review its identity.` },
-  acceptRenameWhilePreservingPageIdentity: { type: 'test', text: conceptText`Accept the rename while preserving the page identity.` },
-  createGeneratedVersionContainingRenamedPage: { type: 'test', text: conceptText`Create a generated version containing the renamed page.` },
-  saveMovedOutputPublishConnectedRevision: { type: 'test', text: conceptText`Save the moved output and publish a connected revision.` },
-  visitOldPageInspectLinkRenamedCounterpart: { type: 'test', text: conceptText`Visit the old page and inspect its link to the renamed counterpart.` },
-  followReaderSLinkRenamedPage: { type: 'test', text: conceptText`Follow the reader's link to the renamed page.` },
+  setup: { type: 'setup', text: conceptText`The original page is saved and ${conceptLink(publishing.id, "published")} at its original path.` },
+  renameSourcePageReviewIdentity: { type: 'test', text: conceptText`Rename the source page and review its ${conceptLink(sourceReviewIdentity.id, "identity")}.` },
+  acceptRenameWhilePreservingPageIdentity: { type: 'test', text: conceptText`Accept the rename while preserving the page ${conceptLink(sourceReviewIdentity.id, "identity")}.` },
+  createGeneratedVersionContainingRenamedPage: { type: 'test', text: conceptText`Create a generated version containing the ${conceptLink(sourceMove.id, "renamed")} page.` },
+  saveMovedOutputPublishConnectedRevision: { type: 'test', text: conceptText`Save the ${conceptLink(sourceMove.id, "moved")} output and publish a connected ${conceptLink(publicationRevision.id, "publication revision")}.` },
+  visitOldPageInspectLinkRenamedCounterpart: { type: 'test', text: conceptText`Visit the old page and inspect its ${conceptLink(newerVersionLink.id, "Newer Version Link")} to the ${conceptLink(sourceMove.id, "renamed")} counterpart.` },
+  followReaderSLinkRenamedPage: { type: 'test', text: conceptText`Follow the ${conceptLink(newerVersionLink.id, "Newer Version Link")} to the ${conceptLink(sourceMove.id, "renamed")} page.` },
 });
 const areas = scenarioAreas([bundleSourcing, bundleGeneration, bundleReview, bundleSharing], { subAreas: [sourceReviewIdentity, publicationRevision] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3dd-44cc-a0d3-4f3f520ac54f' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, sourceChanges, testServer, minioS3, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -54,7 +54,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     const originalPageKey = `${originalNamespace}/${originalTitle}.html`;
     const originalHtml = await sourceCommand(() => minioS3.getObjectContent(originalPageKey));
     expect(originalHtml).toContain(`<h1>${originalTitle}</h1>`);
-    await sourceCommand(() => checkpoint('the original page is saved and published at its original path'));
+    await sourceCommand(() => checkpoint(conceptText`the original page is saved and ${conceptLink(publishing.id, "published")} at its original path`));
     return { editor, bundleConfig, original, modal, versions, initialVersion, publish, originalUrl, originalPageKey, originalHtml };
   });
 
@@ -69,7 +69,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     await sourceCommand(() => review.confirmSuggestedIdentities());
     const rename = await sourceCommand(() => review.moveFrom(`${originalTitle}.md`));
     await sourceCommand(() => rename.expectSamePageSelected());
-    await sourceCommand(() => checkpoint('Sourcing identifies the renamed file as the already published page', { keyFrames: [sourceMove] }));
+    await sourceCommand(() => checkpoint(conceptText`Sourcing identifies the ${conceptLink(sourceMove.id, "renamed")} file as the already published page`, { keyFrames: [sourceMove] }));
     return { review };
   });
 
@@ -78,7 +78,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     await sourceCommand(() => expect.poll(() => bundleConfig.findNode({ bundleNodeId: original.bundleNodeId })?.bundleNodeName).toBe(renamedTitle));
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => expect(page.getByText(renamedTitle, { exact: true }).first()).toBeVisible());
-    await sourceCommand(() => checkpoint('the accepted rename retains the original page identity'));
+    await sourceCommand(() => checkpoint(conceptText`the accepted rename retains the original page ${conceptLink(sourceReviewIdentity.id, "identity")}`));
   });
 
   const { successor } = await test.step(sections.steps.createGeneratedVersionContainingRenamedPage, async () => {
@@ -90,7 +90,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     const [predecessor, successor] = await sourceCommand(() => versions.waitForCount(2));
     expect(predecessor).toMatchObject({ versionId: initialVersion.versionId, displayState: 'frozen' });
     expect(successor.displayState).toBe('unsaved');
-    await sourceCommand(() => checkpoint('the new generated version preserves its frozen predecessor', { keyFrames: [versioning] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(versioning.id, "new generated version")} preserves its frozen predecessor`, { keyFrames: [versioning] }));
     return { successor };
   });
 
@@ -113,7 +113,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     expect(successorKeys).toContain(`${successorNamespace}/${renamedTitle}.html`);
     expect(successorKeys).not.toContain(`${successorNamespace}/${originalTitle}.html`);
     expect(await sourceCommand(() => minioS3.getObjectContent(originalPageKey))).toBe(originalHtml);
-    await sourceCommand(() => checkpoint('the connected publication contains the renamed page and retains the unchanged old page'));
+    await sourceCommand(() => checkpoint(conceptText`the connected publication contains the ${conceptLink(sourceMove.id, "renamed")} page and retains the unchanged old page`));
     return { successorUrl };
   });
 
@@ -124,7 +124,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     await sourceCommand(() => reader.goto(oldPageUrl));
     await sourceCommand(() => reader.expectMainHeadingVisible(originalTitle));
     await sourceCommand(() => reader.expectNewerPageLink(newPageUrl));
-    await sourceCommand(() => checkpoint('the old published page links directly to the renamed page in the newer version', { keyFrames: [publicationRevision] }));
+    await sourceCommand(() => checkpoint(conceptText`The ${conceptLink(newerVersionLink.id, "Newer Version Link")} on the old page points directly to the ${conceptLink(sourceMove.id, "renamed")} page.`, { keyFrames: [publicationRevision, newerVersionLink] }));
     return { newPageUrl, reader };
   });
 
@@ -133,7 +133,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '2632e392-a3d
     await sourceCommand(() => expect(page).toHaveURL(newPageUrl));
     await sourceCommand(() => reader.expectMainHeadingVisible(renamedTitle));
     await sourceCommand(() => reader.expectNoNewerVersionNotice());
-    await sourceCommand(() => checkpoint('the reader reaches the renamed page through the old publication', { keyFrames: [publicationRevision] }));
+    await sourceCommand(() => checkpoint(conceptText`the reader reaches the ${conceptLink(sourceMove.id, "renamed")} page through the old publication`, { keyFrames: [publicationRevision] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

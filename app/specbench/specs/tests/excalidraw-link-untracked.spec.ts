@@ -17,7 +17,7 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { Workflows } from "../src/run/workflows.js";
 import { BundleEditorPage, PreviewPublishModal } from "../src/run/pages/index.js";
-import { scenarioSections, excalidraw, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, tracking, svg, scenarioSections, excalidraw, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
@@ -29,16 +29,16 @@ test.use({ trackBigBundleExcalidrawPages: true });
  * not whitelisted on the bundle renders as a non-clickable "link not tracked"
  * label, matching the affordance regular pages already use.
  */
-const name = linkedScenarioName(conceptText`Excalidraw link to untracked page renders as 'link not tracked'`);
+const name = linkedScenarioName(conceptText`${conceptLink(excalidraw.id, "Excalidraw")} link to untracked page renders as 'link not tracked'`);
 
-const description = linkedScenarioDescription(conceptText`Leave a drawing's target page untracked and generate the bundle. Its link should explain
+const description = linkedScenarioDescription(conceptText`Leave a drawing's target page untracked and ${conceptLink(bundleGeneration.id, "generate")} the bundle. Its link should explain
 that the target is not tracked.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: preview completed.` },
-  inspectUntrackedDrawingLink: { type: 'test', text: conceptText`Inspect an untracked drawing link.` },
-  untrackedTargetShouldNeverBeWrappedIn: { type: 'test', text: conceptText`The untracked target should never be wrapped in an anchor — the original page-title text is replaced with "link not tracked" before rendering.` },
-  replacementTextShowsUpInRenderedSVG: { type: 'test', text: conceptText`The replacement text shows up in the rendered SVG.` },
-  finishExpectedWarningCheck: { type: 'test', text: conceptText`Finish the expected-warning check.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} completed.` },
+  inspectUntrackedDrawingLink: { type: 'test', text: conceptText`Inspect an ${conceptLink(tracking.id, "untracked")} drawing link.` },
+  untrackedTargetShouldNeverBeWrappedIn: { type: 'test', text: conceptText`The ${conceptLink(tracking.id, "untracked")} target should never be wrapped in an anchor — the original page-title text is replaced with "link not tracked" before rendering.` },
+  replacementTextShowsUpInRenderedSVG: { type: 'test', text: conceptText`The replacement text shows up in the rendered ${conceptLink(svg.id, "SVG")}.` },
+  finishExpectedWarningCheck: { type: 'test', text: conceptText`End the warning check for the ${conceptLink(excalidraw.id, "Excalidraw drawing")}.` },
 });
 const areas = scenarioAreas([bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'fbc5bf52-5ae6-43d8-8409-d6814ea7dad7' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -67,7 +67,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fbc5bf52-5ae
     await sourceCommand(() => editor.clickPreview());
     await sourceCommand(() => modal.waitForPreviewComplete());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint("preview completed"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(previewBrowser.id, "preview")} completed`));
     return { releaseWorkerWarning, releaseFontWarning, generatedBundle };
   });
 
@@ -93,7 +93,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'fbc5bf52-5ae
 
   await test.step(sections.steps.replacementTextShowsUpInRenderedSVG, async () => {
     await sourceCommand(() => generatedBundle.excalidraw.expectStandaloneDrawingText("link not tracked"));
-    await sourceCommand(() => checkpoint("excalidraw untracked link rendered as 'link not tracked'", { keyFrames: [excalidraw] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(excalidraw.id, "excalidraw")} untracked link rendered as 'link not tracked'`, { keyFrames: [excalidraw] }));
   });
 
   await test.step(sections.steps.finishExpectedWarningCheck, async () => {

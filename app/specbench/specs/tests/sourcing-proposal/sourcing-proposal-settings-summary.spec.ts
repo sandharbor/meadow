@@ -5,12 +5,12 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, FilterPanelComponent } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { pageChangesFilters, pageChangesPanel, trackingChangesPanel, settingChangesPanel, changesTray, conceptLink, scenarioSections, sourceConfigurationChange, proposalConfigurationDraft, sourceReviewWorkspace, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
+import { sourceChange, sourceReviewAcceptance, pageChangesFilters, pageChangesPanel, trackingChangesPanel, settingChangesPanel, changesTray, conceptLink, scenarioSections, sourceConfigurationChange, proposalConfigurationDraft, sourceReviewWorkspace, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Sourcing summarizes staged settings and tracking edits without adding a graph change category`);
+const name = linkedScenarioName(conceptText`Sourcing summarizes staged settings and ${conceptLink(tracking.id, "tracking")} edits without adding a graph change category`);
 
 const description = linkedScenarioDescription(conceptText`Review a changed source alongside staged traversal, tracking, bundle and global filters. The
 ${conceptLink(changesTray.id, 'Changes Tray')} beside Accept changes counts the page changes, staged settings, and tracking changes; each
@@ -41,7 +41,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
       page.getByRole('button', { name: 'Refresh sources', exact: true }).click(),
     ]));
     await sourceCommand(() => sourcing.open());
-    await sourceCommand(() => checkpoint('ordinary source changes are visible before staging additional settings'));
+    await sourceCommand(() => checkpoint(conceptText`ordinary ${conceptLink(sourceChange.id, "source changes")} are visible before staging additional settings`));
     return { sourcing, filters };
   });
 
@@ -59,7 +59,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
     await sourceCommand(() => filters.clickAddCustomFilter());
     await sourceCommand(() => filters.fillAndSaveCustomFilter({ name: 'Shared retained review', field: 'title', matchType: 'substring', value: 'Retained', scope: 'global' }));
     await sourceCommand(() => sourcing.expectAcceptedChanges([/^\d+ page changes$/, '3 setting changes', '4 tracking changes']));
-    await sourceCommand(() => checkpoint('the tray under Accept changes lists each kind of staged change', { keyFrames: [proposalConfigurationDraft, changesTray] }));
+    await sourceCommand(() => checkpoint(conceptText`the tray under ${conceptLink(sourceReviewAcceptance.id, "Accept changes")} lists each kind of staged change`, { keyFrames: [proposalConfigurationDraft, changesTray] }));
   });
 
   const { settings } = await test.step(sections.steps.inspectStagedSettings, async () => {
@@ -72,7 +72,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
     await sourceCommand(() => expect(settings).toContainText('All bundles'));
     await sourceCommand(() => expect(settings).not.toContainText('Reference'));
     await sourceCommand(() => expect(settings).not.toContainText('bundleNodeId'));
-    await sourceCommand(() => checkpoint('setting changes show each staged setting before and after', { keyFrames: [proposalConfigurationDraft, settingChangesPanel] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(settingChangesPanel.id, "setting changes")} show each staged setting before and after`, { keyFrames: [proposalConfigurationDraft, settingChangesPanel] }));
     return { settings };
   });
 
@@ -85,7 +85,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
     await sourceCommand(() => trackingChanges.getByTestId('tracking-removals-toggle').click());
     await sourceCommand(() => expect(trackingChanges.getByTestId('tracking-removal')).toHaveCount(3));
     await sourceCommand(() => expect(trackingChanges.getByTestId('tracking-removal').first()).toContainText('Not Tracked (removed)'));
-    await sourceCommand(() => checkpoint('tracking changes show the untracked page and the removals that untrack pages', { keyFrames: [proposalConfigurationDraft, trackingChangesPanel] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "tracking")} changes show the untracked page and the removals that untrack pages`, { keyFrames: [proposalConfigurationDraft, trackingChangesPanel] }));
   });
 
   await test.step(sections.steps.inspectPageChangeTray, async () => {
@@ -95,7 +95,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
     await sourceCommand(() => addKeyFrame(sourceReviewWorkspace, pageChangesPanel));
     await sourceCommand(() => sourcing.selectAcceptedPageChange('Leaf'));
     await sourceCommand(() => sourcing.expectSelectedChangeSummary('Leaf', 'Remove'));
-    await sourceCommand(() => checkpoint('selecting a page change in the tray selects it in the graph', { keyFrames: [sourceReviewWorkspace] }));
+    await sourceCommand(() => checkpoint(conceptText`selecting a page change in the ${conceptLink(changesTray.id, "tray")} selects it in the graph`, { keyFrames: [sourceReviewWorkspace] }));
   });
 
   await test.step(sections.steps.soloUntrackedPages, async () => {
@@ -104,7 +104,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
     await sourceCommand(() => sourcing.expectNoSelectedSourceChange());
     await sourceCommand(() => expect(sourcing.selectedPage.getByText('Not Tracked', { exact: true })).toBeVisible());
     await sourceCommand(() => expect(sourcing.root.getByRole('checkbox', { name: /Staged decision/ })).toHaveCount(0));
-    await sourceCommand(() => checkpoint('the ordinary Untracked filter shows an unchanged page with a staged untrack choice'));
+    await sourceCommand(() => checkpoint(conceptText`the ordinary Untracked ${conceptLink(pageChangesFilters.id, "filter")} shows an unchanged page with a staged untrack choice`));
     await sourceCommand(() => sourcing.accept());
     const bundleConfig = new MeadowHomeBundleConfig(testServer.configDir, 'sourcing-review', expect);
     const savedFilters = new MeadowHomeFilters(testServer.configDir, 'sourcing-review');
@@ -112,7 +112,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd1647330-ccf
     expect(bundleConfig.findNode({ bundleNodeName: 'Reference' })).toBeUndefined();
     expect(savedFilters.bundleFilterNamed('Bridge emphasis')).toBeDefined();
     expect(savedFilters.globalFilterNamed('Shared retained review')).toBeDefined();
-    await sourceCommand(() => checkpoint('acceptance applies all settings filters tracking and source changes despite the solo'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceReviewAcceptance.id, "acceptance")} applies all settings filters tracking and source changes despite the solo`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({ allowedUntracked: ['source_graphs/.source-changes.jsonl'], allowedModified: ['source_graphs/sourcing-review-data/Start.md'] }));

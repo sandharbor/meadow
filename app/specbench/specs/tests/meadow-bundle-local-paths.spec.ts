@@ -5,6 +5,7 @@ import { Fixture } from '../src/run/workflows.js';
 import { BundleEditorPage, BundleListPage, CreateAndEditBundleModal } from '../src/run/pages/index.js';
 import { MeadowBundleArchive, MeadowBundleFiles, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
+  publishing,
   scenarioSections, meadowBundleStart, sourcesExport,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
   bundles, bundleSourcing, sourceSetupNew,
@@ -14,7 +15,7 @@ test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: 'meadow-bundle' });
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`A Meadow bundle imports from a published folder on disk`);
+const name = linkedScenarioName(conceptText`A ${conceptLink(meadowBundleStart.id, "Meadow bundle")} imports from a published folder on disk`);
 const description = linkedScenarioDescription(conceptText`The same field that accepts a site address accepts local paths. A ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')} can come from a copied published-site folder with individual files from ${conceptLink(sourcesExport.id, 'Sources Export')}. A ZIP alone cannot be imported.`);
 const sections = scenarioSections({
   rejectFolderWithoutExport: { type: 'setup', text: conceptText`Enter a folder that is not a published site. The import fails while locating the ${conceptLink(sourcesExport.id, 'Sources Export')}, explains how to republish, and offers a retry.` },
@@ -43,14 +44,14 @@ test(name.name, { annotation: [
     await sourceCommand(() => create.expectImportStage('Reading local files', 'pending'));
     await sourceCommand(() => create.expectImportFailure(/Locating bundle failed: .*enable Source files and republish/));
     await sourceCommand(() => create.expectCreateBundleDisabled());
-    await sourceCommand(() => checkpoint('a folder without a Sources Export fails while locating and nothing can be created', { keyFrames: [sourcesExport] }));
+    await sourceCommand(() => checkpoint(conceptText`a folder without a ${conceptLink(sourcesExport.id, "Sources Export")} fails while locating and nothing can be created`, { keyFrames: [sourcesExport] }));
     return { create };
   });
 
   await test.step(sections.steps.importPublishedFolder, async () => {
     await sourceCommand(() => create.importMeadowBundle(siteFolder));
     await sourceCommand(() => create.expectImportedBundle({ bundleFolderName: bundleFiles.bundleFolderName, fileCount: 11, folders: ['sources/notes', 'sources/reference', 'sources/research'], sourceName: 'multi-source-mixed' }));
-    await sourceCommand(() => checkpoint('a copied published-site folder imports from its individual files', { keyFrames: [meadowBundleStart] }));
+    await sourceCommand(() => checkpoint(conceptText`a copied ${conceptLink(publishing.id, "published")}-site folder imports from its individual files`, { keyFrames: [meadowBundleStart] }));
   });
 
   await test.step(sections.steps.rememberFolder, async () => {
@@ -62,7 +63,7 @@ test(name.name, { annotation: [
     expect(source.acquisition).toMatchObject({ kind: 'meadow-bundle', input: siteFolder });
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => editor.expectListViewDirectory(`file:_mw_sources/${source.id}/sources/research/Incoming.md`, 'sources/research'));
-    await sourceCommand(() => checkpoint('the bundle keeps the local site folder as its Meadow bundle input', { keyFrames: [meadowBundleStart] }));
+    await sourceCommand(() => checkpoint(conceptText`the bundle keeps the local site folder as its ${conceptLink(meadowBundleStart.id, "Meadow bundle")} input`, { keyFrames: [meadowBundleStart] }));
   });
 
   await sourceCommand(() => assertMeadowHomeState({

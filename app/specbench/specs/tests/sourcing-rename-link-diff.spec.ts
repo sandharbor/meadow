@@ -7,7 +7,7 @@ import { pageIdentityPanel, changesTray, exemplarySpec, sourceSnapshot, sourceCo
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Source review shows readable replacement phrases when an incoming link follows a renamed page`);
+const name = linkedScenarioName(conceptText`${conceptLink(sourceReviewWorkspace.id, "Source review")} shows readable replacement phrases when an incoming link follows a renamed page`);
 const description = linkedScenarioDescription(conceptText`Rename a source page and update its incoming link. After confirming the suggested match in ${conceptLink(sourceReviewIdentity.id, 'Source Review Identity')}, inspect the referring page's ${conceptLink(sourceContentChange.id, 'Source Content Change')} in ${conceptLink(sourceReviewWorkspace.id, 'Source Review Workspace')}. Its content comparison shows the old and new link text as removed and added phrases.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Start from an accepted ${conceptLink(sourceSnapshot.id, 'Source Snapshot')}, rename a linked page, and confirm the suggested match in ${conceptLink(sourceReviewIdentity.id, 'Source Review Identity')}.` },

@@ -122,3 +122,10 @@ export function isFolderBundleNode(node: IBundleNode): node is FolderBundleNode 
 export function isCollectionBundleNode(node: IBundleNode): node is CollectionBundleNode {
   return node.bundleNodeKind === 'collection';
 }
+
+import type { collectionNode, fileNode, folderNode, ParticipatesIn } from '../../../../concepts/index.js';
+export type BundleNodeMeadowConceptParticipations = [
+  ParticipatesIn<typeof fileNode, 'node', FileBundleNode>,
+  ParticipatesIn<typeof folderNode, 'node', FolderBundleNode>,
+  ParticipatesIn<typeof collectionNode, 'node', CollectionBundleNode>,
+];

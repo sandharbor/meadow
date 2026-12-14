@@ -18,22 +18,22 @@ import path from "path";
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage, CreateAndEditBundleModal, PreviewPublishModal } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, folderBundles, bundleSlug, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles, bundleGeneration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
+import { conceptLink, publishing, bundle, previewBrowser, bundleSource, folderNode, scenarioSections, folderBundles, bundleSlug, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles, bundleGeneration, sourceSetupNew, bundleSourcing } from "../../../concepts/index.js";
 import { customBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-folder" });
 test.use({ fixtureHome: Fixture.FolderStructureSingle });
 
-const name = linkedScenarioName(conceptText`choose folders before naming a bundle and its published home page`);
+const name = linkedScenarioName(conceptText`choose folders before naming a bundle and its ${conceptLink(publishing.id, "published")} home page`);
 
 const description = linkedScenarioDescription(conceptText`Select folders before naming a bundle and its home page. Check invalid source roots, an
-independently chosen slug, and the resulting preview title.`);
+independently chosen ${conceptLink(bundleSlug.id, "slug")}, and the resulting preview title.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the selected folder supplies the initial name.` },
-  trySourceRootOutsideSelectedFolder: { type: 'test', text: conceptText`Try a source root outside the selected folder.` },
-  nameBundleTwoFolders: { type: 'test', text: conceptText`Name a bundle with two folders.` },
-  createFolderBundle: { type: 'test', text: conceptText`Create the folder bundle.` },
-  reopenPreviewNamedBundle: { type: 'test', text: conceptText`Reopen and preview the named bundle.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(folderNode.id, "selected folder")} supplies the initial name.` },
+  trySourceRootOutsideSelectedFolder: { type: 'test', text: conceptText`Try a source root outside the ${conceptLink(folderNode.id, "selected folder")}.` },
+  nameBundleTwoFolders: { type: 'test', text: conceptText`Name a ${conceptLink(bundle.id, "bundle")} with two folders.` },
+  createFolderBundle: { type: 'test', text: conceptText`Create the ${conceptLink(folderBundles.id, "folder bundle")}.` },
+  reopenPreviewNamedBundle: { type: 'test', text: conceptText`Reopen and ${conceptLink(previewBrowser.id, "preview")} the named bundle.` },
 });
 const areas = scenarioAreas([bundles, bundleGeneration, bundleSourcing], { subAreas: [sourceSetupNew] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '0c8889cc-f2c8-4006-ba40-06d83037b3b9' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -58,7 +58,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0c8889cc-f2c
     expect(await sourceCommand(() => createModal.getSlugDisplayText())).toBe("alpha");
     await sourceCommand(() => createModal.expectFolderSelectionValid());
 
-    await sourceCommand(() => checkpoint("the selected folder supplies the initial name", { keyFrames: [folderBundles] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(folderNode.id, "selected folder")} supplies the initial name`, { keyFrames: [folderBundles] }));
     return { bundleList, createModal, editor, previewModal, sourceDir };
   });
 
@@ -71,7 +71,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0c8889cc-f2c
     await sourceCommand(() => createModal.changeSourceDirectory(sourceDir));
     await sourceCommand(() => createModal.expectFolderSelectionValid());
 
-    await sourceCommand(() => checkpoint("restoring the source root makes the selection valid"));
+    await sourceCommand(() => checkpoint(conceptText`restoring the ${conceptLink(bundleSource.id, "source root")} makes the selection valid`));
   });
 
   await test.step(sections.steps.nameBundleTwoFolders, async () => {
@@ -80,14 +80,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0c8889cc-f2c
     expect(await sourceCommand(() => createModal.getSlugDisplayText())).toBe("collected-notes");
     await sourceCommand(() => createModal.clickEditSlug());
     await sourceCommand(() => createModal.fillSlug("reading-room"));
-    await sourceCommand(() => checkpoint("the home title and bundle slug are chosen independently", { keyFrames: [bundleSlug] }));
+    await sourceCommand(() => checkpoint(conceptText`the home title and ${conceptLink(bundleSlug.id, "bundle slug")} are chosen independently`, { keyFrames: [bundleSlug] }));
   });
 
   await test.step(sections.steps.createFolderBundle, async () => {
     await sourceCommand(() => createModal.clickCreateBundle());
     await sourceCommand(() => editor.waitForLoad("reading-room"));
     await sourceCommand(() => editor.expectGraphViewHasPages());
-    await sourceCommand(() => checkpoint("folder bundle created with a separate list name and home title"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(folderBundles.id, "folder bundle")} created with a separate list name and home title`));
   });
 
   await test.step(sections.steps.reopenPreviewNamedBundle, async () => {
@@ -99,7 +99,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '0c8889cc-f2c
     await sourceCommand(() => previewModal.waitForPreviewComplete());
     await sourceCommand(() => previewModal.generatedBundle.expectSingleHeading("Collected Notes", 60_000));
     await sourceCommand(() => previewModal.generatedBundle.expectStructuralChildNames(["Alpha", "Beta"]));
-    await sourceCommand(() => checkpoint("published home uses the chosen title and folder order", { keyFrames: [folderBundles] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(publishing.id, "published")} home uses the chosen title and folder order`, { keyFrames: [folderBundles] }));
   });
 
   void customBundle;

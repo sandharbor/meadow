@@ -10,6 +10,7 @@ export const sourceSetupNew = define({
   definition: text`Choosing a new bundle's source directories and starting pages or folders in Create New Bundle.`,
   mechanics: [
     text`A page, One or more folders, and Multiple sources establish sources and starting selections. The meadowBundleImport flag adds A Meadow bundle and lets Multiple sources include imported bundles. Sources admit directories to the graph; starting selections determine where traversal begins. A bundle can start from one page, one folder, an imported ${link(id.meadowBundleStart, 'Meadow Bundle')}, or an ordered collection of pages and folders across local directories and imported bundles.`,
+    text`Create New Bundle defaults to the first source of the most recently created non-example bundle. With at least two distinct saved source directories, the picker offers the other directories once each, newest bundle first. Generated examples contribute no choices.`,
     text`Creation validates the source locations and starting selections, captures the initial material, and opens the bundle without a separate source-acceptance step.`,
   ],
   interplay: text`${link(id.source, 'Sources')} and ${link(id.startingSelection, 'Starting Selections')} establish the initial ${link(id.sourceSnapshot, 'Source Snapshot')}. Later changes use ${link(id.sourceSetupEdit, 'Source Setup - Edit')}.`,

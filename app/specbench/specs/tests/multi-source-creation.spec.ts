@@ -3,19 +3,19 @@
 import path from 'node:path';
 import { test, expect } from '../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage, CreateAndEditBundleModal } from '../src/run/pages/index.js';
-import { scenarioSections, bundleSource, startingSelection, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles, bundleSourcing, sourceSetupNew } from '../../../concepts/index.js';
+import { conceptLink, tracking, fileNode, folderNode, scenarioSections, bundleSource, startingSelection, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundles, bundleSourcing, sourceSetupNew } from '../../../concepts/index.js';
 import { MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 
 test.use({ bundleMode: 'mixed-starts' });
 test.use({ fixtureHome: 'home_fixture_multi_source' });
 
-const name = linkedScenarioName(conceptText`Multi-source initial creation captures ordered mixed selections without an extra acceptance step`);
+const name = linkedScenarioName(conceptText`${conceptLink(bundleSource.id, "Multi-source")} initial creation captures ordered mixed selections without an extra acceptance step`);
 
-const description = linkedScenarioDescription(conceptText`Create a bundle from ordered page and folder selections across sources. The initial
+const description = linkedScenarioDescription(conceptText`${conceptLink(sourceSetupNew.id, "Create a bundle")} from ordered ${conceptLink(fileNode.id, "page")} and ${conceptLink(folderNode.id, "folder")} selections across sources. The initial
 capture should preserve that order without asking for another acceptance step.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: sources define admission while ordered files and folders define the starts.` },
-  createBundle: { type: 'test', text: conceptText`Create the bundle.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundleSource.id, "Sources")} define admission while ordered ${conceptLink(fileNode.id, "files")} and ${conceptLink(folderNode.id, "folders")} define the starts.` },
+  createBundle: { type: 'test', text: conceptText`${conceptLink(sourceSetupNew.id, "Create the bundle")}.` },
 });
 const areas = scenarioAreas([bundles, bundleSourcing], { subAreas: [sourceSetupNew] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'ae17062f-0f31-4721-9594-504a8391aa6b' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -39,7 +39,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ae17062f-0f3
     await sourceCommand(() => createModal.chooseStartingSelectionPath(2, 'sa', 'Same', 'Same'));
     await sourceCommand(() => dialog.getByRole('spinbutton', { name: 'Default outlink depth', exact: true }).fill('2'));
     await sourceCommand(() => dialog.getByRole('spinbutton', { name: 'Default inlink depth', exact: true }).fill('1'));
-    await sourceCommand(() => checkpoint('sources define admission while ordered files and folders define the starts', { keyFrames: [bundleSource, startingSelection] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleSource.id, "sources")} define admission while ordered ${conceptLink(fileNode.id, "files")} and ${conceptLink(folderNode.id, "folders")} define the starts`, { keyFrames: [bundleSource, startingSelection] }));
     return { dialog };
   });
 
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ae17062f-0f3
     };
     expect(await sourceCommand(() => lookup('notes'))).toBe(true);
     expect(await sourceCommand(() => lookup('research'))).toBe(false);
-    await sourceCommand(() => checkpoint('initial creation captures the sources and preserves initial tracking rules', { keyFrames: [startingSelection] }));
+    await sourceCommand(() => checkpoint(conceptText`initial creation captures the sources and preserves initial ${conceptLink(tracking.id, "tracking")} rules`, { keyFrames: [startingSelection] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

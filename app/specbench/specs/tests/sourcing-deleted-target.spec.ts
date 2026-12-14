@@ -6,20 +6,20 @@ import path from 'node:path';
 import { test, expect } from '../src/run/test-fixtures.js';
 import { prepareSourceScenario } from '../../../shared_code/shared_dev/sourceScenario.js';
 import { BundleEditorPage } from '../src/run/pages/index.js';
-import { scenarioSections, orphan, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../concepts/index.js';
+import { conceptLink, sourceReviewAcceptance, scenarioSections, orphan, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`Sourcing explains a surviving section link to a deleted file with file pills and an optional previous route`);
+const name = linkedScenarioName(conceptText`Sourcing explains a surviving section link to a ${conceptLink(orphan.id, "deleted file")} with file pills and an optional previous route`);
 
 const description = linkedScenarioDescription(conceptText`Delete a file while leaving a section link that points to it. Review should identify the
-missing file and optionally show the previously accepted route.`);
+${conceptLink(orphan.id, "missing file")} and optionally show the previously accepted route.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Prepare the scenario and verify its starting state.` },
-  verifyScenarioPreparedDeletionOpensDirectlyIn: { type: 'test', text: conceptText`Verify the scenario: the prepared deletion opens directly in source review.` },
-  inspectMissingTarget: { type: 'test', text: conceptText`Inspect the missing target.` },
-  showPreviousRoute: { type: 'test', text: conceptText`Show the previous route.` },
-  acceptSourceUpdate: { type: 'test', text: conceptText`Accept the source update.` },
+  setup: { type: 'setup', text: conceptText`Open ${conceptLink(sourceReviewWorkspace.id, "source review")} from the CLI for the prepared deletion.` },
+  verifyScenarioPreparedDeletionOpensDirectlyIn: { type: 'test', text: conceptText`Check that the prepared deletion opens directly in ${conceptLink(sourceReviewWorkspace.id, "source review")}.` },
+  inspectMissingTarget: { type: 'test', text: conceptText`Inspect the ${conceptLink(orphan.id, "missing target")}.` },
+  showPreviousRoute: { type: 'test', text: conceptText`Show the ${conceptLink(orphan.id, "previous route")}.` },
+  acceptSourceUpdate: { type: 'test', text: conceptText`${conceptLink(sourceReviewAcceptance.id, "Accept the source update")}.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6e58804-dcbc-44fa-9777-326aa3855648' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, meadowCli, sourceChanges, checkpoint, addKeyFrame, skipMeadowHomeStateCheck }) => {
@@ -68,7 +68,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6e58804-dcb
     const review = editor.sourceReview;
     await sourceCommand(() => expect(page.getByTestId('sourcing-workspace')).toBeVisible());
     await sourceCommand(() => editor.expectSourceOrphanCount(1));
-    await sourceCommand(() => checkpoint('the prepared deletion opens directly in source review'));
+    await sourceCommand(() => checkpoint(conceptText`the prepared deletion opens directly in ${conceptLink(sourceReviewWorkspace.id, "source review")}`));
     return { editor, review };
   });
 
@@ -85,18 +85,18 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'b6e58804-dcb
     await sourceCommand(() => orphans.expectMissingLinkedFile(title, 't003 - link to section.md', `${title}.md`));
     await sourceCommand(() => addKeyFrame(orphan));
     expect(navigationMutations).toEqual([]);
-    await sourceCommand(() => checkpoint('a surviving section link explains the missing file without showing the full route'));
+    await sourceCommand(() => checkpoint(conceptText`a surviving section link explains the ${conceptLink(orphan.id, "missing file")} without showing the full route`));
   });
 
   await test.step(sections.steps.showPreviousRoute, async () => {
     await sourceCommand(() => review.expectSelectedRoute(['main page']));
-    await sourceCommand(() => checkpoint('the previous route is available when requested', { keyFrames: [orphan] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(orphan.id, "previous route")} is available when requested`, { keyFrames: [orphan] }));
   });
 
   await test.step(sections.steps.acceptSourceUpdate, async () => {
     await sourceCommand(() => review.accept());
     await sourceCommand(() => editor.expectSourceOrphanCount(0));
-    await sourceCommand(() => checkpoint('acceptance removes the deleted target configuration'));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sourceReviewAcceptance.id, "acceptance")} removes the deleted target configuration`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

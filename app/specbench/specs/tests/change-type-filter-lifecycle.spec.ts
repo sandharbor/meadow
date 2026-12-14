@@ -24,31 +24,31 @@ import {
   ActionButton,
 } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, filters, htmlGeneration, changesTab as changesTabDoc, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleReview } from "../../../concepts/index.js";
+import { conceptLink, sensitive, previewBrowser, scenarioSections, filters, htmlGeneration, changesTab as changesTabDoc, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleReview } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Change type filter shows correct counts and interacts with HTML section filter`);
+const name = linkedScenarioName(conceptText`${conceptLink(changesTabDoc.id, "Change type filter")} shows correct counts and interacts with HTML section filter`);
 
 const description = linkedScenarioDescription(conceptText`Generate and save a bundle, then change its output. Check that change-type counts and
-HTML-section filters stay consistent throughout the review.`);
+HTML-section ${conceptLink(changesTabDoc.id, "filters")} stay consistent throughout the review.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: changes tab showing only new files.` },
-  inspectChangeCounts: { type: 'test', text: conceptText`Inspect the change counts.` },
-  hideAddedFiles: { type: 'test', text: conceptText`Hide added files.` },
-  restoreAddedFilesSave: { type: 'test', text: conceptText`Restore added files and save.` },
-  inspectSavedChangeCounts: { type: 'test', text: conceptText`Inspect the saved change counts.` },
-  trackAnotherPage: { type: 'test', text: conceptText`Track another page.` },
-  soloUntrackedFilterSeeOnlyUntrackedPages: { type: 'test', text: conceptText`Solo the Untracked filter to see only untracked pages` },
-  clickOnSensitivePageRowSelectIt: { type: 'test', text: conceptText`Click on the "004 - sensitive" page row to select it` },
-  trackItViaSelectedPageDetailPanel: { type: 'test', text: conceptText`Track it via the selected page detail panel` },
-  trackingPageSimpleOpAutoSavesCommits: { type: 'test', text: conceptText`Tracking a page is a "simple op" that auto-saves + commits — no Save click needed.` },
-  previewNewSelection: { type: 'test', text: conceptText`Preview the new selection.` },
-  inspectMixedChanges: { type: 'test', text: conceptText`Inspect the mixed changes.` },
-  trackingPageAddsHTMLSearchShardContent: { type: 'test', text: conceptText`Tracking the page adds its HTML, a search shard, and a content-addressed reader route index. It replaces the previous route index, and also modifies the main page, search manifest, and main page's search shard.` },
-  shouldSeeChangesInMainSection: { type: 'test', text: conceptText`Should see 2 changes in the <main> section` },
-  hideModifiedFiles: { type: 'test', text: conceptText`Hide modified files.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(changesTabDoc.id, "Changes tab")} showing only new files.` },
+  inspectChangeCounts: { type: 'test', text: conceptText`Inspect the ${conceptLink(changesTabDoc.id, "change counts")}.` },
+  hideAddedFiles: { type: 'test', text: conceptText`Hide ${conceptLink(changesTabDoc.id, "added files")}.` },
+  restoreAddedFilesSave: { type: 'test', text: conceptText`Restore ${conceptLink(changesTabDoc.id, "added files")} and save.` },
+  inspectSavedChangeCounts: { type: 'test', text: conceptText`Inspect the ${conceptLink(changesTabDoc.id, "saved change counts")}.` },
+  trackAnotherPage: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Track")} another page.` },
+  soloUntrackedFilterSeeOnlyUntrackedPages: { type: 'test', text: conceptText`Show only ${conceptLink(tracking.id, "untracked pages")} in the editor.` },
+  clickOnSensitivePageRowSelectIt: { type: 'test', text: conceptText`Click on the "004 - ${conceptLink(sensitive.id, "sensitive")}" page row to select it.` },
+  trackItViaSelectedPageDetailPanel: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Track")} it via the selected page detail panel.` },
+  trackingPageSimpleOpAutoSavesCommits: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Tracking")} a page is a "simple op" that auto-saves + commits — no Save click needed.` },
+  previewNewSelection: { type: 'test', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} the new selection.` },
+  inspectMixedChanges: { type: 'test', text: conceptText`Inspect the ${conceptLink(changesTabDoc.id, "mixed changes")}.` },
+  trackingPageAddsHTMLSearchShardContent: { type: 'test', text: conceptText`${conceptLink(tracking.id, "Tracking")} the page adds its HTML, a search shard, and a content-addressed reader route index. It replaces the previous route index, and also modifies the main page, search manifest, and main page's search shard.` },
+  shouldSeeChangesInMainSection: { type: 'test', text: conceptText`Check for two changes in the main section of the ${conceptLink(changesTabDoc.id, "Changes tab")}.` },
+  hideModifiedFiles: { type: 'test', text: conceptText`Hide ${conceptLink(changesTabDoc.id, "modified files")}.` },
 });
 const areas = scenarioAreas([bundleReview], { subAreas: [changesTabDoc] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f95-4f01-a45c-05bd2c17322f' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -65,7 +65,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
     await sourceCommand(() => changesTab.expectBadgeVisible());
     await sourceCommand(() => modal.clickChangesTab());
     await sourceCommand(() => changesTab.expectOnlyNewFiles());
-    await sourceCommand(() => checkpoint("changes tab showing only new files"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(changesTabDoc.id, "changes tab")} showing only new files`));
     return { modal, changesTab };
   });
 
@@ -75,7 +75,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
     expect(addedCount).toBeGreaterThan(0);
     await sourceCommand(() => changesTab.expectChangeTypeCount("Modified", 0));
     await sourceCommand(() => changesTab.expectChangeTypeCount("Deleted", 0));
-    await sourceCommand(() => checkpoint("filter shows only added files with positive count"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(changesTabDoc.id, "filter")} shows only added files with positive count`));
     return { addedCount };
   });
 
@@ -83,7 +83,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
     await sourceCommand(() => changesTab.uncheckChangeType("Added"));
     await sourceCommand(() => changesTab.expectNoVisibleHtmlSections());
     await sourceCommand(() => changesTab.expectHiddenCount(addedCount));
-    await sourceCommand(() => checkpoint("unchecked added - html sections hidden and hidden count matches", { keyFrames: [filters, changesTabDoc] }));
+    await sourceCommand(() => checkpoint(conceptText`unchecked added - ${conceptLink(htmlGeneration.id, "html")} sections hidden and hidden count matches`, { keyFrames: [filters, changesTabDoc] }));
   });
 
   await test.step(sections.steps.restoreAddedFilesSave, async () => {
@@ -93,7 +93,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
     await sourceCommand(() => modal.waitForSaveComplete());
     await sourceCommand(() => modal.clickStep1Review());
     await sourceCommand(() => changesTab.expectNoBadge());
-    await sourceCommand(() => checkpoint("no badge after save"));
+    await sourceCommand(() => checkpoint(conceptText`no ${conceptLink(changesTabDoc.id, "badge")} after save`));
   });
 
   await test.step(sections.steps.inspectSavedChangeCounts, async () => {
@@ -102,7 +102,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
     await sourceCommand(() => changesTab.expectChangeTypeCount("Added", 0));
     await sourceCommand(() => changesTab.expectChangeTypeCount("Modified", 0));
     await sourceCommand(() => changesTab.expectChangeTypeCount("Deleted", 0));
-    await sourceCommand(() => checkpoint("all change type counts zero after save"));
+    await sourceCommand(() => checkpoint(conceptText`all ${conceptLink(changesTabDoc.id, "change type counts")} zero after save`));
   });
 
   await test.step(sections.steps.trackAnotherPage, async () => {
@@ -133,14 +133,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
 
   await test.step(sections.steps.trackingPageSimpleOpAutoSavesCommits, async () => {
     await sourceCommand(() => selectedPage.clickAction(ActionButton.Track, page));
-    await sourceCommand(() => checkpoint("tracked sensitive page", { keyFrames: [tracking] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(tracking.id, "tracked")} sensitive page`, { keyFrames: [tracking] }));
   });
 
   await test.step(sections.steps.previewNewSelection, async () => {
     await sourceCommand(() => editor.clickPreview());
     await sourceCommand(() => modal.waitForPreviewComplete());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint("second preview after tracking new page"));
+    await sourceCommand(() => checkpoint(conceptText`second preview after ${conceptLink(tracking.id, "tracking")} new page`));
   });
 
   await test.step(sections.steps.inspectMixedChanges, async () => {
@@ -157,14 +157,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e141c6a7-5f9
 
   await test.step(sections.steps.shouldSeeChangesInMainSection, async () => {
     await sourceCommand(() => changesTab.expectSectionCount("<main>", 2));
-    await sourceCommand(() => checkpoint("search-aware file totals and 2 main section changes", { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`search-aware ${conceptLink(changesTabDoc.id, "file totals")} and 2 main section changes`, { keyFrames: [htmlGeneration] }));
   });
 
   await test.step(sections.steps.hideModifiedFiles, async () => {
     await sourceCommand(() => changesTab.uncheckChangeType("Modified"));
     await sourceCommand(() => page.waitForTimeout(500));
     await sourceCommand(() => changesTab.expectSectionCount("<main>", 1));
-    await sourceCommand(() => checkpoint("unchecked modified - main section drops to 1"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(changesTabDoc.id, "unchecked modified")} - main section drops to 1`));
   });
 
   void bigBundle;

@@ -17,20 +17,20 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { FilterPanelComponent } from "../src/run/pages/index.js";
 import { Workflows } from "../src/run/workflows.js";
-import { scenarioSections, callout, sensitive, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, filters, scenarioSections, callout, sensitive, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Callout tooltip shown when hovering sensitive filter question mark`);
+const name = linkedScenarioName(conceptText`${conceptLink(callout.id, "Callout")} tooltip shown when hovering ${conceptLink(sensitive.id, "sensitive")} filter question mark`);
 
-const description = linkedScenarioDescription(conceptText`Hover over the sensitive filter's help icon. Its callout should explain which pages the
+const description = linkedScenarioDescription(conceptText`Hover over the ${conceptLink(sensitive.id, "sensitive")} filter's help icon. Its ${conceptLink(callout.id, "callout")} should explain which pages the
 filter includes.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: bundle editor loaded.` },
-  enableSensitiveFilter: { type: 'test', text: conceptText`Enable the sensitive filter.` },
-  readFilterExplanation: { type: 'test', text: conceptText`Read the filter explanation.` },
-  verifyTooltipCalloutVisible: { type: 'test', text: conceptText`Verify the tooltip/callout is visible` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(bundleCuration.id, "Bundle editor")} loaded.` },
+  enableSensitiveFilter: { type: 'test', text: conceptText`Enable the ${conceptLink(sensitive.id, "sensitive")} filter.` },
+  readFilterExplanation: { type: 'test', text: conceptText`Read the ${conceptLink(filters.id, "filter")} explanation.` },
+  verifyTooltipCalloutVisible: { type: 'test', text: conceptText`Verify the tooltip/${conceptLink(callout.id, "callout")} is visible.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'd7b5274b-db40-4d62-a90d-228408b96202' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -41,14 +41,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd7b5274b-db4
   await test.step(sections.steps.setup, async () => {
     const wf = new Workflows(page, expect);
     await sourceCommand(() => wf.navigateToBigBundle());
-    await sourceCommand(() => checkpoint("bundle editor loaded"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(bundleCuration.id, "bundle editor")} loaded`));
   });
 
   const { filterPanel } = await test.step(sections.steps.enableSensitiveFilter, async () => {
     const filterPanel = new FilterPanelComponent(page, expect);
     await sourceCommand(() => filterPanel.enableFilter("Sensitive"));
     await sourceCommand(() => page.waitForTimeout(250));
-    await sourceCommand(() => checkpoint("sensitive filter enabled"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sensitive.id, "sensitive")} filter enabled`));
     return { filterPanel };
   });
 
@@ -64,7 +64,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'd7b5274b-db4
       "meadow-sensitive: true",
     ));
 
-    await sourceCommand(() => checkpoint("sensitive filter callout tooltip visible", { keyFrames: [callout, sensitive] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(sensitive.id, "sensitive")} filter callout tooltip visible`, { keyFrames: [callout, sensitive] }));
   });
 
   void bigBundle;

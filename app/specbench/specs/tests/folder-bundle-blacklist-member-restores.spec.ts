@@ -16,20 +16,19 @@ limitations under the License.
 
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleEditorPage, BundleListPage } from "../src/run/pages/index.js";
-import { scenarioSections, blacklist, folderBundles, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, folderNode, collectionNode, scenarioSections, blacklist, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { Bundle, Fixture } from "../src/run/workflows.js";
 
 test.use({ bundleMode: "multiple-folders" });
 test.use({ fixtureHome: Fixture.FolderStructureMultiple });
 
-const name = linkedScenarioName(conceptText`a collection member folder can be blacklisted and restored`);
+const name = linkedScenarioName(conceptText`a ${conceptLink(collectionNode.id, "collection")} member ${conceptLink(folderNode.id, "folder")} can be ${conceptLink(blacklist.id, "blacklisted")} and restored`);
 
-const description = linkedScenarioDescription(conceptText`Blacklist one folder in a collection and inspect the reduced graph. Removing the
-blacklist should restore its descendants and reachable pages.`);
+const description = linkedScenarioDescription(conceptText`${conceptLink(blacklist.id, "Blacklist")} the ${conceptLink(folderNode.id, "Alpha folder")} in an ordered ${conceptLink(collectionNode.id, "collection")}. Check that Alpha stays visible while its descendants and the pages reachable only through it disappear. Remove the exclusion and check that all eleven entries return.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the full folder graph contains eleven pages.` },
-  blacklistAlphaFolder: { type: 'test', text: conceptText`Blacklist the Alpha folder.` },
-  restoreFolder: { type: 'test', text: conceptText`Restore the folder.` },
+  setup: { type: 'setup', text: conceptText`Open the ${conceptLink(collectionNode.id, "collection")} containing the ${conceptLink(folderNode.id, "Alpha and Beta folders")} and check for eleven entries.` },
+  blacklistAlphaFolder: { type: 'test', text: conceptText`${conceptLink(blacklist.id, "Blacklist")} the ${conceptLink(folderNode.id, "Alpha folder")} and accept the change.` },
+  restoreFolder: { type: 'test', text: conceptText`Restore the ${conceptLink(folderNode.id, "folder")} and check that its descendants and linked pages return.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '65e907d8-cdfb-4082-8465-601adb3f75bc' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -47,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '65e907d8-cdf
     await sourceCommand(() => editor.switchToListView());
     await sourceCommand(() => expect.poll(() => editor.getListViewPageCount()).toBe(11));
 
-    await sourceCommand(() => checkpoint("the full folder graph contains eleven pages"));
+    await sourceCommand(() => checkpoint(conceptText`The ${conceptLink(collectionNode.id, "collection")} has eleven entries before blacklisting.`));
     return { editor };
   });
 
@@ -57,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '65e907d8-cdf
     await sourceCommand(() => editor.rightClickListViewRowByNodeKey("folder:Alpha"));
     await sourceCommand(() => editor.clickContextMenuItem("Blacklist"));
     await sourceCommand(() => expect(editor.sourceReview.root).toBeVisible());
-    await sourceCommand(() => checkpoint("folder boundary and departing descendants await acceptance"));
+    await sourceCommand(() => checkpoint(conceptText`The ${conceptLink(folderNode.id, "Alpha folder")} and the pages affected by its exclusion are ready for review.`));
     await sourceCommand(() => editor.sourceReview.accept());
 
     await sourceCommand(() => expect.poll(() => editor.getListViewPageCount()).toBe(4));
@@ -76,7 +75,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '65e907d8-cdf
     ]) {
       await sourceCommand(() => editor.expectListViewRowByExactNameNotPresent(removedTitle));
     }
-    await sourceCommand(() => checkpoint("Alpha folder blacklist hides its working-graph subtree", { keyFrames: [folderBundles, blacklist] }));
+    await sourceCommand(() => checkpoint(conceptText`The ${conceptLink(blacklist.id, "blacklisted")} ${conceptLink(folderNode.id, "Alpha folder")} remains visible among four entries. Its descendants and the pages reached only through them are gone.`, { keyFrames: [folderNode, blacklist] }));
   });
 
   await test.step(sections.steps.restoreFolder, async () => {
@@ -98,7 +97,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '65e907d8-cdf
     ]) {
       await sourceCommand(() => editor.expectListViewRowByExactNamePresent(restoredTitle));
     }
-    await sourceCommand(() => checkpoint("removing the Alpha folder blacklist restores its descendants"));
+    await sourceCommand(() => checkpoint(conceptText`The restored ${conceptLink(folderNode.id, "Alpha folder")} brings the ${conceptLink(collectionNode.id, "collection")} back to eleven entries.`));
   });
 
   await sourceCommand(() => assertMeadowHomeState({

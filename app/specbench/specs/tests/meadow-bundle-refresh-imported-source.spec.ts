@@ -5,6 +5,7 @@ import { Fixture } from '../src/run/workflows.js';
 import { ActionButton, BundleEditorPage, BundleListPage, CreateAndEditBundleModal, Pill, SelectedPageDetailComponent } from '../src/run/pages/index.js';
 import { AcceptedSourcingState, MeadowBundleFiles, MeadowBundleSite, MeadowHomeBundleConfig } from '../src/run/utils/index.js';
 import {
+  sourcesExport,
   scenarioSections, meadowBundleStart, sourceSnapshot, sourceReviewWorkspace, pendingSourceProposal, trackAddedPages, tracking,
   conceptText, conceptLink, linkedScenarioName, linkedScenarioDescription, scenarioAreas,
   bundleSourcing, sourceSetupNew,
@@ -14,7 +15,7 @@ test.use({ featureFlags: { meadowBundleImport: true } });
 test.use({ bundleMode: 'meadow-bundle' });
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`Refreshing a Meadow bundle downloads its newer export only when asked`);
+const name = linkedScenarioName(conceptText`${conceptLink(meadowBundleStart.id, "Refreshing")} a Meadow bundle downloads its newer export only when asked`);
 const description = linkedScenarioDescription(conceptText`Curate a ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')}, then let its publisher change a page, add a page, and remove a page. Background source checks never download it again. Refresh sources downloads the added and changed pages, and the changes go through ${conceptLink(sourceReviewWorkspace.id, 'Source Review')} like any other source.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Import a published ${conceptLink(meadowBundleStart.id, 'Meadow Bundle')}, create the bundle, and track its start page.` },
@@ -62,7 +63,7 @@ test(name.name, { annotation: [
       const originalSnapshot = state.acceptedId;
       expect(state.snapshotPaths(originalSnapshot).files).toContain(sourcePath(INCOMING));
       expect(site.manifestRequests).toBe(1);
-      await sourceCommand(() => checkpoint('the imported start page is tracked from the first published export', { keyFrames: [meadowBundleStart] }));
+      await sourceCommand(() => checkpoint(conceptText`the imported start page is ${conceptLink(tracking.id, "tracked")} from the first published export`, { keyFrames: [meadowBundleStart] }));
       return { editor, sourcePath, state, originalSnapshot };
     });
 
@@ -78,7 +79,7 @@ test(name.name, { annotation: [
       }
       await sourceCommand(() => editor.expectNoSourceChanges());
       expect(site.manifestRequests).toBe(1);
-      await sourceCommand(() => checkpoint('background checks leave the published export alone and find no changes', { keyFrames: [sourceSnapshot] }));
+      await sourceCommand(() => checkpoint(conceptText`background checks leave the published ${conceptLink(sourcesExport.id, "export")} alone and find no changes`, { keyFrames: [sourceSnapshot] }));
     });
 
     const { candidate } = await test.step(sections.steps.refreshDownloadsNewerExport, async () => {
@@ -89,13 +90,13 @@ test(name.name, { annotation: [
       await sourceCommand(() => editor.sourceReview.expectModified(sourcePath(START)));
       await sourceCommand(() => editor.sourceReview.expandDetails(sourcePath(START)));
       await sourceCommand(() => editor.sourceReview.expectAddedContent('[[sources/notes/Field log.md]] records what changed since the first export.'));
-      await sourceCommand(() => checkpoint('refresh downloads the newer export and review shows the changed start page', { keyFrames: [sourceReviewWorkspace] }));
+      await sourceCommand(() => checkpoint(conceptText`${conceptLink(meadowBundleStart.id, "refresh")} downloads the newer export and review shows the changed start page`, { keyFrames: [sourceReviewWorkspace] }));
       await sourceCommand(() => editor.sourceReview.expectAdded(sourcePath(FIELD_LOG)));
       await sourceCommand(() => editor.sourceReview.expectNoLongerIncluded(sourcePath(INCOMING)));
       const candidate = state.current.candidateId!;
       expect(candidate).toBeTruthy();
       expect(state.acceptedId).toBe(originalSnapshot);
-      await sourceCommand(() => checkpoint('the added and removed pages from the newer export are proposed for review'));
+      await sourceCommand(() => checkpoint(conceptText`the added and removed pages from the newer ${conceptLink(sourcesExport.id, "export")} are proposed for review`));
       return { candidate };
     });
 
@@ -107,7 +108,7 @@ test(name.name, { annotation: [
       expect(state.acceptedId).toBe(originalSnapshot);
       expect(state.current.candidateId).toBe(candidate);
       expect(site.manifestRequests).toBe(2);
-      await sourceCommand(() => checkpoint('deferring keeps the accepted graph from the first export', { keyFrames: [pendingSourceProposal] }));
+      await sourceCommand(() => checkpoint(conceptText`deferring keeps the ${conceptLink(sourceSnapshot.id, "accepted graph")} from the first export`, { keyFrames: [pendingSourceProposal] }));
     });
 
     await test.step(sections.steps.acceptNewerExport, async () => {
@@ -125,10 +126,10 @@ test(name.name, { annotation: [
       expect(state.acceptedId).toBe(candidate);
       expect(state.snapshotPaths(originalSnapshot).files).toContain(sourcePath(INCOMING));
       expect(state.snapshotPaths(candidate).files).not.toContain(sourcePath(INCOMING));
-      await sourceCommand(() => checkpoint('accepting the newer export tracks the added page and keeps the start page tracked', { keyFrames: [trackAddedPages, tracking] }));
+      await sourceCommand(() => checkpoint(conceptText`accepting the newer export ${conceptLink(tracking.id, "tracks")} the added page and keeps the start page tracked`, { keyFrames: [trackAddedPages, tracking] }));
       const history = await sourceCommand(() => editor.reviewSourceHistory());
       await sourceCommand(() => history.expectSnapshotCount(2));
-      await sourceCommand(() => checkpoint('source history keeps the captures of both published exports', { keyFrames: [sourceSnapshot] }));
+      await sourceCommand(() => checkpoint(conceptText`source history keeps the captures of both published ${conceptLink(sourcesExport.id, "exports")}`, { keyFrames: [sourceSnapshot] }));
       await sourceCommand(() => history.close());
     });
 

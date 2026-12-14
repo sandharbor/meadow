@@ -18,21 +18,21 @@ import { MeadowHomeFiles, GeneratedBundleVersions } from '../src/run/utils/index
 import { test, expect } from "../src/run/test-fixtures.js";
 import { ChangesTab, PreviewPublishModal } from "../src/run/pages/index.js";
 import { Bundle, Workflows } from "../src/run/workflows.js";
-import { scenarioSections, versioning, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, versioning, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 test.use({ serialGroup: "generated-bundle-versioning" });
 
-const name = linkedScenarioName(conceptText`V07 L01 generated version no-change creation requires confirmation and correlated logs`);
+const name = linkedScenarioName(conceptText`V07 L01 ${conceptLink(versioning.id, "generated version")} no-change creation requires confirmation and correlated logs`);
 
-const description = linkedScenarioDescription(conceptText`Request another version when generated files have not changed. Creation should require
+const description = linkedScenarioDescription(conceptText`Request another ${conceptLink(versioning.id, "version")} when generated files have not changed. Creation should require
 explicit confirmation and produce a complete, correlated operation log.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the saved version has no generated changes.` },
-  requestAnotherVersion: { type: 'test', text: conceptText`Request another version.` },
-  confirmIntentionalDuplicate: { type: 'test', text: conceptText`Confirm the intentional duplicate.` },
-  checkRecordedVersionOperation: { type: 'test', text: conceptText`Check the recorded version operation.` },
+  setup: { type: 'setup', text: conceptText`The ${conceptLink(versioning.id, "saved version")} has no generated changes.` },
+  requestAnotherVersion: { type: 'test', text: conceptText`Request another ${conceptLink(versioning.id, "version")}.` },
+  confirmIntentionalDuplicate: { type: 'test', text: conceptText`Confirm the ${conceptLink(versioning.id, "intentional duplicate")}.` },
+  checkRecordedVersionOperation: { type: 'test', text: conceptText`Check the recorded ${conceptLink(versioning.id, "version")} operation.` },
 });
 const areas = scenarioAreas([bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec53dab3-2953-40e2-b863-b06d10357ea1' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec53dab3-295
     await sourceCommand(() => modal.clickChangesTab());
     await sourceCommand(() => changesTab.expectNoChangedFiles());
 
-    await sourceCommand(() => checkpoint("the saved version has no generated changes"));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(versioning.id, "saved version")} has no generated changes`));
     return { modal, versions, initialVersion };
   });
 
@@ -64,7 +64,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec53dab3-295
     await sourceCommand(() => modal.openCreateNewVersionDialog());
     await sourceCommand(() => modal.expectReaderConnectionCopy());
     await sourceCommand(() => modal.expectNoChangeVersionConfirmationRequired());
-    await sourceCommand(() => checkpoint("no-change version requires explicit confirmation", { keyFrames: [versioning] }));
+    await sourceCommand(() => checkpoint(conceptText`no-change ${conceptLink(versioning.id, "version")} requires explicit confirmation`, { keyFrames: [versioning] }));
   });
 
   await test.step(sections.steps.confirmIntentionalDuplicate, async () => {
@@ -85,7 +85,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec53dab3-295
 
     await sourceCommand(() => expect(page.getByText("No-change checkpoint", { exact: true })).toBeVisible());
     await sourceCommand(() => expect(page.getByText("Unsaved", { exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint("confirmed no-change version created"));
+    await sourceCommand(() => checkpoint(conceptText`confirmed no-change ${conceptLink(versioning.id, "version")} created`));
   });
 
   await test.step(sections.steps.checkRecordedVersionOperation, async () => {
@@ -94,7 +94,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ec53dab3-295
       .toMatch(/\[operation ([0-9a-f-]+)] \[version-create] Started[\s\S]*\[operation \1] \[version-create] Created version/));
 
     void bigBundle;
-    await sourceCommand(() => checkpoint("the confirmed duplicate version has a complete operation log"));
+    await sourceCommand(() => checkpoint(conceptText`the confirmed duplicate ${conceptLink(versioning.id, "version")} has a complete operation log`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

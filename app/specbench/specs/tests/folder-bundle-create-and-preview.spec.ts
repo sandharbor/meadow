@@ -21,23 +21,23 @@ import {
   BundleListPage,
 } from "../src/run/pages/index.js";
 import { Fixture, Bundle } from "../src/run/workflows.js";
-import { scenarioSections, folderBundles, htmlGeneration, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, bundleConfig, previewBrowser, folderNode, scenarioSections, folderBundles, htmlGeneration, tracking, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
 import { customBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-folder" });
 
 test.use({ fixtureHome: Fixture.FolderStructureSingle });
 
-const name = linkedScenarioName(conceptText`previews a configured bundle from one recursively scanned folder`);
+const name = linkedScenarioName(conceptText`previews a configured bundle from one ${conceptLink(folderNode.id, "recursively scanned folder")}`);
 
-const description = linkedScenarioDescription(conceptText`Open a bundle rooted at a recursively scanned folder and generate it. Check that its
+const description = linkedScenarioDescription(conceptText`Open a bundle rooted at a recursively scanned folder and ${conceptLink(bundleGeneration.id, "generate")} it. Check that its
 pages and folder structure appear in the preview.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: single folder graph with two linked depth rows.` },
-  inspectFolderStructure: { type: 'test', text: conceptText`Inspect the folder structure.` },
-  trackFolderSContentsFolderStartTracks: { type: 'test', text: conceptText`Track the folder's contents; a folder start tracks only the folder itself.` },
-  previewFolderHome: { type: 'test', text: conceptText`Preview the folder home.` },
-  openLinkedPageOutsideFolder: { type: 'test', text: conceptText`Open a linked page outside the folder.` },
+  setup: { type: 'setup', text: conceptText`Single folder graph with two linked ${conceptLink(bundleConfig.id, "depth")} rows.` },
+  inspectFolderStructure: { type: 'test', text: conceptText`Inspect the children of the ${conceptLink(folderNode.id, "folder")}.` },
+  trackFolderSContentsFolderStartTracks: { type: 'test', text: conceptText`Track the folder's contents; a ${conceptLink(folderNode.id, "folder start")} tracks only the folder itself.` },
+  previewFolderHome: { type: 'test', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} the folder home.` },
+  openLinkedPageOutsideFolder: { type: 'test', text: conceptText`Open a linked page outside the ${conceptLink(folderNode.id, "folder")}.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'ce4b027f-df25-47e3-b545-f864e40a7890' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -58,7 +58,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ce4b027f-df2
     await sourceCommand(() => editor.expectGraphEdgeKindControlsVisible());
     await sourceCommand(() => editor.expectGraphTextIsNotSelectable());
     await sourceCommand(() => editor.expectFolderScopeChangesBannerNotVisible());
-    await sourceCommand(() => checkpoint("single folder graph with two linked depth rows", { keyFrames: [folderBundles] }));
+    await sourceCommand(() => checkpoint(conceptText`single folder graph with two linked ${conceptLink(bundleConfig.id, "depth")} rows`, { keyFrames: [folderBundles] }));
     return { editor, previewModal };
   });
 
@@ -105,12 +105,12 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ce4b027f-df2
       "Outside note",
     ]));
     await sourceCommand(() => page.mouse.move(0, 0));
-    await sourceCommand(() => checkpoint("single folder recursive structure in the editor"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(folderNode.id, "single folder")} recursive structure in the editor`));
   });
 
   await test.step(sections.steps.trackFolderSContentsFolderStartTracks, async () => {
     await sourceCommand(() => editor.trackAllReachablePages());
-    await sourceCommand(() => checkpoint("single folder contents tracked for publishing", { keyFrames: [tracking] }));
+    await sourceCommand(() => checkpoint(conceptText`single folder contents ${conceptLink(tracking.id, "tracked")} for publishing`, { keyFrames: [tracking] }));
   });
 
   const { folderNavigation } = await test.step(sections.steps.previewFolderHome, async () => {
@@ -141,7 +141,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ce4b027f-df2
     ]));
     await sourceCommand(() => previewModal.generatedBundle.expectStructuralImagePreview("Visual map"));
     await sourceCommand(() => folderNavigation.close());
-    await sourceCommand(() => checkpoint("single folder generated home", { keyFrames: [htmlGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`single folder ${conceptLink(bundleGeneration.id, "generated")} home`, { keyFrames: [htmlGeneration] }));
     return { folderNavigation };
   });
 
@@ -151,7 +151,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'ce4b027f-df2
     await sourceCommand(() => previewModal.generatedBundle.expectSingleHeading("Outside note"));
     await sourceCommand(() => folderNavigation.expectSelectedFile("Outside note.html"));
     await sourceCommand(() => folderNavigation.open());
-    await sourceCommand(() => checkpoint("single folder linked page in folder navigation"));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(folderNode.id, "single folder")} linked page in folder navigation`));
   });
 
   void customBundle;

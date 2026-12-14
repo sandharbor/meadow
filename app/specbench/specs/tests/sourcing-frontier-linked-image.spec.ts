@@ -2,25 +2,25 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { Workflows } from '../src/run/workflows.js';
 import { ActionButton, BundleEditorPage, FilterPanelComponent, Pill, SelectedPageDetailComponent } from '../src/run/pages/index.js';
-import { scenarioSections, frontierEmbeddedAssets, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleCuration, sourceReviewWorkspace } from '../../../concepts/index.js';
+import { conceptLink, frontier, sourceSnapshot, images, sourceReviewAcceptance, orphan, scenarioSections, frontierEmbeddedAssets, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, bundleCuration, sourceReviewWorkspace } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`a plain link to an image beyond the boundary stays untrackable in the live frontier`);
+const name = linkedScenarioName(conceptText`a plain link to an image beyond the boundary stays untrackable in the live ${conceptLink(frontier.id, "frontier")}`);
 
-const description = linkedScenarioDescription(conceptText`Add a plain link to an image beyond the traversal boundary. The live frontier should
+const description = linkedScenarioDescription(conceptText`Add a plain link to an image beyond the traversal boundary. The live ${conceptLink(frontier.id, "frontier")} should
 show it without allowing it to be tracked there.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the accepted source state is established before changing files.` },
-  replaceImageEmbedPlainLink: { type: 'test', text: conceptText`Replace the image embed with a plain link.` },
-  acceptSourceUpdate: { type: 'test', text: conceptText`Accept the source update.` },
-  showLiveFrontierInCuration: { type: 'test', text: conceptText`Show the live frontier in curation.` },
+  setup: { type: 'setup', text: conceptText`Check the ${conceptLink(sourceSnapshot.id, "accepted source")} snapshot before editing files.` },
+  replaceImageEmbedPlainLink: { type: 'test', text: conceptText`Replace the ${conceptLink(images.id, "image")} embed with a plain link.` },
+  acceptSourceUpdate: { type: 'test', text: conceptText`${conceptLink(sourceReviewAcceptance.id, "Accept the source update")}.` },
+  showLiveFrontierInCuration: { type: 'test', text: conceptText`Show the live frontier in ${conceptLink(bundleCuration.id, "curation")}.` },
 });
 const areas = scenarioAreas([bundleSourcing, bundleCuration], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'caec0c25-9239-4906-8896-87b6bf817779' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, sourceChanges, checkpoint, skipMeadowHomeStateCheck }) => {
   await test.step(sections.steps.setup, async () => {
     await sourceCommand(() => new Workflows(page, expect).navigateToBigBundle());
-    await sourceCommand(() => checkpoint('the accepted source state is established before changing files'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(sourceSnapshot.id, "accepted source state")} is established before changing files`));
   });
 
   const { editor } = await test.step(sections.steps.replaceImageEmbedPlainLink, async () => {
@@ -30,7 +30,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'caec0c25-923
     await sourceCommand(() => editor.sourceReview.checkAgain());
     await sourceCommand(() => editor.sourceReview.expectNoLongerIncluded('t016 ---- level 5 - frontier image.png'));
     await sourceCommand(() => editor.sourceReview.orphans.expectNotListed('t016 ---- level 5 - frontier image'));
-    await sourceCommand(() => checkpoint('the formerly embedded image is no longer included, without orphaned configuration', { keyFrames: [frontierEmbeddedAssets] }));
+    await sourceCommand(() => checkpoint(conceptText`the formerly embedded image is no longer included, without ${conceptLink(orphan.id, "orphaned configuration")}`, { keyFrames: [frontierEmbeddedAssets] }));
     return { editor };
   });
 
@@ -46,7 +46,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'caec0c25-923
     await sourceCommand(() => detail.expectPill(Pill.Frontier));
     await sourceCommand(() => detail.expectNoPill(Pill.FrontierImage));
     await sourceCommand(() => detail.expectButtonDisabled(ActionButton.Track));
-    await sourceCommand(() => checkpoint('an ordinary image link has the same frontier restrictions as a linked note', { keyFrames: [frontierEmbeddedAssets] }));
+    await sourceCommand(() => checkpoint(conceptText`an ordinary image link has the same ${conceptLink(frontier.id, "frontier")} restrictions as a linked note`, { keyFrames: [frontierEmbeddedAssets] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

@@ -17,17 +17,17 @@ limitations under the License.
 import { test, expect } from '../src/run/test-fixtures.js';
 import { CustomizeTab, PreviewPublishModal } from '../src/run/pages/index.js';
 import { Workflows } from '../src/run/workflows.js';
-import { scenarioSections, customize, generatedBundleSearch, previewBrowser, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, bundleReview } from '../../../concepts/index.js';
+import { conceptLink, scenarioSections, customize, generatedBundleSearch, previewBrowser, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleGeneration, bundleReview } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`regenerating from Customize keeps the current preview page`);
+const name = linkedScenarioName(conceptText`regenerating from ${conceptLink(customize.id, "Customize")} keeps the current ${conceptLink(previewBrowser.id, "preview")} page`);
 
 const description = linkedScenarioDescription(conceptText`Change a generation option while viewing a child page. The new generated
-output should apply the option and keep that child page in the preview.`);
+output should apply the option and keep that child page in the ${conceptLink(previewBrowser.id, "preview")}.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: child page is open before changing a generation option.` },
-  disableSearchConfirmBothOptionPageLocation: { type: 'test', text: conceptText`Disable Search and confirm both the option and page location changed as intended.` },
+  setup: { type: 'setup', text: conceptText`Child page is open before changing a ${conceptLink(bundleGeneration.id, "generation")} option.` },
+  disableSearchConfirmBothOptionPageLocation: { type: 'test', text: conceptText`Disable ${conceptLink(generatedBundleSearch.id, "Search")} and confirm both the option and page location changed as intended.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleReview], { subAreas: [customize, generatedBundleSearch, previewBrowser] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'beb448bf-8830-4679-ab10-8b55d20306d5' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -56,7 +56,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'beb448bf-883
     await sourceCommand(() => modal.openCustomizeSidebar());
     const options = new CustomizeTab(page, expect).generationOptions;
     await sourceCommand(() => options.expectOptionsHeading());
-    await sourceCommand(() => checkpoint('child page is open before changing a generation option'));
+    await sourceCommand(() => checkpoint(conceptText`child page is open before changing a ${conceptLink(bundleGeneration.id, "generation")} option`));
     return { modal, originalUrl, options, releaseResource };
   });
 
@@ -69,7 +69,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'beb448bf-883
     expect(new URL(regeneratedUrl).pathname).toBe(new URL(originalUrl).pathname);
     expect(regeneratedUrl).not.toBe(originalUrl);
     await sourceCommand(() => modal.expectPreviewNavigation(true, false));
-    await sourceCommand(() => checkpoint('Search is disabled and regeneration retains the child page', { keyFrames: [previewBrowser] }));
+    await sourceCommand(() => checkpoint(conceptText`Search is disabled and ${conceptLink(bundleGeneration.id, "regeneration")} retains the child page`, { keyFrames: [previewBrowser] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

@@ -7,19 +7,19 @@ import { test, expect } from '../../src/run/test-fixtures.js';
 import { BundleListPage, BundleEditorPage } from '../../src/run/pages/index.js';
 import { SourcingWorkspacePage } from '../../src/run/pages/areas/bundle/sourcing/SourcingWorkspacePage.js';
 import { Fixture } from '../../src/run/workflows.js';
-import { scenarioSections, sourceReviewWorkspace, tracking, sourceReviewCleanup, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
+import { conceptLink, mixedStartingSelections, scenarioSections, sourceReviewWorkspace, tracking, sourceReviewCleanup, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing } from '../../../../concepts/index.js';
 
 test.use({ bundleMode: "single-file" });
 test.use({ fixtureHome: Fixture.SourcingReview });
 
-const name = linkedScenarioName(conceptText`Sourcing bulk tracking explicitly reports departing comparison nodes it cannot track`);
+const name = linkedScenarioName(conceptText`Sourcing bulk ${conceptLink(tracking.id, "tracking")} explicitly reports departing comparison nodes it cannot track`);
 
-const description = linkedScenarioDescription(conceptText`Track an eligible untracked candidate together with a departing comparison node. The action
+const description = linkedScenarioDescription(conceptText`${conceptLink(tracking.id, "Track")} an eligible untracked candidate together with a departing comparison node. The action
 stages the eligible page and explicitly names the departure it skipped. Acceptance applies the
-complete scope and mandatory cleanup without any per-page source approval.`);
+complete scope and ${conceptLink(sourceReviewCleanup.id, "mandatory cleanup")} without any per-page source approval.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: the proposed graph contains an eligible untracked page and departing configured pages.` },
-  verifyScenarioMixedSelectionContainsCandidateDeparting: { type: 'test', text: conceptText`Verify the scenario: the mixed selection contains a candidate and a departing comparison node.` },
+  setup: { type: 'setup', text: conceptText`The proposed graph contains an eligible ${conceptLink(tracking.id, "untracked page")} and departing configured pages.` },
+  verifyScenarioMixedSelectionContainsCandidateDeparting: { type: 'test', text: conceptText`Check that the ${conceptLink(mixedStartingSelections.id, "mixed selection")} contains a candidate and a departing comparison node.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: 'e6c2836c-da56-4f84-9488-64b007b3989a' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, testServer, checkpoint, assertMeadowHomeState }) => {
@@ -38,25 +38,25 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: 'e6c2836c-da5
     await sourceCommand(() => sourcing.setSelectedOutlinkDepth(0));
     await sourceCommand(() => sourcing.select('Reference'));
     await sourceCommand(() => sourcing.untrackSelected());
-    await sourceCommand(() => checkpoint('the proposed graph contains an eligible untracked page and departing configured pages'));
+    await sourceCommand(() => checkpoint(conceptText`the proposed graph contains an eligible ${conceptLink(tracking.id, "untracked page")} and departing configured pages`));
     return { sourcing, proposal, saved };
   });
 
   await test.step(sections.steps.verifyScenarioMixedSelectionContainsCandidateDeparting, async () => {
     await sourceCommand(() => sourcing.addToSelection('Departing'));
     await sourceCommand(() => expect(sourcing.root.getByRole('button', { name: 'Track All', exact: true })).toBeEnabled());
-    await sourceCommand(() => checkpoint('the mixed selection contains a candidate and a departing comparison node'));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(mixedStartingSelections.id, "mixed selection")} contains a candidate and a departing comparison node`));
     await sourceCommand(() => sourcing.root.getByRole('button', { name: 'Track All', exact: true }).click());
     await sourceCommand(() => expect(sourcing.root.getByRole('status')).toContainText('Skipped 1 selected page: Departing'));
     expect(proposal.current.tracking['file:Routes/Reference.md']).toMatchObject({ track: true, origin: 'explicit' });
     expect(proposal.current.tracking['file:Departing.md']).toBeUndefined();
     expect(new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect).readNodesText()).toBe(saved);
-    await sourceCommand(() => checkpoint('the bulk action explicitly reports the skipped departure and stages only the eligible page', { keyFrames: [sourceReviewWorkspace] }));
+    await sourceCommand(() => checkpoint(conceptText`the ${conceptLink(tracking.id, "bulk action")} explicitly reports the skipped departure and stages only the eligible page`, { keyFrames: [sourceReviewWorkspace] }));
     await sourceCommand(() => sourcing.accept());
     const nodeConfig = new MeadowHomeBundleConfig(testServer.configDir, "sourcing-review", expect);
     expect(nodeConfig.findNode({ bundleNodeName: 'Reference' })).toBeDefined();
     expect(nodeConfig.findNode({ bundleNodeName: 'Departing' })).toBeUndefined();
-    await sourceCommand(() => checkpoint('acceptance applies the full source proposal including cleanup of the skipped departure'));
+    await sourceCommand(() => checkpoint(conceptText`acceptance applies the full source proposal including ${conceptLink(sourceReviewCleanup.id, "cleanup")} of the skipped departure`));
   });
 
   await sourceCommand(() => assertMeadowHomeState());

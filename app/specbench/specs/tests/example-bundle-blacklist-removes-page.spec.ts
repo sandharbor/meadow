@@ -21,23 +21,23 @@ import {
   PreviewPublishModal,
 } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, blacklist, bundleConfig, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, previewBrowser, scenarioSections, blacklist, bundleConfig, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration, bundleGeneration } from "../../../concepts/index.js";
 import { exampleBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`blacklisting a single page removes it from the rendered preview`);
+const name = linkedScenarioName(conceptText`${conceptLink(blacklist.id, "blacklisting")} a single page removes it from the rendered preview`);
 
-const description = linkedScenarioDescription(conceptText`Blacklist a page in the example bundle and regenerate it. The rendered bundle should
+const description = linkedScenarioDescription(conceptText`${conceptLink(blacklist.id, "Blacklist")} a page in the example bundle and regenerate it. The rendered bundle should
 omit that page.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: example bundle preview — Razors link present.` },
-  blacklistLinkedPage: { type: 'test', text: conceptText`Blacklist the linked page.` },
-  blacklistRazorsViaRightClickContextMenu: { type: 'test', text: conceptText`Blacklist "Razors" via the right-click context menu. Blacklisting a tracked page is a "simple op" that auto-saves and commits immediately, so no explicit Save click is required. (The Blacklist action button in the selected-page detail panel only appears for untracked pages; tracked pages use the context-menu path.)` },
-  autoSaveMeansThereNoPendingDraft: { type: 'test', text: conceptText`Auto-save means there is no pending draft — Save/Undo should not appear.` },
-  previewChangedLinksPreviewAgainLinkRazors: { type: 'test', text: conceptText`Preview the changed links. Preview again: the link to Razors must be gone from the rendered initial page. "Occam's Razor" and "Hanlon's Razor" remain — they are tracked and still reachable directly from the initial page, so blacklisting "Razors" does not transitively remove them. Blacklisting is per-page.` },
+  setup: { type: 'setup', text: conceptText`Example bundle ${conceptLink(previewBrowser.id, "preview")} — Razors link present.` },
+  blacklistLinkedPage: { type: 'test', text: conceptText`${conceptLink(blacklist.id, "Blacklist")} the linked page.` },
+  blacklistRazorsViaRightClickContextMenu: { type: 'test', text: conceptText`${conceptLink(blacklist.id, "Blacklist")} "Razors" via the right-click context menu. Blacklisting a tracked page is a "simple op" that auto-saves and commits immediately, so no explicit Save click is required. (The Blacklist action button in the selected-page detail panel only appears for untracked pages; tracked pages use the context-menu path.)` },
+  autoSaveMeansThereNoPendingDraft: { type: 'test', text: conceptText`Check that ${conceptLink(blacklist.id, "blacklisting")} is saved immediately and leaves no pending edits.` },
+  previewChangedLinksPreviewAgainLinkRazors: { type: 'test', text: conceptText`Preview the changed links. Preview again: the link to Razors must be gone from the rendered initial page. "Occam's Razor" and "Hanlon's Razor" remain — they are tracked and still reachable directly from the initial page, so ${conceptLink(blacklist.id, "blacklisting")} "Razors" does not transitively remove them. Blacklisting is per-page.` },
 });
 const areas = scenarioAreas([bundleCuration, bundleGeneration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '1e577e1d-98d4-4d19-abf1-e48652aa4196' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -66,7 +66,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '1e577e1d-98d
     await sourceCommand(() => previewModal.expectPreviewLinkVisible("Razors.html"));
     await sourceCommand(() => previewModal.expectPreviewLinkVisible("Occam's%20Razor.html"));
     await sourceCommand(() => previewModal.expectPreviewLinkVisible("Hanlon's%20Razor.html"));
-    await sourceCommand(() => checkpoint("example bundle preview — Razors link present"));
+    await sourceCommand(() => checkpoint(conceptText`example bundle ${conceptLink(previewBrowser.id, "preview")} — Razors link present`));
     return { editor, previewModal };
   });
 
@@ -83,7 +83,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '1e577e1d-98d
 
   await test.step(sections.steps.autoSaveMeansThereNoPendingDraft, async () => {
     await sourceCommand(() => expect(page.getByRole('button', { name: 'Undo blacklist change', exact: true })).toBeVisible());
-    await sourceCommand(() => checkpoint("Razors blacklisted — no save button", { keyFrames: [blacklist, bundleConfig] }));
+    await sourceCommand(() => checkpoint(conceptText`Razors ${conceptLink(blacklist.id, "blacklisted")} — no save button`, { keyFrames: [blacklist, bundleConfig] }));
   });
 
   await test.step(sections.steps.previewChangedLinksPreviewAgainLinkRazors, async () => {
@@ -94,7 +94,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '1e577e1d-98d
     await sourceCommand(() => previewModal.expectPreviewLinkNotVisible("Razors.html"));
     await sourceCommand(() => previewModal.expectPreviewLinkVisible("Occam's%20Razor.html"));
     await sourceCommand(() => previewModal.expectPreviewLinkVisible("Hanlon's%20Razor.html"));
-    await sourceCommand(() => checkpoint("post-blacklist preview — Razors link removed"));
+    await sourceCommand(() => checkpoint(conceptText`post-${conceptLink(blacklist.id, "blacklist")} preview — Razors link removed`));
   });
 
   void exampleBundle;

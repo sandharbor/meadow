@@ -17,21 +17,21 @@ limitations under the License.
 import { test, expect } from "../src/run/test-fixtures.js";
 import { BundleListPage, BundleEditorPage } from "../src/run/pages/index.js";
 import { Fixture } from "../src/run/workflows.js";
-import { scenarioSections, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
+import { conceptLink, startingSelection, tracking, scenarioSections, initialPage, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleCuration } from "../../../concepts/index.js";
 import { exampleBundle, exampleBundleInitialPageTitle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 test.use({ fixtureHome: Fixture.Minimal });
 
-const name = linkedScenarioName(conceptText`a publisher should not be able to untrack the initial page`);
+const name = linkedScenarioName(conceptText`a publisher should not be able to untrack the ${conceptLink(initialPage.id, "initial page")}`);
 
-const description = linkedScenarioDescription(conceptText`Select the bundle's starting page and inspect tracking actions. Meadow should prevent
+const description = linkedScenarioDescription(conceptText`Select the bundle's ${conceptLink(startingSelection.id, "starting page")} and inspect tracking actions. Meadow should prevent
 untracking the page that anchors the bundle.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: initial page untrack is grayed out.` },
-  compareRegularTrackedPage: { type: 'test', text: conceptText`Compare a regular tracked page.` },
-  rightClickNonInitialTrackedPageUntrack: { type: 'test', text: conceptText`Right-click a non-initial tracked page — Untrack should be enabled` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(initialPage.id, "Initial page")} untrack is grayed out.` },
+  compareRegularTrackedPage: { type: 'test', text: conceptText`Compare a regular ${conceptLink(tracking.id, "tracked page")}.` },
+  rightClickNonInitialTrackedPageUntrack: { type: 'test', text: conceptText`Right-click a non-initial ${conceptLink(tracking.id, "tracked page")} — Untrack should be enabled.` },
 });
 const areas = scenarioAreas([bundleCuration]);
 test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa96a5b-e698-4f24-b93f-756e0f05bea5' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
@@ -51,7 +51,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa96a5b-e69
     // Right-click the initial page — Untrack should be visible but disabled
     await sourceCommand(() => editor.rightClickRow(exampleBundleInitialPageTitle));
     await sourceCommand(() => editor.expectContextMenuItemDisabled("Untrack"));
-    await sourceCommand(() => checkpoint("initial page untrack is grayed out", { keyFrames: [initialPage] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(initialPage.id, "initial page")} untrack is grayed out`, { keyFrames: [initialPage] }));
     return { editor };
   });
 
@@ -62,7 +62,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '4fa96a5b-e69
   await test.step(sections.steps.rightClickNonInitialTrackedPageUntrack, async () => {
     await sourceCommand(() => editor.rightClickRow("Cognitive Biases"));
     await sourceCommand(() => editor.expectContextMenuItemEnabled("Untrack"));
-    await sourceCommand(() => checkpoint("non-initial page untrack is enabled"));
+    await sourceCommand(() => checkpoint(conceptText`non-${conceptLink(initialPage.id, "initial page")} untrack is enabled`));
   });
 
   void exampleBundle;

@@ -25,15 +25,15 @@ import {
 test.use({ bundleMode: 'single-file' });
 test.use({ executionSurface: 'browser' });
 
-const name = linkedScenarioName(conceptText`Web App tag pages regenerate from Customization and connect their source pages`);
+const name = linkedScenarioName(conceptText`Web App ${conceptLink(tagPageGeneration.id, "tag pages")} regenerate from ${conceptLink(customize.id, "Customization")} and connect their source pages`);
 const description = linkedScenarioDescription(conceptText`Turn ${conceptLink(tagPageGeneration.id, 'Tag Page Generation')} off and back on in Customization.
 Tag text should become navigable links again, leading to a page in the ${conceptLink(generatedPagesDirectory.id, 'Generated Pages Directory')}
 whose backlinks connect both source pages.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Open a tracked source page containing a tag shared by two pages, then open Customization.` },
-  disableTags: { type: 'test', text: conceptText`Disable Tags. The source page should retain its tag text without a generated tag link.` },
+  setup: { type: 'setup', text: conceptText`Open a tracked source page containing a tag shared by two pages, then open ${conceptLink(customize.id, "Customization")}.` },
+  disableTags: { type: 'test', text: conceptText`Disable Tags. The source page should retain its tag text without a ${conceptLink(bundleGeneration.id, "generated")} tag link.` },
   enableTags: { type: 'test', text: conceptText`Enable Tags again and follow the generated link into the ${conceptLink(generatedPagesDirectory.id, 'Generated Pages Directory')}. The tag page should link back to both source pages.` },
-  followBacklink: { type: 'test', text: conceptText`Follow the backlink to the other source page and verify that its tag leads to the same generated page.` },
+  followBacklink: { type: 'test', text: conceptText`Follow the backlink to the other source page and verify that its tag leads to the same ${conceptLink(bundleGeneration.id, "generated")} page.` },
 });
 const areas = scenarioAreas([bundleGeneration, bundleReview], { subAreas: [customize, tagPageGeneration] });
 const tag = 't018-shared-1';
@@ -55,7 +55,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '07a9d781-756
     await sourceCommand(() => modal.openCustomizeSidebar());
     const options = new CustomizeTab(page, expect).generationOptions;
     await sourceCommand(() => options.expectOptionsHeading());
-    await sourceCommand(() => checkpoint('shared-tag source page is open with Customization available'));
+    await sourceCommand(() => checkpoint(conceptText`shared-tag source page is open with ${conceptLink(customize.id, "Customization")} available`));
     return { generated, options };
   });
 
@@ -63,7 +63,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '07a9d781-756
     await sourceCommand(() => options.setTagsEnabled(false));
     await sourceCommand(() => generated.expectSingleHeading(firstSource));
     await sourceCommand(() => generated.expectTagTextWithoutLink(tag));
-    await sourceCommand(() => checkpoint('Tags disabled leaves source tag text without a generated link', { keyFrames: [customize] }));
+    await sourceCommand(() => checkpoint(conceptText`Tags disabled leaves source tag text without a ${conceptLink(bundleGeneration.id, "generated")} link`, { keyFrames: [customize] }));
   });
 
   await test.step(sections.steps.enableTags, async () => {
@@ -75,14 +75,14 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '07a9d781-756
     expect(new URL(tagUrl).pathname).toMatch(/\/_mw_gen\/tagpages\/tag--t018-shared-1\.html$/);
     await sourceCommand(() => generated.expectBacklink(firstSource));
     await sourceCommand(() => generated.expectBacklink(secondSource));
-    await sourceCommand(() => checkpoint('generated tag page is under _mw_gen and links back to both source pages', { keyFrames: [tagPageGeneration, generatedPagesDirectory] }));
+    await sourceCommand(() => checkpoint(conceptText`generated ${conceptLink(tagPageGeneration.id, "tag page")} is under _mw_gen and links back to both source pages`, { keyFrames: [tagPageGeneration, generatedPagesDirectory] }));
   });
 
   await test.step(sections.steps.followBacklink, async () => {
     await sourceCommand(() => generated.clickPageLink(secondSource));
     await sourceCommand(() => generated.expectSingleHeading(secondSource));
     await sourceCommand(() => generated.expectTagLink(tag, `../${tagRoute}`));
-    await sourceCommand(() => checkpoint('the other source page links to the same generated tag page', { keyFrames: [tagPageGeneration] }));
+    await sourceCommand(() => checkpoint(conceptText`the other source page links to the same generated ${conceptLink(tagPageGeneration.id, "tag page")}`, { keyFrames: [tagPageGeneration] }));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());

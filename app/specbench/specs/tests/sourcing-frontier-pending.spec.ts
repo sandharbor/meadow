@@ -2,16 +2,16 @@
 import { test, expect } from '../src/run/test-fixtures.js';
 import { Workflows } from '../src/run/workflows.js';
 import { BundleEditorPage, FilterPanelComponent } from '../src/run/pages/index.js';
-import { pageIdentityPanel, changesTray, scenarioSections, frontier, frontierPendingSources, frontierDismissal, frontierLiveDiscovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../concepts/index.js';
+import { conceptLink, pageIdentityPanel, changesTray, scenarioSections, frontier, frontierPendingSources, frontierDismissal, frontierLiveDiscovery, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundleSourcing, sourceReviewWorkspace } from '../../../concepts/index.js';
 
 test.use({ bundleMode: 'single-file' });
 
-const name = linkedScenarioName(conceptText`newer source changes pause sourcing frontier discovery until the reviewed capture is updated`);
+const name = linkedScenarioName(conceptText`newer source changes pause sourcing ${conceptLink(frontier.id, "frontier")} discovery until the reviewed capture is updated`);
 
-const description = linkedScenarioDescription(conceptText`Frontier discovery uses the reviewed core capture. Newer source links remain unavailable until an explicit update.`);
+const description = linkedScenarioDescription(conceptText`${conceptLink(frontier.id, "Frontier")} discovery uses the reviewed core capture. Newer source links remain unavailable until an explicit update.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Establish the starting state: frontier exploration uses the current reviewed capture.` },
-  verifyScenarioNewerLiveLinksCannotBe: { type: 'test', text: conceptText`Verify the scenario: newer live links cannot be combined with the existing capture.` },
+  setup: { type: 'setup', text: conceptText`${conceptLink(frontier.id, "Frontier")} exploration uses the current reviewed capture.` },
+  verifyScenarioNewerLiveLinksCannotBe: { type: 'test', text: conceptText`Check that ${conceptLink(frontierPendingSources.id, "newer live links")} cannot be combined with the existing capture.` },
 });
 const areas = scenarioAreas([bundleSourcing], { subAreas: [sourceReviewWorkspace] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '334554e6-7b1c-4ae2-bcc1-3710e807b936' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand, page, sourceChanges, checkpoint, skipMeadowHomeStateCheck }) => {
@@ -23,7 +23,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '334554e6-7b1
     await sourceCommand(() => review.open());
     await sourceCommand(() => filters.enableFilter('Frontier'));
     await sourceCommand(() => editor.expectGraphNodePresent('file:t016 ---- level 5.md'));
-    await sourceCommand(() => checkpoint('frontier exploration uses the current reviewed capture', { keyFrames: [frontier, frontierLiveDiscovery] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(frontier.id, "frontier")} exploration uses the current reviewed capture`, { keyFrames: [frontier, frontierLiveDiscovery] }));
     return { editor, review, filters };
   });
 
@@ -33,17 +33,17 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '334554e6-7b1
     const notice = page.getByText('Update sources to explore the frontier of the newer material. Your reviewed capture has been kept.', { exact: true });
     await sourceCommand(() => expect(notice).toBeVisible());
     await sourceCommand(() => editor.expectGraphNodeNotPresent('file:t016 ---- level 5.md'));
-    await sourceCommand(() => checkpoint('newer live links cannot be combined with the existing capture', { keyFrames: [frontierPendingSources] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(frontierPendingSources.id, "newer live links")} cannot be combined with the existing capture`, { keyFrames: [frontierPendingSources] }));
     await sourceCommand(() => filters.disableFilter('Frontier'));
     await sourceCommand(() => expect(notice).not.toBeVisible());
-    await sourceCommand(() => checkpoint('disabling exploration preserves the pending capture', { keyFrames: [frontierDismissal] }));
+    await sourceCommand(() => checkpoint(conceptText`disabling exploration preserves the ${conceptLink(frontierPendingSources.id, "pending capture")}`, { keyFrames: [frontierDismissal] }));
     await sourceCommand(() => review.checkAgain());
     await sourceCommand(() => review.confirmSuggestedIdentities());
     await sourceCommand(() => review.continueToGraph());
     await sourceCommand(() => filters.enableFilter('Frontier'));
     await sourceCommand(() => editor.expectGraphNodePresent('file:t016 ---- level 5.md'));
     await sourceCommand(() => expect(notice).not.toBeVisible());
-    await sourceCommand(() => checkpoint('explicit capture and identity confirmation restore frontier exploration'));
+    await sourceCommand(() => checkpoint(conceptText`explicit capture and identity confirmation restore ${conceptLink(frontier.id, "frontier")} exploration`));
   });
 
   await sourceCommand(() => skipMeadowHomeStateCheck());
