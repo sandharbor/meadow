@@ -17,9 +17,9 @@ limitations under the License.
 /* global alert, confirm */
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../../../../shared/utils/apiClient';
-import { HookType, HookMetadata } from '../../../../../../../contracts/types/areas/bundle/generation/hooks';
+import { HookType, HookMetadata } from '../../../../../../../contracts/types/shared/hooks/hooks';
 import { logger } from '../../../../shared/utils/logger';
-import FloatingCodeEditor from './FloatingCodeEditor';
+import FloatingCodeEditor from '../../../../shared/components/FloatingCodeEditor';
 import { useLinkedSurface } from '../../../../shared/places/placeContext.js';
 
 interface HooksPanelProps {

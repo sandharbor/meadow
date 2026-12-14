@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import path from 'path';
 import { marked } from 'marked';
 import type { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
@@ -28,14 +29,13 @@ import {
   calculateRelativePath,
   getMdContent,
   linkTextToLinkInfo,
-  normalizePageTitle,
 } from './shared.js';
 import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
 import type { RenderContentCache } from './types.js';
 import { inlineFootnotesToReferences, replaceOutsideCode, splitMarkdownBlocks } from './markdown.js';
 import { findHeading, noteHeadings, styleBlockIds } from './pageAnchors.js';
 import { markdownLinks, SPACED_DESTINATION_LINK, withInternalLinks } from './markedLinks.js';
-import { HooksLoader } from '../utils/hooksLoader.js';
+import { HooksLoader } from '../../../../shared/utils/hooksLoader.js';
 import { replaceSrsCardsWithCustomElements } from '../render-source/srsMarkdown.js';
 
 /**

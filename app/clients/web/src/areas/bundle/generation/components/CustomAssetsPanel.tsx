@@ -19,7 +19,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { apiRequest } from '../../../../shared/utils/apiClient';
 import { CustomAssetType } from '../../../../../../../contracts/types/areas/bundle/generation/customAssets';
 import { logger } from '../../../../shared/utils/logger';
-import FloatingCodeEditor from './FloatingCodeEditor';
+import FloatingCodeEditor from '../../../../shared/components/FloatingCodeEditor';
 import { useLinkedSurface } from '../../../../shared/places/placeContext.js';
 
 interface CustomAssetsPanelProps {

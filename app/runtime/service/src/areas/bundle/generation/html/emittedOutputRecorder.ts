@@ -16,9 +16,8 @@ interface Claim {
 
 /**
  * Records which source-backed node wrote each generated file, at the moment
- * it is written. A later write to the same path replaces the claim, so legacy
- * route collisions report their actual final writer. Repeated identical
- * claims are idempotent; files nobody claims remain unowned.
+ * it is written. Repeated identical claims are idempotent.
+ * Placement checks page destinations before the first write.
  */
 export class EmittedOutputRecorder {
   private readonly claims = new Map<string, Claim>();

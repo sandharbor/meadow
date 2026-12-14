@@ -45,8 +45,13 @@ describe('emitted output ownership', () => {
     expect(emission.includedBundleNodeIds).toEqual(['456175f97e4d', '8be9eee5814d']);
   });
 
-  it('assigns a legacy route collision to the page that actually wrote the file', async () => {
+  it('preserves the last output when native HTML and Markdown claim the same page', async () => {
     const bundlePath = setUp('minimal-bundle', 'collision-ownership');
+    const outputDirectory = getGeneratedBundleTestOutputDirectory(bundlePath);
+    await generateHtmlForBundle(bundlePath, { preview: true, outputDirectory });
+    const page = path.join(outputDirectory, 'another page.html');
+    const prior = fs.readFileSync(page);
+    const index = routeIndex(outputDirectory);
     const content = path.join(bundlePath, 'raw', 'tracked_page_content');
     fs.writeFileSync(path.join(content, 'another page.html'), '<html><head><title>Native</title></head><body><main>Native</main></body></html>');
     fs.writeFileSync(path.join(content, 'main page.md'), '# Main Page\n\n- [[child page]]\n- [[another page]]\n- [native](another%20page.html)\n');
@@ -54,16 +59,9 @@ describe('emitted output ownership', () => {
       path.join(bundlePath, 'config', 'bundle_node_config.yaml'),
       '  - bundleNodeName: another page\n    bundleNodeKind: file\n    fileType: html\n    bundleNodeId: aaaabbbbcccc\n    listType: whitelist\n',
     );
-    const outputDirectory = getGeneratedBundleTestOutputDirectory(bundlePath);
-    const emission = await generateHtmlForBundle(bundlePath, { preview: true, outputDirectory });
-
-    expect(emission.includedBundleNodeIds).toContain('aaaabbbbcccc');
-    // Native HTML is written before Markdown, so the Markdown page is the final writer.
-    expect(fs.readFileSync(path.join(outputDirectory, 'another page.html'), 'utf8')).toContain('Another Page');
-    expect(emission.owners.filter(owner => owner.path === 'another page.html')).toEqual([
-      { path: 'another page.html', bundleNodeId: '5cc1ecd75517', role: 'page' },
-    ]);
-    expect(routeIndex(outputDirectory).routesByBundleNodeId['5cc1ecd75517']).toBe('another page.html');
-    expect(routeIndex(outputDirectory).routesByBundleNodeId.aaaabbbbcccc).toBeUndefined();
+    await expect(generateHtmlForBundle(bundlePath, { preview: true, outputDirectory }))
+      .rejects.toThrow('another page.html ← another page.html, another page.md');
+    expect(fs.readFileSync(page)).toEqual(prior);
+    expect(routeIndex(outputDirectory)).toEqual(index);
   });
 });

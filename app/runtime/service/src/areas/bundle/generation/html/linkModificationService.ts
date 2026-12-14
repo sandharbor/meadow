@@ -14,10 +14,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import path from 'path';
 import fs from 'fs';
 import type { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
-import { IMAGE_SIZE_PATTERN, linkTextToLinkInfo, normalizePageTitle, calculateRelativePath, escapeHtmlAttribute, readLinkedNote, copyBundleAsset } from './shared.js';
+import { IMAGE_SIZE_PATTERN, linkTextToLinkInfo, calculateRelativePath, escapeHtmlAttribute, readLinkedNote, copyBundleAsset } from './shared.js';
 import type { LinkInfo, PageNameToPage, RenderContentCache } from './types.js';
 import { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import type { LinkResolvedInfo } from '../../../../../../../contracts/types/shared/bundle-graph/IBundleNode.js';
@@ -27,7 +28,7 @@ import { IMAGE_FILE_TYPES, MEDIA_FILE_TYPES } from './constants.js';
 import { mediaFrameHtml } from './mediaPresentation.js';
 import { isStandaloneMediaFileType, renderedPageFilename } from '../../../../../../../shared_code/utils/fileTypeUtils.js';
 import { pageLinkFragment } from './pageAnchors.js';
-import type { BundleRouteTable } from './bundleRoutePlanner.js';
+import type { BundleRouteTable } from '../../../../../../../contracts/types/areas/bundle/shared-placement-generation/placementPlan.js';
 import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
 
 const TRAILING_HTML_EXT_PATTERN = /\.html$/i;

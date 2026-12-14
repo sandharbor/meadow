@@ -52,7 +52,7 @@ export const hooks = define({
   parentId: id.customize,
   subAreas: [{ areaId: id.bundleGeneration, order: 1 }],
   definition: text`Configured transformations that customize source processing and generated page output.`,
-  mechanics: [text`Global and bundle-level hooks can transform titles, Markdown, and other generation inputs.`],
+  mechanics: [text`Global and bundle-level hooks customize output. ${link(id.bundlePlacement, "Placement")} applies page-title normalization. Generation processes Markdown and rendered HTML.`],
   interplay: text`Hooks extend ${link(id.htmlGeneration, "HTML Generation")} while remaining governed by the bundle configuration.`,
 });
 
@@ -77,7 +77,7 @@ export const generatedPagesDirectory = define({
     text`Source pages whose original paths occupy the reserved _mw_gen namespace are relocated beneath _mw_gen/sourcepages so generated and source pages can coexist.`,
     text`These paths are part of the browsable output and remain available when it is previewed, exported, or published.`,
   ],
-  interplay: text`${link(id.htmlGeneration, "HTML Generation")} plans routes in this directory. It is a general output-structure concept associated with ${link(id.tagPageGeneration, "Tag Page Generation")}.`,
+  interplay: text`${link(id.bundlePlacement, "Placement")} plans routes in this directory. It is a general output-structure concept associated with ${link(id.tagPageGeneration, "Tag Page Generation")}.`,
   implementationRoles: ["plan-routes"] as const,
 });
 
@@ -87,7 +87,7 @@ export const htmlGeneration = define({
   mechanics: [
     text`Audio, video, and images have dedicated media pages with breadcrumbs and backlinks. Embedded players offer Go to page in a media actions menu; image hover controls offer fullscreen and Go to page. Dedicated media pages, PDFs, and drawings offer fullscreen and download. Their source files remain available as assets, with format-qualified media page routes distinguishing same-title files.`,
     text`Curation distinguishes audio and video with colored node glyphs. Hovering a video captures a representative frame without playing sound.`,
-    text`It renders pages and assets, applies ${link(id.hooks, "Generation Hooks")}, and prepares output for preview or export.`,
+    text`It renders pages at the paths assigned by the ${link(id.placementPlan, "Placement Plan")}, writes assets, applies ${link(id.hooks, "Generation Hooks")}, and prepares output for preview or export.`,
     text`A bundle that adopts multi-source output places source pages and assets beneath sources/<canonical-name>/<relative-path>. One mapping governs rendered routes, backlinks, transclusions, navigation, exports, and generated formats; generated collection pages and internal assets retain their own namespaces. Existing single-source paths remain unchanged until adoption, and returning to one source keeps the adopted layout. Source-qualified links are rewritten to portable destinations in each format.`,
     text`The selected preview page becomes readable as soon as it renders, including after customization, while remaining pages continue rendering. Live preview reads do not install or save a partial version; the complete generated output is installed atomically.`,
   ],

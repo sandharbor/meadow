@@ -15,32 +15,19 @@ limitations under the License.
 */
 
 import path from 'path';
-import type { generatedPagesDirectory, ParticipatesIn } from '../../../../../../../concepts/index.js';
-import { BundleConfigPaths } from '../../../../../../../shared_code/paths/bundleConfigPaths.js';
-import type { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
-import type { FileBundleNodeConfig, BundleNodeConfig, BundleNodeId } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
-import { renderedPageFilename } from '../../../../../../../shared_code/utils/fileTypeUtils.js';
-import { normalizePageTitle } from './shared.js';
-import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
-import { sourceOutputDirectory } from '../../../../../../../shared_code/utils/bundleSourceUtils.js';
+import type { generatedPagesDirectory, placementPlan, ParticipatesIn } from '../../../../../../concepts/index.js';
+import { BundleConfigPaths } from '../../../../../../shared_code/paths/bundleConfigPaths.js';
+import type { BundleConfig } from '../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
+import type { FileBundleNodeConfig, BundleNodeConfig, BundleNodeId } from '../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
+import { canonicalPageFilename, renderedPageFilename } from '../../../../../../shared_code/utils/fileTypeUtils.js';
+import { normalizePageTitle } from './normalizePageTitle.js';
+import { sourceOutputDirectory } from '../../../../../../shared_code/utils/bundleSourceUtils.js';
+import type { PlacementPlan } from '../../../../../../contracts/types/areas/bundle/shared-placement-generation/placementPlan.js';
 
-export type BundleRouteTable = ReadonlyMap<BundleNodeId, string>;
-
-export type GeneratedPagesDirectoryMeadowConceptParticipations = [
+export type PlacementMeadowConceptParticipations = [
   ParticipatesIn<typeof generatedPagesDirectory, 'plan-routes', typeof planBundleRoutes>,
+  ParticipatesIn<typeof placementPlan, 'plan-pages', typeof planBundleRoutes>,
 ];
-
-export interface PreferredRouteCollision {
-  preferredRoute: string;
-  bundleNodeIds: BundleNodeId[];
-  plannedRoutes: string[];
-}
-
-export interface BundleRoutePlan {
-  folderDerived: boolean;
-  routes: BundleRouteTable;
-  collisions: PreferredRouteCollision[];
-}
 
 const canonicalRoute = (route: string): string => route.normalize('NFC').toLocaleLowerCase('en-US');
 const posixJoin = (...parts: string[]): string => path.posix.join(...parts.filter(Boolean));
@@ -108,9 +95,9 @@ export function planBundleRoutes(
   bundleConfig: BundleConfig,
   bundleSlug?: string,
   normalizedTitleCache?: Map<string, string>,
-): BundleRoutePlan {
+): PlacementPlan {
   const entry = bundleConfig.entryBundleNodeId
-    ? getBundleNodeConfigIndex(configs).byId.get(bundleConfig.entryBundleNodeId)
+    ? configs.find(config => config.bundleNodeId === bundleConfig.entryBundleNodeId)
     : undefined;
   if (!entry) throw new Error('Cannot plan routes: entryBundleNodeId does not resolve');
   const configuredSourceIds = bundleConfig.sources
@@ -131,28 +118,12 @@ export function planBundleRoutes(
     }
   }
 
-  // Preserve the long-standing page-derived routing behavior, including
-  // duplicate preferred source routes. The reserved namespace makes the new
-  // generated routes collision-safe without changing how existing pages win
-  // same-path collisions during generation.
   if (!folderDerived && !bundleConfig.sourceOutputLayout) {
-    return {
-      folderDerived: false,
-      routes: new Map(rendered.map(config => [config.bundleNodeId, preferred.get(config.bundleNodeId)!])),
-      collisions: [],
-    };
+    return validatePlacement(rendered, preferred, folderDerived);
   }
 
   const routes = new Map<BundleNodeId, string>();
   const occupied = new Set<string>();
-  const preferredOwners = new Map<string, BundleNodeConfig[]>();
-  for (const config of rendered) {
-    const route = preferred.get(config.bundleNodeId);
-    if (!route) continue;
-    const owners = preferredOwners.get(canonicalRoute(route)) ?? [];
-    owners.push(config);
-    preferredOwners.set(canonicalRoute(route), owners);
-  }
 
   if (folderDerived) {
     routes.set(entry.bundleNodeId, 'index.html');
@@ -184,24 +155,44 @@ export function planBundleRoutes(
     occupied.add(canonicalRoute(route));
   }
 
-  if (routes.size !== new Set([...routes.values()].map(canonicalRoute)).size) {
-    throw new Error('Route planning failed: generated routes do not have one-to-one ownership');
-  }
-
-  const collisions = [...preferredOwners.values()]
-    .filter(owners => owners.length > 1)
-    .map(owners => ({
-      preferredRoute: preferred.get(owners[0].bundleNodeId)!,
-      bundleNodeIds: owners.map(owner => owner.bundleNodeId),
-      plannedRoutes: owners.map(owner => routes.get(owner.bundleNodeId)!),
-    }))
-    .sort((left, right) => left.preferredRoute.localeCompare(right.preferredRoute));
-
-  return { folderDerived, routes, collisions };
+  return validatePlacement(rendered, routes, folderDerived);
 }
 
-export function routeForBundleNode(config: BundleNodeConfig, routeTable: BundleRouteTable): string {
-  const route = routeTable.get(config.bundleNodeId);
-  if (!route) throw new Error(`No generated route planned for bundle node ${config.bundleNodeId}`);
-  return route;
+function sourceLabel(node: BundleNodeConfig): string {
+  const name = node.bundleNodeKind === 'file'
+    ? canonicalPageFilename(node.bundleNodeName, node.fileType)
+    : node.bundleNodeName;
+  return posixJoin(node.sourceId ?? '', node.sourceGraphSubdirectory ?? '', name);
+}
+
+class PlacementConflict extends Error {
+  constructor(readonly conflicts: { route: string; sources: string[] }[]) {
+    const details = conflicts.map(({ route, sources }) => `${route} ← ${sources.join(', ')}`).join('\n');
+    super(`Placement conflict. Multiple pages would write the same file:\n${details}\nChange the Page Title hook or untrack a conflicting page, then generate again.`);
+  }
+}
+
+function validatePlacement(
+  rendered: BundleNodeConfig[],
+  routes: Map<BundleNodeId, string>,
+  folderDerived: boolean,
+): PlacementPlan {
+  const owners = new Map<string, BundleNodeConfig[]>();
+  for (const node of rendered) {
+    const route = routes.get(node.bundleNodeId);
+    if (!route) throw new Error(`Missing placement for ${node.bundleNodeId}`);
+    const key = canonicalRoute(route);
+    const group = owners.get(key);
+    if (group) group.push(node);
+    else owners.set(key, [node]);
+  }
+  const conflicts = [...owners.values()]
+    .filter(group => group.length > 1)
+    .map(group => ({
+      route: group.map(node => routes.get(node.bundleNodeId)!).sort()[0],
+      sources: group.map(sourceLabel).sort(),
+    }))
+    .sort((a, b) => a.route.localeCompare(b.route));
+  if (conflicts.length) throw new PlacementConflict(conflicts);
+  return { folderDerived, routes };
 }

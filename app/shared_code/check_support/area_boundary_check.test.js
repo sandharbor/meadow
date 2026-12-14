@@ -349,3 +349,20 @@ for (const [providerSurface, hostSurface, permitted] of [
     else assert.ok(violations.some(item => item.message.includes('Private bundle/sharing import')));
   });
 }
+
+test('only Placement and Generation consume the placement plan', t => {
+  const f = contractFixture(t);
+  const plan = f.write('contracts/types/areas/bundle/shared-placement-generation/plan.ts', 'export type Plan = string;');
+  for (const area of ['placement', 'generation']) {
+    f.caller(`runtime/service/src/areas/bundle/${area}/consumer.ts`, "import type { Plan } from 'CONTRACT';", plan);
+  }
+  assert.deepEqual(f.check(), []);
+  f.caller('runtime/service/src/areas/bundle/review/consumer.ts', "import type { Plan } from 'CONTRACT';", plan);
+  assert.match(f.messages(), /Private bundle\/shared-placement-generation contract/);
+});
+
+test('a restricted contract folder grants no implementation caller rights', t => {
+  const f = fixture(t);
+  f.caller('export const invalid = true;', 'areas/bundle/shared-placement-generation');
+  assert.match(f.messages(), /Unknown app area/);
+});

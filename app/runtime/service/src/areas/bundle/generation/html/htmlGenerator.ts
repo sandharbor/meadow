@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -56,7 +57,6 @@ import {
   altTextAndSize,
   copyBundleAsset,
   readLinkedNote,
-  normalizePageTitle,
   getMdContent,
   anchorNameFor,
   linkTextToLinkInfo,
@@ -76,7 +76,7 @@ import type { LinkResolvedInfo } from '../../../../../../../contracts/types/shar
 import { mediaFrameHtml } from './mediaPresentation.js';
 import { IMAGE_FILE_TYPES, KNOWN_FILE_TYPES, MEDIA_FILE_TYPES } from './constants.js';
 import { encodePathForUrl } from '../../../../../../../shared_code/utils/urlUtils.js';
-import { HooksLoader } from '../utils/hooksLoader.js';
+import { HooksLoader } from '../../../../shared/utils/hooksLoader.js';
 import { frontmatterAsDict, inlineFootnotesToReferences, replaceInProse, replaceOutsideCode, splitMarkdownBlocks } from './markdown.js';
 import { blankOutCode } from './markdownCode.js';
 import { HeldEmbeds, renderTransclusionToHtml } from './transclusion.js';

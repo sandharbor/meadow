@@ -1,6 +1,6 @@
 /* Copyright 2026 Sand Harbor Software, LLC. Licensed under the Apache License, Version 2.0. */
 
-export const boundaryAreaOrder = ['bundle/sourcing', 'bundle/curation', 'bundle/generation', 'bundle/review', 'bundle/sharing'] as const;
+export const boundaryAreaOrder = ['bundle/sourcing', 'bundle/curation', 'bundle/placement', 'bundle/generation', 'bundle/review', 'bundle/sharing'] as const;
 
 interface BoundaryOrderEntry {
   areaIds: readonly string[];

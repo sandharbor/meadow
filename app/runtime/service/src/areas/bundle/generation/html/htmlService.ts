@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { generationQueryNormalizedPageTitle as normalizePageTitle, generationQueryPlacementPlan as planBundleRoutes } from '../../placement/exported.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -31,7 +32,7 @@ import {
   CollectedSrsCard,
 } from './htmlGenerator.js';
 import { buildExcalidrawClientEmbeddedFileData, buildExcalidrawClientLinkData, copyExcalidrawEmbeddedFiles } from './linkModificationService.js';
-import { calculateRelativePath, ensureDirectoryExists, normalizePageTitle } from './shared.js';
+import { calculateRelativePath, ensureDirectoryExists } from './shared.js';
 import { getBundleNodeConfigIndex } from './bundleNodeConfigIndex.js';
 import {
   FolderNavigationPage,
@@ -120,7 +121,7 @@ import {
   SOURCES_EXPORT_ASSETS_DIRECTORY,
   SPACED_REPETITION_ASSETS_DIRECTORY,
 } from '../customizationAssets.js';
-import { planBundleRoutes, routeForBundleNode } from './bundleRoutePlanner.js';
+import { routeForBundleNode } from './routeForBundleNode.js';
 import { canonicalPageFilename, isImageFileType, isStandaloneMediaFileType } from '../../../../../../../shared_code/utils/fileTypeUtils.js';
 import { sourceFilenameIn } from '../../../../shared/bundle-node/sourceFileNames.js';
 import { rewriteNativeHtmlUrls } from './nativeHtml.js';

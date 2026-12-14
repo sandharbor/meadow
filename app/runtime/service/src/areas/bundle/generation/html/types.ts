@@ -16,7 +16,7 @@ limitations under the License.
 
 import { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
 import type { EncodedBundleNodeKey } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeKey.js';
-import type { BundleRouteTable } from './bundleRoutePlanner.js';
+import type { BundleRouteTable } from '../../../../../../../contracts/types/areas/bundle/shared-placement-generation/placementPlan.js';
 export { makeBundleNodeKey, bundleNodeConfigToKey } from '../../../../shared/bundle-node/nodeKeys.js';
 
 export interface RenderContentCache {

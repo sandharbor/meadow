@@ -5,7 +5,7 @@
  *
  * Prefer durable data produced by one area and consumed by the next.
  * Keep cross-area calls few and purposeful. Preserve the usual flow:
- * sourcing → curation → generation → review → sharing.
+ * sourcing → curation → placement → generation → review → sharing.
  *
  * Export capabilities and contracts, not implementation conveniences.
  */

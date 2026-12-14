@@ -16,7 +16,7 @@ limitations under the License.
 
 import { describe, expect, it } from 'vitest';
 import type { BundleNodeConfig, BundleNodeId } from '../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
-import { planBundleRoutes } from '../../../../src/areas/bundle/generation/html/bundleRoutePlanner.js';
+import { planBundleRoutes } from '../../../../src/areas/bundle/placement/bundleRoutePlanner.js';
 
 const id = (value: string) => value as BundleNodeId;
 
@@ -39,15 +39,19 @@ describe('bundle route planning', () => {
     expect(new Set([...plan.routes.values()].map(route => route.toLowerCase())).size).toBe(plan.routes.size);
   });
 
-  it('leaves page-derived preferred routes and existing same-path behavior unchanged', () => {
+  it('rejects unresolved destinations after title normalization in either input order', () => {
     const entry = { bundleNodeKind: 'file', bundleNodeId: id('eeeeee000000'), bundleNodeName: 'Entry', sourceGraphSubdirectory: 'Notes', fileType: 'md', listType: 'whitelist' } as const;
     const duplicateA = { bundleNodeKind: 'file', bundleNodeId: id('aaaaaa000000'), bundleNodeName: 'Same', sourceGraphSubdirectory: '', fileType: 'md', listType: 'whitelist' } as const;
     const duplicateB = { bundleNodeKind: 'file', bundleNodeId: id('bbbbbb000000'), bundleNodeName: 'Same', sourceGraphSubdirectory: '', fileType: 'md', listType: 'whitelist' } as const;
-    const plan = planBundleRoutes([entry, duplicateA, duplicateB], { entryBundleNodeId: entry.bundleNodeId });
-    expect(plan.folderDerived).toBe(false);
+    const titles = new Map([['Same', 'Same'], ['Other', 'same']]);
+    const other = { ...duplicateB, bundleNodeName: 'Other' };
+    for (const pages of [[duplicateA, other], [other, duplicateA]]) {
+      expect(() => planBundleRoutes([entry, ...pages], { entryBundleNodeId: entry.bundleNodeId }, undefined, titles))
+        .toThrow('Same.html ← Other.md, Same.md');
+    }
+    const plan = planBundleRoutes([entry, duplicateA, other], { entryBundleNodeId: entry.bundleNodeId });
     expect(plan.routes.get(entry.bundleNodeId)).toBe('Notes/Entry.html');
-    expect(plan.routes.get(duplicateA.bundleNodeId)).toBe('Same.html');
-    expect(plan.routes.get(duplicateB.bundleNodeId)).toBe('Same.html');
+    expect(plan.routes.get(other.bundleNodeId)).toBe('Other.html');
   });
 
   it('uses format-qualified page routes for SVG documents', () => {

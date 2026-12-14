@@ -31,6 +31,19 @@ export class PreviewPublishModal {
   // Locators — define each UI concept once
   // ---------------------------------------------------------------------------
 
+  private get placementAlert() {
+    return this.page.getByRole("alert").filter({ hasText: "Placement conflict" });
+  }
+
+  async expectPlacementConflict(destination: string, sources: string[]) {
+    await this.expect(this.placementAlert).toContainText(destination);
+    for (const source of sources) await this.expect(this.placementAlert).toContainText(source);
+  }
+
+  async expectPlacementConflictCleared() {
+    await this.expect(this.placementAlert).toBeHidden();
+  }
+
   private get bundlePreviewTab() {
     return this.page.locator("button", { hasText: "Bundle Preview" });
   }

@@ -33,6 +33,8 @@ export * from "./bundle/sourcing/concepts.js";
 export * from "./bundle/sourcing/proposedReview.js";
 export * from "./bundle/sourcing/sourceChanges.js";
 export * from "./bundle/curation/concepts.js";
+export * from "./bundle/pipeline.js";
+export * from "./bundle/placement/concepts.js";
 export * from "./bundle/generation/concepts.js";
 export * from "./bundle/review/concepts.js";
 export * from "./bundle/sharing/concepts.js";
@@ -50,6 +52,8 @@ import { sourcingConcepts } from "./bundle/sourcing/concepts.js";
 import { sourceChangeTypeConcepts } from "./bundle/sourcing/sourceChanges.js";
 import { proposedSourceReviewConcepts } from "./bundle/sourcing/proposedReview.js";
 import { curationConcepts } from "./bundle/curation/concepts.js";
+import { pipeline, sink } from "./bundle/pipeline.js";
+import { placementConcepts } from "./bundle/placement/concepts.js";
 import { generationConcepts } from "./bundle/generation/concepts.js";
 import { reviewConcepts } from "./bundle/review/concepts.js";
 import { sharingConcepts } from "./bundle/sharing/concepts.js";
@@ -68,6 +72,8 @@ export const acceptanceConcepts = [
   ...proposedSourceReviewConcepts,
   ...sourceChangeTypeConcepts,
   ...curationConcepts,
+  pipeline, sink,
+  ...placementConcepts,
   ...generationConcepts,
   ...reviewConcepts,
   ...sharingConcepts,

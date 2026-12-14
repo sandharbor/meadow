@@ -4,11 +4,12 @@ import path from 'node:path';
 // Closed vocabulary: creating a folder must not silently authorize a new caller.
 export const AREA_CALLERS = new Map([
   ['bundles', 'bundles'], ['bundle/sourcing', 'sourcing'], ['bundle/curation', 'curation'],
-  ['bundle/generation', 'generation'], ['bundle/review', 'review'], ['bundle/sharing', 'sharing'],
+  ['bundle/placement', 'placement'], ['bundle/generation', 'generation'], ['bundle/review', 'review'], ['bundle/sharing', 'sharing'],
   ['bundle/shared-sourcing-curation', 'sharedSourcingCuration'],
 ]);
 
 export const RESTRICTED_AREA_CONSUMERS = new Map([
+  ['bundle/shared-placement-generation', new Set(['bundle/placement', 'bundle/generation', 'bundle/shared-placement-generation'])],
   ['bundle/shared-sourcing-curation', new Set(['bundle/sourcing', 'bundle/curation', 'bundle/shared-sourcing-curation'])],
 ]);
 export function mayConsumeAreaContract(consumerArea, contractArea) {
@@ -40,10 +41,10 @@ export const INTERFACE_GUIDANCE = `This area's deliberately narrow public interf
 
 Prefer durable data produced by one area and consumed by the next.
 Keep cross-area calls few and purposeful. Preserve the usual flow:
-sourcing → curation → generation → review → sharing.
+sourcing → curation → placement → generation → review → sharing.
 
 Export capabilities and contracts, not implementation conveniences.`;
-export const WIDTH_MESSAGE = 'Please consider whether this interface is getting too wide for its app area. Keep areas isolated, prefer leaving durable data for the next area over back-and-forth calls, and preserve sourcing → curation → generation → review → sharing. Split responsibilities instead of raising the limit.';
+export const WIDTH_MESSAGE = 'Please consider whether this interface is getting too wide for its app area. Keep areas isolated, prefer leaving durable data for the next area over back-and-forth calls, and preserve sourcing → curation → placement → generation → review → sharing. Split responsibilities instead of raising the limit.';
 export function canonical(file) { return fs.existsSync(file) ? fs.realpathSync(file) : path.resolve(file); }
 export function inside(root, file) {
   const relative = path.relative(root, file);

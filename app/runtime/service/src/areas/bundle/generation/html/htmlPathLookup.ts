@@ -14,13 +14,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { generationQueryNormalizedPageTitle as normalizePageTitle, generationQueryPlacementPlan as planBundleRoutes } from '../../placement/exported.js';
 import fs from 'fs';
 import path from 'path';
 import { BundleConfigPaths } from '../../../../../../../shared_code/paths/bundleConfigPaths.js';
 import { parseBundleNodeConfig } from '../../../../../../../shared_code/utils/bundleNodeConfigUtils.js';
 import { renderedPageFilename } from '../../../../../../../shared_code/utils/fileTypeUtils.js';
-import { planBundleRoutes, routeForBundleNode } from './bundleRoutePlanner.js';
-import { normalizePageTitle } from './shared.js';
+import { routeForBundleNode } from './routeForBundleNode.js';
 import { loadBundleConfig } from '../../../../shared/utils/bundleConfigUtils.js';
 import { logger } from '../../../../shared/utils/logging/backendLoggingUtils.js';
 import { getBundleDirectory } from '../../../../shared/bundle-config/bundleConfigPaths.js';

@@ -3,7 +3,7 @@ import type { areaBoundaryMap, ParticipatesIn, MeadowDocument } from '../../../.
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
-import { appAreaSurfaces, ownership, publicName, AREA_CALLERS, canonical, inside } from '../../../../shared_code/check_support/area_boundary_policy.js';
+import { appAreaSurfaces, ownership, publicName, AREA_CALLERS, RESTRICTED_AREA_CONSUMERS, canonical, inside } from '../../../../shared_code/check_support/area_boundary_policy.js';
 
 export interface BoundaryEntry {
   id: string; name: string; category: 'api' | 'type' | 'data' | 'shared';
@@ -12,7 +12,7 @@ export interface BoundaryEntry {
   declaration: string; explanation: string; consumers: { file: string; line: number; area: string }[];
 }
 export interface BoundaryMap { entries: BoundaryEntry[]; scannedFiles: number; provenance: 'current-code' }
-const lifecycle = ['bundle/sourcing', 'bundle/curation', 'bundle/generation', 'bundle/review', 'bundle/sharing'];
+const lifecycle = ['bundle/sourcing', 'bundle/curation', 'bundle/placement', 'bundle/generation', 'bundle/review', 'bundle/sharing'];
 const excluded = new Set(['node_modules', 'dist', 'build', 'target', '.git', '_module', 'test', 'tests', '__tests__']);
 function sources(root: string, seen = new Set<string>()): string[] {
   if (!fs.existsSync(root) || seen.has(canonical(root))) return [];
@@ -24,13 +24,19 @@ function sources(root: string, seen = new Set<string>()): string[] {
       : /\.[cm]?tsx?$/.test(name) && !/\.(test|spec|d)\.ts$/.test(name) ? [canonical(file)] : [];
   });
 }
-const areasFor = (area: string) => area === 'bundle/shared-sourcing-curation' ? lifecycle.slice(0, 2) : lifecycle.includes(area) ? [area] : [];
+const areasFor = (area: string) => lifecycle.filter(id =>
+  id === area || RESTRICTED_AREA_CONSUMERS.get(area)?.has(id));
 
 /** Derive symbol use, including aliases and transitive shared type dependencies, from the current checkout. */
 export function readBoundaryMap(appRoot: string): BoundaryMap {
   appRoot = canonical(appRoot);
   const surfaces = appAreaSurfaces(appRoot);
   const roots = [...surfaces.implementationFamilies.flat(), ...surfaces.contractRoots, path.join(appRoot, 'shared_code')].map(canonical);
+  const isShared = (file: string) => {
+    const { area, root } = ownership(file, roots);
+    if (!area) return file.includes('/shared');
+    return !!root && surfaces.contractRoots.includes(root) && RESTRICTED_AREA_CONSUMERS.has(area);
+  };
   const files = [...new Set(roots.flatMap(root => sources(root)))];
   const program = ts.createProgram(files, { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.NodeNext,
     // The map follows authored imports, not globals supplied by whatever
@@ -82,7 +88,7 @@ export function readBoundaryMap(appRoot: string): BoundaryMap {
       }
     }
     const moduleSymbol = checker.getSymbolAtLocation(source);
-    if (owner.area || !source.fileName.includes('/shared') || !moduleSymbol) continue;
+    if (!isShared(source.fileName) || !moduleSymbol) continue;
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const symbol = exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       const declaration = symbol.declarations?.find(node => node.getSourceFile() === source);
@@ -109,7 +115,7 @@ export function readBoundaryMap(appRoot: string): BoundaryMap {
     dependencies.set(symbol, refs);
     for (const declaration of symbol.declarations ?? []) {
       const file = declaration.getSourceFile().fileName;
-      if (!parsedFiles.has(file) || !file.includes('/shared') || ownership(file, roots).area || ts.isSourceFile(declaration)) continue;
+      if (!parsedFiles.has(file) || !isShared(file) || ts.isSourceFile(declaration)) continue;
       const visit = (node: ts.Node) => { if (ts.isIdentifier(node)) { const ref = symbolOf(node); if (ref && ref !== symbol) refs.add(ref); } ts.forEachChild(node, visit); };
       visit(declaration);
     }
@@ -119,7 +125,7 @@ export function readBoundaryMap(appRoot: string): BoundaryMap {
   for (const source of parsed) {
     const owner = ownership(source.fileName, roots);
     const participant = owner.area ?? (owner.caller === 'appShell' ? 'appShell' : undefined);
-    if (!participant) continue;
+    if (!participant || isShared(source.fileName) && owner.area) continue;
     const mark = (symbol: ts.Symbol, node: ts.Node, visited = new Set<ts.Symbol>()) => {
       if (visited.has(symbol)) return;
       visited.add(symbol);

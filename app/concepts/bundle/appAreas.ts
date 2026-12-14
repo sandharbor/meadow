@@ -23,14 +23,14 @@ export const bundle = defineMeadowConcept({
   kind: "app-area",
   definition: conceptText`The application area concerned with selecting knowledge, generating durable outputs, reviewing changes, and sharing those outputs.`,
   mechanics: [
-    conceptText`Its child areas separate collection management, sourcing, curation, generation, review, and sharing responsibilities.`,
+    conceptText`Its child areas separate collection management, sourcing, curation, placement, generation, review, and sharing responsibilities.`,
     conceptText`Each area has one deliberately narrow exported.ts interface on each implementation surface. All outside callers, including the application shell, use named exports from that interface; private implementations stay inside their area.`,
-    conceptText`Public service operations name their actual permitted caller followed by Command for business mutations or Query for reads. The closed caller vocabulary is bundles, sourcing, curation, generation, review, sharing, and appShell; there is no general caller. Type exports use CallerType, UI components use CallerComponent, state hooks use useCallerState, and shell-mounted router objects use appShellRouter. These prefixes identify the importer, not the area providing the capability.`,
+    conceptText`Public service operations name their actual permitted caller followed by Command for business mutations or Query for reads. The closed caller vocabulary is bundles, sourcing, curation, placement, generation, review, sharing, and appShell; there is no general caller. Type exports use CallerType, UI components use CallerComponent, state hooks use useCallerState, and shell-mounted router objects use appShellRouter. These prefixes identify the importer, not the area providing the capability.`,
     conceptText`Boundary checks validate the importing file's owner as well as the exported name, allow only explicit named re-exports of owned implementation, and limit each exported.ts to 100 lines and 15 exports. Queries may cache results but must not change business state; commands own their mutation safeguards. Naming is linted; these behavioral semantics remain covered by tests and review.`,
     conceptText`Contract types follow the same areas and shared hierarchy. An area-private contract is available only to that same area across registered implementation and test surfaces; shared and unowned code cannot import it. Shared contracts have named owners and exist for data that must cross areas or serve infrastructure. Split mixed declarations so a shared record does not expose an area's private types. The common boundary checker and surface registry enforce this alongside the narrower implementation interfaces.`,
-    conceptText`Prefer leaving durable data for the next area over back-and-forth calls. The usual flow is sourcing → curation → generation → review → sharing. A specific query against another area's policy is allowed when its owner deliberately exposes it; genuinely shared capabilities belong in shared rather than a general public-interface escape.`,
+    conceptText`Prefer leaving durable data for the next area over back-and-forth calls. The usual flow is sourcing → curation → placement → generation → review → sharing. A specific query against another area's policy is allowed when its owner deliberately exposes it; genuinely shared capabilities belong in shared rather than a general public-interface escape.`,
   ],
-  interplay: conceptText`${conceptLink(coreConceptIds.bundles, "Bundles")} manages the collection surface; ${conceptLink(coreConceptIds.bundleSourcing, "Sourcing")}, ${conceptLink(coreConceptIds.bundleCuration, "Curation")}, ${conceptLink(coreConceptIds.bundleGeneration, "Generation")}, ${conceptLink(coreConceptIds.bundleReview, "Review")}, and ${conceptLink(coreConceptIds.bundleSharing, "Sharing")} carry a bundle through its lifecycle.`,
+  interplay: conceptText`${conceptLink(coreConceptIds.bundles, "Bundles")} manages the collection surface; ${conceptLink(coreConceptIds.bundleSourcing, "Sourcing")}, ${conceptLink(coreConceptIds.bundleCuration, "Curation")}, ${conceptLink(coreConceptIds.bundlePlacement, "Placement")}, ${conceptLink(coreConceptIds.bundleGeneration, "Generation")}, ${conceptLink(coreConceptIds.bundleReview, "Review")}, and ${conceptLink(coreConceptIds.bundleSharing, "Sharing")} carry a bundle through its lifecycle.`,
 });
 
 export const bundles = defineMeadowConcept({
@@ -69,7 +69,21 @@ export const bundleCuration = defineMeadowConcept({
   mechanics: [
     conceptText`It applies filters, graph boundaries, page tracking, sensitivity, and page-level configuration to the accepted source snapshot.`,
   ],
-  interplay: conceptText`Its selected and configured graph is the input to ${conceptLink(coreConceptIds.bundleGeneration, "Bundle Generation")}; pending consequences are inspected in ${conceptLink(coreConceptIds.bundleReview, "Bundle Review")}.`,
+  interplay: conceptText`Its selected and configured graph is the input to ${conceptLink(coreConceptIds.bundlePlacement, "Placement")}; pending consequences are inspected in ${conceptLink(coreConceptIds.bundleReview, "Bundle Review")}.`,
+});
+
+export const bundlePlacement = defineMeadowConcept({
+  id: coreConceptIds.bundlePlacement,
+  name: "Bundle Placement",
+  aliases: ["Placement"],
+  kind: "app-area",
+  parentId: coreConceptIds.bundle,
+  definition: conceptText`The application area that assigns destination paths to curated pages.`,
+  mechanics: [
+    conceptText`Placement reads the curated graph, output layout and page-title settings. It leaves source files, source addresses and tracking decisions unchanged.`,
+    conceptText`The Page Title hook still receives the bundle slug and page title. Its result supplies the displayed title and the name used when planning a page route.`,
+  ],
+  interplay: conceptText`Between ${conceptLink(coreConceptIds.bundleCuration, "Curation")} and ${conceptLink(coreConceptIds.bundleGeneration, "Generation")}, it produces a ${conceptLink(coreConceptIds.placementPlan, "Placement Plan")} or reports a ${conceptLink(coreConceptIds.placementConflict, "Placement Conflict")}.`,
 });
 
 export const bundleGeneration = defineMeadowConcept({
@@ -82,7 +96,7 @@ export const bundleGeneration = defineMeadowConcept({
   mechanics: [
     conceptText`It produces HTML, exports, assets, and versioned output from the configured bundle.`,
   ],
-  interplay: conceptText`It consumes the graph prepared by ${conceptLink(coreConceptIds.bundleCuration, "Bundle Curation")}, exposes changes through ${conceptLink(coreConceptIds.bundleReview, "Bundle Review")}, and supplies artifacts to ${conceptLink(coreConceptIds.bundleSharing, "Bundle Sharing")}.`,
+  interplay: conceptText`It consumes the ${conceptLink(coreConceptIds.placementPlan, "Placement Plan")} and the graph prepared by ${conceptLink(coreConceptIds.bundleCuration, "Bundle Curation")}, exposes changes through ${conceptLink(coreConceptIds.bundleReview, "Bundle Review")}, and supplies artifacts to ${conceptLink(coreConceptIds.bundleSharing, "Bundle Sharing")}.`,
 });
 
 export const bundleReview = defineMeadowConcept({
@@ -133,6 +147,7 @@ export const appAreaConcepts = [
   bundles,
   bundleSourcing,
   bundleCuration,
+  bundlePlacement,
   bundleGeneration,
   bundleReview,
   bundleSharing,
@@ -144,6 +159,7 @@ export const acceptanceAppAreaConcepts = [
   bundles,
   bundleSourcing,
   bundleCuration,
+  bundlePlacement,
   bundleGeneration,
   bundleReview,
   bundleSharing,

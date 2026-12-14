@@ -105,7 +105,8 @@ export function checkAreaBoundaries({ sourceRoot, otherSourceRoots = [], contrac
     if (visited.has(file) || !fs.existsSync(file)) continue;
     visited.add(file);
     const owner = ownership(file, roots), source = parse(file);
-    if (owner.area && !AREA_CALLERS.has(owner.area)) report(file, null, `Unknown app area '${owner.area}'; callers require an explicit entry in the closed area registry.`);
+    const restrictedContract = contracts.has(owner.root) && RESTRICTED_AREA_CONSUMERS.has(owner.area);
+    if (owner.area && !restrictedContract && !AREA_CALLERS.has(owner.area)) report(file, null, `Unknown app area '${owner.area}'; callers require an explicit entry in the closed area registry.`);
     if (contracts.has(owner.root) && !owner.area && !inside(path.join(owner.root, 'shared'), file)) {
       report(file, null, 'Contract declarations must live under areas/<app-area>/ or shared/<owner>/; flat contract files are forbidden.');
     }

@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import { SourcingError, acceptedSourceRoot, withSourcingLock } from '../../../../shared/source-snapshot/sourceSnapshots.js';
 
 import express from 'express';
@@ -29,7 +30,6 @@ import { BundleConfigPaths } from '../../../../../../../shared_code/paths/bundle
 import { getConfigDirectory, getBundleDirectory, getBundleConfigPath } from '../../../../shared/bundle-config/bundleConfigPaths.js';
 import { previewFileDirectory } from '../../../../shared/generated-bundle-versioning/livePreview.js';
 import { createSuccessorGeneratedVersion, generateCurrentGeneratedVersion } from '../services/generationOperation.js';
-import { normalizePageTitle } from '../html/shared.js';
 import { loadBundleConfig, saveBundleConfigToPath } from '../../../../shared/utils/bundleConfigUtils.js';
 import { getHtmlPathForPage } from '../html/htmlPathLookup.js';
 import { ensureTrackedPageContent } from '../source-material/trackedPageContent.js';

@@ -20,7 +20,12 @@ describe('area boundary discovery', () => {
       write('runtime/service/src/areas/bundle/curation/private.ts', 'export type PrivateCuration = string; export function sourcingQueryGraph() { return 1; }');
       write('runtime/service/src/areas/bundle/curation/exported.ts', "export { sourcingQueryGraph } from './private.js';");
       write('runtime/service/src/tests/ignored.ts', "import type { SourcingOnly } from '../../../../contracts/types/shared/graph/model.js';");
+      write('contracts/types/areas/bundle/shared-placement-generation/plan.ts', 'export interface PlacementPlan { routes: string[] }');
+      for (const area of ['placement', 'generation']) {
+        write(`runtime/service/src/areas/bundle/${area}/plan.ts`, "import type { PlacementPlan } from '../../../../../../contracts/types/areas/bundle/shared-placement-generation/plan.js'; export function read(plan: PlacementPlan) { return plan.routes; }");
+      }
       const result = readBoundaryMap(root);
+      expect(result.entries.find(entry => entry.name === 'PlacementPlan')?.areaIds).toEqual(['bundle/placement', 'bundle/generation']);
       const graph = result.entries.find(entry => entry.name === 'Graph');
       expect(graph?.areaIds).toEqual(['bundle/sourcing', 'bundle/generation']);
       expect(graph?.consumers.some(use => use.file.endsWith('sourcing/use.ts'))).toBe(true);
@@ -30,7 +35,7 @@ describe('area boundary discovery', () => {
       const api = result.entries.find(entry => entry.name === 'sourcingQueryGraph');
       expect(api?.areaIds).toEqual(['bundle/sourcing', 'bundle/curation']);
       expect(api?.consumers).toEqual([]);
-      expect(result.scannedFiles).toBe(6);
+      expect(result.scannedFiles).toBe(9);
       expect(readFile.mock.calls.filter(([file]) => file.replaceAll('\\', '/').includes('/node_modules/@types/'))).toEqual([]);
     } finally { readFile.mockRestore(); fs.rmSync(root, { recursive: true, force: true }); }
   });

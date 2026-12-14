@@ -1184,6 +1184,11 @@ const PreviewPublishModal: React.FC<PreviewPublishModalProps> = ({
           </div>
         </div>
 
+        {previewResult?.success && previewProgress?.stage === 'error' && (
+          <div role="alert" className="mx-auto mb-3 max-h-32 max-w-3xl overflow-auto whitespace-pre-line break-words rounded border border-danger-300 bg-danger-50 px-3 py-2 text-sm text-danger-700">
+            {previewProgress.message}
+          </div>
+        )}
         {previewResult?.success && sensitivityCount > 0 && <div role="status" data-testid="sensitivity-warning" className="mx-auto mb-3 flex max-w-3xl flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-center text-sm text-amber-900">
           <span>{sensitivityCount} tracked {sensitivityCount === 1 ? 'node is' : 'nodes are'} now marked sensitive. {sensitivityCount === 1 ? 'It remains' : 'They remain'} tracked in your bundle.</span>
           <button className="shrink-0 font-semibold underline" onClick={onReviewSensitivity}>Review pages</button>

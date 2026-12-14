@@ -19,7 +19,7 @@ import fs from 'fs';
 import path from 'path';
 import { generateHtmlForBundle } from '../../../../../src/areas/bundle/generation/html/htmlService.js';
 import { TestBundleSetup } from '../../../../shared/support/testBundleSetup.js';
-import { HooksLoader } from '../../../../../src/areas/bundle/generation/utils/hooksLoader.js';
+import { HooksLoader } from '../../../../../src/shared/utils/hooksLoader.js';
 import { BundleConfigPaths } from '../../../../../../../shared_code/paths/bundleConfigPaths.js';
 import { getGeneratedBundleTestOutputDirectory } from '../../../../shared/support/generatedBundleTestOutput.js';
 import { updateBundleConfig } from '../../../../../src/shared/utils/bundleConfigUtils.js';
