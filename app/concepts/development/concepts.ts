@@ -118,6 +118,7 @@ export const specBench = define({
   mechanics: [
     text`Scenarios under app/specbench/specs describe behavior in prose linked to concepts and verify it by driving Meadow end to end. Each run records videos, logs, screenshots, and a ${link(id.checkpoint, "Checkpoint")} at every phase boundary.`,
     text`At run start, SpecBench records the base revision and a local Git commit of the working tree, including staged and unstaged edits, deletions, new non-ignored files, and the bound Linkrange library source. A private index and a dedicated reference keep the snapshot available without changing the developer's branch or staging area. Adding results to a run requires the same source tree.`,
+    text`A local run can have a display name and description. The description starts with the run notes. Edits appear in run lists, Change Sets and future shares while the run ID, captured evidence, source revision and existing publications stay fixed.`,
     text`The viewer under app/specbench/viewer presents runs alongside the concepts and documents they exercise. Opening a checkpoint hands its ${link(id.savedState, "Saved State")} to Dev Tools, so the exact recorded state becomes a place to keep developing.`,
     text`Runs, ${link(id.changeSet, "Change Sets")}, and ${link(id.reportPublication, "Report Publications")} share one artifact root chosen by ${link(id.toolingConfiguration, "Tooling Configuration")}.`,
   ],

@@ -16,6 +16,7 @@ export interface Run {
   status: string
   scenarios: RunScenario[]
   createdAt: string | null
+  displayName?: string
   notes?: string
   totalDurationSeconds: number | null
   /** The capture's recorded origin: its source and mounted extensions (the capture profile). */

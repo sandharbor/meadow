@@ -18,7 +18,8 @@ export function RunSummaryCells({ run, showSource }: { run: Run; showSource?: bo
   return <>
     <span><RunStatusBadge run={run} /></span>
     <span className="min-w-0 flex-1">
-      <span className="font-mono font-medium text-neutral-800 [overflow-wrap:anywhere]">{run.runId}</span>
+      <span className="font-mono font-medium text-neutral-800 [overflow-wrap:anywhere]">{run.displayName || run.runId}</span>
+      {run.displayName && <span className="ml-2 break-all font-mono text-xs text-neutral-500">{run.runId}</span>}
       {showSource && run.sourceLabel && <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600">{run.sourceLabel}</span>}
       {run.notes && <span className="mt-0.5 block whitespace-pre-line text-xs text-neutral-500 [overflow-wrap:anywhere]">{run.notes}</span>}
     </span>

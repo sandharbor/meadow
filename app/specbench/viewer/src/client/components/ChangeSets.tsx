@@ -37,6 +37,7 @@ function RunFacts({ run }: { run?: Run }) {
   const failed = run.scenarios.filter(scenario => scenario.status === 'failed').length;
   const profile = run.origin ? run.origin.extensions.length ? `with ${run.origin.extensions.length} extension${run.origin.extensions.length === 1 ? '' : 's'}` : 'core only' : 'unknown profile';
   return <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs text-neutral-600">
+    {run.displayName && <><dt className="text-neutral-400">Run ID</dt><dd className="break-all">{run.runId}</dd></>}
     <dt className="text-neutral-400">Source</dt><dd>{run.sourceLabel ?? 'Default'}</dd>
     <dt className="text-neutral-400">Started</dt><dd>{run.createdAt ? `${new Date(run.createdAt).toLocaleString()} (${timeAgo(run.createdAt)})` : '—'}</dd>
     <dt className="text-neutral-400">Capture</dt><dd>{profile}</dd>
@@ -92,7 +93,7 @@ function RunPicker({ label, value, onChange, runs, disabled, menuAnchor }: {
       aria-activedescendant={open ? `${listId}-${active}` : undefined} disabled={disabled} onKeyDown={onKeyDown} onClick={() => { if (open) setOpen(false); else show(); }}
       className="flex w-full items-center gap-2 rounded border border-neutral-300 bg-white p-2 text-left text-sm hover:border-brand-300 disabled:opacity-50">
       {selected
-        ? <><RunStatusBadge run={selected} /><span className="min-w-0 flex-1 truncate font-mono text-neutral-800">{selected.runId}</span></>
+        ? <><RunStatusBadge run={selected} /><span className="min-w-0 flex-1 truncate font-mono text-neutral-800">{selected.displayName || selected.runId}</span></>
         : <span className="flex-1 text-neutral-500">Choose a run…</span>}
       <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" className={`shrink-0 text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
     </button>
@@ -156,7 +157,7 @@ export function ChangeSetDialog({ open, onClose, existing, onSaved }: { open: bo
       <input value={label} maxLength={200} autoFocus onChange={event => setLabel(event.target.value)} placeholder="What does this pair of runs show?" className="block w-full rounded border border-neutral-300 p-2 text-sm" />
     </label>
     {existing
-      ? <p className="mb-4 rounded bg-neutral-100 p-3 text-sm text-neutral-700">Comparing <span className="font-mono">{existing.beforeRunId}</span> → <span className="font-mono">{existing.afterRunId}</span>. A different pair is a new Change Set.</p>
+      ? <p className="mb-4 rounded bg-neutral-100 p-3 text-sm text-neutral-700">Comparing <span className="font-mono">{runs.find(run => run.runId === existing.beforeRunId)?.displayName || existing.beforeRunId}</span> → <span className="font-mono">{runs.find(run => run.runId === existing.afterRunId)?.displayName || existing.afterRunId}</span>. A different pair is a new Change Set.</p>
       : <div ref={pickers} className="relative mb-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
           <RunPicker label="Before" value={before} onChange={setBefore} runs={runs} disabled={tooling.pending} menuAnchor={pickers} />
@@ -207,9 +208,9 @@ export default function ChangeSets() {
         <div className="min-w-0">
           <div className="font-semibold text-neutral-900 [overflow-wrap:anywhere]">{item.label || <span className="italic text-neutral-500">{changeSetName(item)}</span>}</div>
           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-neutral-600">
-            <RunHoverCard run={runById.get(item.beforeRunId)} showSource={multiSource}><span className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-red-800">Before {item.beforeRunId}</span></RunHoverCard>
+            <RunHoverCard run={runById.get(item.beforeRunId)} showSource={multiSource}><span className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-red-800">Before {runById.get(item.beforeRunId)?.displayName || item.beforeRunId}</span></RunHoverCard>
             <span aria-hidden="true">→</span>
-            <RunHoverCard run={runById.get(item.afterRunId)} showSource={multiSource}><span className="rounded bg-green-50 px-1.5 py-0.5 font-mono text-green-800">After {item.afterRunId}</span></RunHoverCard>
+            <RunHoverCard run={runById.get(item.afterRunId)} showSource={multiSource}><span className="rounded bg-green-50 px-1.5 py-0.5 font-mono text-green-800">After {runById.get(item.afterRunId)?.displayName || item.afterRunId}</span></RunHoverCard>
           </div>
           {item.description && <p className="mt-1 line-clamp-2 text-xs text-neutral-500">{markdownPlainText(item.description).slice(0, 300)}</p>}
           {item.unavailable && <p className="mt-1 text-xs text-amber-700">{item.unavailable}</p>}

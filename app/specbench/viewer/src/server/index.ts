@@ -61,6 +61,7 @@ import {
 } from "./fixture-scenario/index.ts";
 
 import { readBoundaryMap, boundaryDocument } from './boundaryMap.ts';
+import { readRunDisplay, saveRunDisplay } from './runDisplay.ts';
 import { listTools } from '../../../../shared_code/shared_dev/toolDirectory.ts';
 import { SPECBENCH_ID } from '../../../../shared_code/shared_dev/toolLinks.ts';
 
@@ -77,6 +78,7 @@ const CURRENT_AGENT_EVAL_ARTIFACTS_ROOT = path.join(
 );
 
 export const app = express();
+app.use('/api/report-tooling/runs', express.json({ limit: '256kb' }));
 app.use(...changeSetBodyParser(express.json));
 app.use(express.json({ limit: '16kb' }));
 
@@ -87,6 +89,10 @@ app.use('/api/report-tooling', (req, res, next) => {
   if (req.method === 'GET') return next();
   if (req.headers['x-meadow-token'] !== mutationToken) return res.status(403).json({ error: 'Reload this page before starting an operation.' });
   next();
+});
+app.post('/api/report-tooling/runs/:id/display', (req, res) => {
+  try { res.json(saveRunDisplay(req.params.id, req.body, toolingConfig)); }
+  catch (error) { res.status(400).json({ error: String(error) }); }
 });
 app.post('/api/report-tooling/plan', (req, res) => {
   try {
@@ -717,20 +723,13 @@ app.get("/api/runs", (req, res) => {
     const allPassed = scenarios.length > 0 && scenarios.every((s) => s.status === "passed");
     const anyFailed = scenarios.some((s) => s.status === "failed");
 
-    // Read run-level notes
-    let notes: string | undefined;
-    const runNotesFile = path.join(runDir, "notes.md");
-    if (existsSync(runNotesFile)) {
-      notes = readFileSync(runNotesFile, "utf8");
-    }
-
     return {
       runId,
       scenarioCount: scenarios.length,
       status: anyFailed ? "failed" : allPassed ? "passed" : "unknown",
       scenarios,
       createdAt,
-      notes,
+      ...readRunDisplay(runDir),
       totalDurationSeconds,
       sourceId: source.id, sourceLabel: source.label,
       origin: (() => { try { return readRunOrigin(runDir); } catch { return null; } })(),
@@ -1659,9 +1658,9 @@ app.get("/api/:runId/notes", (req, res) => {
   const runDir = safeRunDir(req.params.runId);
   if (!runDir) return res.status(404).send("Run not found");
 
-  const notesPath = path.join(runDir, "notes.md");
-  if (existsSync(notesPath)) {
-    res.type("text/plain").send(readFileSync(notesPath, "utf8"));
+  const { notes } = readRunDisplay(runDir);
+  if (notes) {
+    res.type("text/plain").send(notes);
   } else {
     res.status(404).send("No notes found");
   }

@@ -243,7 +243,7 @@ export function ShareDialog({ open, onClose, runs, state, busy, error, mutate }:
           <input type="checkbox" className="mt-1" checked={checked} disabled={Boolean(blocked) || busy} onChange={event => setSelectedChangeSets(value => event.target.checked ? [...value, changeSet.id] : value.filter(id => id !== changeSet.id))} />
           <span className="min-w-0 flex-1">
             <span className="font-medium text-neutral-800 [overflow-wrap:anywhere]">{changeSetName(changeSet)}</span>
-            <span className="mt-0.5 block font-mono text-xs text-neutral-500 [overflow-wrap:anywhere]">{changeSet.beforeRunId} → {changeSet.afterRunId}</span>
+            <span className="mt-0.5 block font-mono text-xs text-neutral-500 [overflow-wrap:anywhere]">{runs.find(run => run.runId === changeSet.beforeRunId)?.displayName || changeSet.beforeRunId} → {runs.find(run => run.runId === changeSet.afterRunId)?.displayName || changeSet.afterRunId}</span>
             {blocked && <span className="mt-0.5 block text-xs text-neutral-500">{blocked}</span>}
           </span>
         </label>;
@@ -261,7 +261,8 @@ export function ShareDialog({ open, onClose, runs, state, busy, error, mutate }:
         <input type="checkbox" className="mt-1 sm:mt-0" checked={checked} disabled={Boolean(blocked) || busy || Boolean(requiredBy)} onChange={event => { setSelected(value => event.target.checked ? [...value, run.runId] : value.filter(id => id !== run.runId)); }} />
         <span><RunStatusBadge run={run} /></span>
         <span className="min-w-0 flex-1">
-          <span className="font-mono font-medium text-neutral-800 [overflow-wrap:anywhere]">{run.runId}</span>
+          <span className="font-mono font-medium text-neutral-800 [overflow-wrap:anywhere]">{run.displayName || run.runId}</span>
+          {run.displayName && <span className="ml-2 break-all font-mono text-xs text-neutral-500">{run.runId}</span>}
           {multiSource && <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-600">{run.sourceLabel}</span>}
           {run.notes && <span className="mt-0.5 block whitespace-pre-line text-xs text-neutral-500 [overflow-wrap:anywhere]">{run.notes}</span>}
           {requiredBy && <span className="mt-0.5 block text-xs text-brand-700">Required by {requiredBy.map(changeSet => `“${changeSetName(changeSet)}”`).join(', ')}</span>}

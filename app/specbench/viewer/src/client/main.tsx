@@ -25,7 +25,7 @@ installExportDataSource()
 const ReportRouter = isStaticExport() ? HashRouter : BrowserRouter
 import { BrowserRouter, HashRouter, Routes, Route, useNavigate, useParams, useMatch } from 'react-router-dom'
 import ConceptPage from './components/ConceptPage.tsx'
-import RunsList from './components/RunsList.tsx'
+import RunsList, { type Run } from './components/RunsList.tsx'
 import SharedReports from './components/SharedReports.tsx'
 import ChangeSets from './components/ChangeSets.tsx'
 import ChangeSetDetail from './components/ChangeSetDetail.tsx'
@@ -92,19 +92,19 @@ const ScenarioName: React.FC<{ slug: string }> = ({ slug }) => {
 }
 
 const RunIdentifier: React.FC<{ runId: string }> = ({ runId }) => {
-  const [notes, setNotes] = useState<string | null>(null)
+  const [run, setRun] = useState<Run>()
 
   useEffect(() => {
     let mounted = true
-    fetch(`/api/${encodeURIComponent(runId)}/notes`)
-      .then(response => response.ok ? response.text() : null)
+    fetch(isStaticExport() ? '/api/runs' : `/api/runs?selected=${encodeURIComponent(runId)}`)
+      .then(response => response.ok ? response.json() : [])
       .catch(() => null)
-      .then(value => { if (mounted) setNotes(value) })
+      .then(value => { if (mounted && Array.isArray(value)) setRun(value.find((item: Run) => item.runId === runId)) })
     return () => { mounted = false }
   }, [runId])
 
-  return <Link to={`/${runId}`} title={notes ?? undefined} className="text-[color:color-mix(in_srgb,theme(colors.brand.500),theme(colors.neutral.600))] hover:text-brand-700 font-medium">
-    {runId}
+  return <Link to={`/${runId}`} title={[run?.displayName && runId, run?.notes].filter(Boolean).join('\n') || undefined} className="text-[color:color-mix(in_srgb,theme(colors.brand.500),theme(colors.neutral.600))] hover:text-brand-700 font-medium">
+    {run?.displayName || runId}
   </Link>
 }
 

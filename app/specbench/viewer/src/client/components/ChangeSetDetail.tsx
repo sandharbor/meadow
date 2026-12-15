@@ -169,13 +169,13 @@ function DocumentSideContent({ side, which, runId }: { side: ComparedSide; which
   </div>;
 }
 
-function SidePane({ detail, which, runId }: { detail: ChangeDetail; which: 'before' | 'after'; runId: string }) {
+function SidePane({ detail, which, runId, name }: { name?: string; detail: ChangeDetail; which: 'before' | 'after'; runId: string }) {
   const side = detail.item[which], compared = detail[which];
   const label = which === 'before' ? 'Before' : 'After';
   return <section aria-label={`${label} version`} data-view-id={`cmp-${which}-scroll`} className="min-w-0 lg:min-h-0 border-neutral-200 lg:overflow-auto lg:[&:first-child]:border-r">
     <header className={`sticky top-0 z-10 flex flex-wrap items-baseline gap-x-2 border-b px-3 py-2 text-xs ${which === 'before' ? 'bg-red-50/95' : 'bg-green-50/95'}`}>
       <strong className="text-sm">{label}</strong>
-      <span className="font-mono text-neutral-600">{runId}</span>
+      <span title={runId} className="break-all font-mono text-neutral-600">{name || runId}</span>
       <span className="ml-auto"><SideLink item={detail.item} side={side} runId={runId} which={label} /></span>
     </header>
     {!side && <p className="p-4 text-sm text-neutral-500">Not present in this run.</p>}
@@ -244,7 +244,7 @@ function useAlignedScroll(detail: ChangeDetail | null) {
 }
 
 /** A full-size comparison. Not a native modal dialog, so the report's callout tools stay usable over it. */
-export function ComparisonDialog({ view, changeId, onNavigate }: { view: View; changeId: string; onNavigate: (changeId: string) => void }) {
+export function ComparisonDialog({ view, changeId, onNavigate, runById }: { runById?: Map<string, { displayName?: string }>; view: View; changeId: string; onNavigate: (changeId: string) => void }) {
   const changeSetId = view.changeSet.id;
   const onClose = useCallback(() => { forgetComparisonScroll(); onNavigate(''); }, [onNavigate]);
   const [detail, setDetail] = useState<ChangeDetail | null>(null);
@@ -324,8 +324,8 @@ export function ComparisonDialog({ view, changeId, onNavigate }: { view: View; c
       {error && <p role="alert" className="p-4 text-sm text-red-700">{error}</p>}
       {!detail && !error && <p role="status" className="p-4 text-sm text-neutral-500">Loading comparison…</p>}
       {detail && <div data-view-id="cmp-scroll" className="grid min-h-0 flex-1 grid-cols-1 content-start overflow-auto lg:content-stretch lg:grid-cols-2 lg:overflow-hidden" data-comparison-ready>
-        <SidePane detail={detail} which="before" runId={view.changeSet.beforeRunId} />
-        <SidePane detail={detail} which="after" runId={view.changeSet.afterRunId} />
+        <SidePane detail={detail} which="before" name={runById?.get(view.changeSet.beforeRunId)?.displayName} runId={view.changeSet.beforeRunId} />
+        <SidePane detail={detail} which="after" name={runById?.get(view.changeSet.afterRunId)?.displayName} runId={view.changeSet.afterRunId} />
       </div>}
     </div>
   </div>;
@@ -384,9 +384,9 @@ export default function ChangeSetDetail() {
         <Link to="/change-sets" className="text-xs font-medium text-brand-600 hover:text-brand-700">← Change Sets</Link>
         <h2 data-callout-target data-view-id="change-set-title" className="mt-1 text-xl font-bold text-neutral-900 [overflow-wrap:anywhere]">{changeSet.label || <span className="font-semibold italic text-neutral-500">{changeSetName(changeSet)}</span>}</h2>
         <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-neutral-600">
-          <RunHoverCard run={runById.get(changeSet.beforeRunId)} showSource={multiSource}><Link to={`/${encodeURIComponent(changeSet.beforeRunId)}`} className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-red-800 hover:underline">Before {changeSet.beforeRunId}</Link></RunHoverCard>
+          <RunHoverCard run={runById.get(changeSet.beforeRunId)} showSource={multiSource}><Link to={`/${encodeURIComponent(changeSet.beforeRunId)}`} className="rounded bg-red-50 px-1.5 py-0.5 font-mono text-red-800 hover:underline">Before {runById.get(changeSet.beforeRunId)?.displayName || changeSet.beforeRunId}</Link></RunHoverCard>
           <span aria-hidden="true">→</span>
-          <RunHoverCard run={runById.get(changeSet.afterRunId)} showSource={multiSource}><Link to={`/${encodeURIComponent(changeSet.afterRunId)}`} className="rounded bg-green-50 px-1.5 py-0.5 font-mono text-green-800 hover:underline">After {changeSet.afterRunId}</Link></RunHoverCard>
+          <RunHoverCard run={runById.get(changeSet.afterRunId)} showSource={multiSource}><Link to={`/${encodeURIComponent(changeSet.afterRunId)}`} className="rounded bg-green-50 px-1.5 py-0.5 font-mono text-green-800 hover:underline">After {runById.get(changeSet.afterRunId)?.displayName || changeSet.afterRunId}</Link></RunHoverCard>
           <span className="text-neutral-400" title={new Date(changeSet.createdAt).toLocaleString()}>· created {timeAgo(changeSet.createdAt)}</span>
         </div>
       </div>
@@ -414,7 +414,7 @@ export default function ChangeSetDetail() {
       {!items.some(item => item.kind === 'document' && item.status !== 'unchanged') && <p className="mb-4 text-sm text-neutral-500">{comparison.before.documentCount === undefined || comparison.after.documentCount === undefined ? 'Document changes are unavailable for these runs.' : 'No document changes.'}</p>}
       <p className="mt-6 text-xs text-neutral-400">{live ? 'Computed now from the captured runs with the current report code' : 'Computed when this website was published'} · comparison schema {comparison.schema} · projection schema {comparison.projectionSchema}</p>
     </>}
-    {openItem && comparison && <ComparisonDialog view={view} changeId={openItem} onNavigate={setOpenItem} />}
+    {openItem && comparison && <ComparisonDialog runById={runById} view={view} changeId={openItem} onNavigate={setOpenItem} />}
     {live && <ChangeSetDialog open={editing} existing={changeSet} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); setReload(value => value + 1); }} />}
     {live && <DeleteDialog open={deleting} onClose={() => setDeleting(false)} view={view} />}
   </div>;

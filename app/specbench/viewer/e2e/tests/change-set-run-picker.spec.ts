@@ -48,3 +48,36 @@ test('the change set run picker lists each run like the Share dialog, across the
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
   await expect(after).toContainText('run-new');
 });
+
+test('edited run details persist in the list and picker while navigation keeps the run ID', async ({ page }) => {
+  const run = { ...runs[0] };
+  await page.route('**/api/runs', route => route.fulfill({ json: [run] }));
+  await page.route('**/api/change-sets', route => route.fulfill({ json: { changeSets: [] } }));
+  await page.route('**/api/report-tooling', route => route.fulfill({ json: { mutationToken: 'token', profile: { id: 'meadow', label: 'Meadow' }, sources: [], jobs: [], publications: [], operation: null } }));
+  await page.route('**/api/report-tooling/runs/run-new/display', route => {
+    expect(route.request().headers()['x-meadow-token']).toBe('token');
+    Object.assign(run, route.request().postDataJSON());
+    return route.fulfill({ json: run });
+  });
+  await page.goto('/');
+  const edit = page.getByRole('button', { name: 'Edit run details for run-new' });
+  await expect(edit).toHaveAttribute('title', 'Edit run details');
+  await expect(edit.locator('svg')).toBeVisible();
+  expect(await edit.evaluate(button => button === button.parentElement?.lastElementChild)).toBe(true);
+  await edit.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue(run.notes);
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Checkout update');
+  await dialog.getByRole('textbox', { name: 'Description' }).fill('After the update');
+  await dialog.getByRole('button', { name: 'Save changes' }).click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Checkout update' })).toHaveAttribute('href', '/run-new');
+  await page.goto('/change-sets');
+  await page.getByRole('button', { name: 'New change set' }).click();
+  const after = dialog.getByRole('combobox', { name: 'After' });
+  await after.click();
+  await dialog.getByRole('option').filter({ hasText: 'Checkout update' }).click();
+  await expect(after).toContainText('Checkout update');
+  await expect(dialog.getByText('After the update')).toBeVisible();
+});
