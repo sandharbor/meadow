@@ -14,7 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import { SourcingError, acceptedSourceRoot, withSourcingLock } from '../../../../shared/source-snapshot/sourceSnapshots.js';
 
 import express from 'express';
@@ -543,45 +542,6 @@ router.get('/bundles/:bundleSlug/generation/preview-stream', (req, res, _next) =
       activePreviewGenerations.delete(bundleSlug);
     }
   })();
-});
-
-
-// Get normalized page name (applies user-defined hook transformations)
-router.get('/bundles/:bundleSlug/generation/normalize-page-name', (req, res, next) => {
-  try {
-    const { bundleSlug } = req.params;
-    const { pageName } = req.query;
-
-    if (!bundleSlug) {
-      return res.status(400).json({ error: 'bundleSlug is required' });
-    }
-
-    if (!pageName || typeof pageName !== 'string') {
-      return res.status(400).json({ error: 'pageName query parameter is required' });
-    }
-
-    const bundleDirectory = getBundleDirectory(bundleSlug);
-
-    if (!fs.existsSync(bundleDirectory)) {
-      return res.status(404).json({ error: `Bundle '${bundleSlug}' not found` });
-    }
-
-    // Load bundle config for normalization
-    const bundleConfig = loadBundleConfig(bundleDirectory);
-
-    // Apply the hook transformation to get the normalized name
-    const normalizedName = normalizePageTitle(pageName, bundleConfig, bundleSlug);
-
-    res.json({
-      success: true,
-      originalName: pageName,
-      normalizedName
-    });
-
-  } catch (error) {
-    logger.error('Error normalizing page name:', error);
-    next(error);
-  }
 });
 
 

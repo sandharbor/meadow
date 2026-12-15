@@ -24,7 +24,8 @@ limitations under the License.
  *       app_config.yaml
  *       secret_app_config.yaml
  *       hooks/
- *         pageTitleNormalization.ts
+ *         mapFilePath.ts
+ *         mapFolderPath.ts
  *         markdownProcessing.ts
  *     bundles/
  *       {bundleSlug}/
@@ -56,7 +57,8 @@ const RESOURCES_LOCAL_FILE = 'resources.local.yaml';
 const MIGRATIONS_FILE = 'migrations.yaml';
 const BUNDLE_CONFIG_FILE = 'bundle_config.yaml';
 const BUNDLE_NODE_CONFIG_FILE = 'bundle_node_config.yaml';
-const PAGE_TITLE_NORMALIZATION_HOOK_FILE = 'pageTitleNormalization.ts';
+const MAP_FILE_PATH_HOOK_FILE = 'mapFilePath.ts';
+const MAP_FOLDER_PATH_HOOK_FILE = 'mapFolderPath.ts';
 const MARKDOWN_PROCESSING_HOOK_FILE = 'markdownProcessing.ts';
 const HTML_POST_PROCESSING_HOOK_FILE = 'htmlPostProcessing.ts';
 
@@ -120,11 +122,6 @@ export const AppConfigPaths = {
       return MIGRATIONS_FILE;
     },
 
-    /** app/hooks/pageTitleNormalization.ts */
-    pageTitleNormalizationHookFile(): string {
-      return join(APP_DIR, HOOKS_DIR, PAGE_TITLE_NORMALIZATION_HOOK_FILE);
-    },
-
     /** app/hooks/markdownProcessing.ts */
     markdownProcessingHookFile(): string {
       return join(APP_DIR, HOOKS_DIR, MARKDOWN_PROCESSING_HOOK_FILE);
@@ -136,8 +133,9 @@ export const AppConfigPaths = {
     },
 
     /** app/hooks/{hookType}.ts */
-    globalHookFile(hookType: 'pageTitleNormalization' | 'markdownProcessing' | 'htmlPostProcessing'): string {
-      if (hookType === 'pageTitleNormalization') return join(APP_DIR, HOOKS_DIR, PAGE_TITLE_NORMALIZATION_HOOK_FILE);
+    globalHookFile(hookType: 'mapFilePath' | 'mapFolderPath' | 'markdownProcessing' | 'htmlPostProcessing'): string {
+      if (hookType === 'mapFilePath') return join(APP_DIR, HOOKS_DIR, MAP_FILE_PATH_HOOK_FILE);
+      if (hookType === 'mapFolderPath') return join(APP_DIR, HOOKS_DIR, MAP_FOLDER_PATH_HOOK_FILE);
       if (hookType === 'markdownProcessing') return join(APP_DIR, HOOKS_DIR, MARKDOWN_PROCESSING_HOOK_FILE);
       return join(APP_DIR, HOOKS_DIR, HTML_POST_PROCESSING_HOOK_FILE);
     },
@@ -243,13 +241,6 @@ export const AppConfigPaths = {
   },
 
   /**
-   * Get the page title normalization hook file path: CONF_DIR/app/hooks/pageTitleNormalization.ts
-   */
-  getPageTitleNormalizationHookFile(configDir: string): string {
-    return join(configDir, this.relative.pageTitleNormalizationHookFile());
-  },
-
-  /**
    * Get the markdown processing hook file path: CONF_DIR/app/hooks/markdownProcessing.ts
    */
   getMarkdownProcessingHookFile(configDir: string): string {
@@ -266,7 +257,7 @@ export const AppConfigPaths = {
   /**
    * Get a global hook file path by hook type
    */
-  getGlobalHookFile(configDir: string, hookType: 'pageTitleNormalization' | 'markdownProcessing' | 'htmlPostProcessing'): string {
+  getGlobalHookFile(configDir: string, hookType: 'mapFilePath' | 'mapFolderPath' | 'markdownProcessing' | 'htmlPostProcessing'): string {
     return join(configDir, this.relative.globalHookFile(hookType));
   },
 
@@ -288,7 +279,8 @@ export const AppConfigPaths = {
 
   /** Hook file names */
   HOOK_FILES: {
-    pageTitleNormalization: PAGE_TITLE_NORMALIZATION_HOOK_FILE,
+    mapFilePath: MAP_FILE_PATH_HOOK_FILE,
+    mapFolderPath: MAP_FOLDER_PATH_HOOK_FILE,
     markdownProcessing: MARKDOWN_PROCESSING_HOOK_FILE,
     htmlPostProcessing: HTML_POST_PROCESSING_HOOK_FILE,
   } as const,

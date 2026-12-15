@@ -14,9 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import path from 'path';
 import { marked } from 'marked';
+import type { BundleRouteTable } from '../../../../../../../contracts/types/areas/bundle/shared-placement-generation/placementPlan.js';
 import type { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
 import type { BundleConfig } from '../../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import type { LinkResolvedInfo } from '../../../../../../../contracts/types/shared/bundle-graph/IBundleNode.js';
@@ -70,6 +70,7 @@ export interface MarkdownLink {
 export interface TransclusionOptions {
   /** Directory of the final page that will contain this transclusion (for relative URL calculation) */
   finalPageDirectory: string;
+  routeTable?: BundleRouteTable;
   /** Root directory of the active source content phase */
   baseContentDirectory: string;
   /** Root directory of generated HTML output (for images) */
@@ -99,7 +100,7 @@ export interface TransclusionOptions {
    * null to leave it as written. URLs are relative to the final page.
    */
   renderMarkdownLink?: (link: MarkdownLink, linkResolutionMap?: Record<string, LinkResolvedInfo>) => string | null;
-  normalizedTitleCache?: Map<string, string>;
+  mappedTitles?: ReadonlyMap<string, string>;
   contentCache?: RenderContentCache;
   copiedAssetPaths?: Set<string>;
   createdDirs?: Set<string>;
@@ -178,10 +179,8 @@ function findPageConfig(
 function resolveTargetFromCallerContext(
   linkText: string,
   bundleNodeConfigs: BundleNodeConfig[],
-  bundleConfig: BundleConfig,
-  bundleSlug: string | undefined,
   linkResolutionMapForCaller: Record<string, LinkResolvedInfo> | undefined,
-  normalizedTitleCache?: Map<string, string>
+  mappedTitles?: ReadonlyMap<string, string>
 ): ResolvedPageTarget | null {
   const linkInfo = linkTextToLinkInfo(linkText);
   if (linkInfo.type !== 'page') {
@@ -210,9 +209,7 @@ function resolveTargetFromCallerContext(
     return null;
   }
 
-  const normalizedOutputTitle = bundleSlug
-    ? normalizePageTitle(cfg.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache)
-    : cfg.bundleNodeName;
+  const normalizedOutputTitle = mappedTitles?.get(cfg.bundleNodeId) ?? cfg.bundleNodeName;
   const directory = cfg.sourceGraphSubdirectory || '';
 
   return {
@@ -280,8 +277,9 @@ function convertWikiLinksInMarkdown(
     baseContentDirectory: string;
     baseOutputFolder: string;
     finalPageDirectory: string;
+    routeTable?: BundleRouteTable;
     linkResolutionMapForSourcePage?: Record<string, LinkResolvedInfo>;
-    normalizedTitleCache?: Map<string, string>;
+    mappedTitles?: ReadonlyMap<string, string>;
     contentCache?: RenderContentCache;
     copiedAssetPaths?: Set<string>;
     createdDirs?: Set<string>;
@@ -296,9 +294,10 @@ function convertWikiLinksInMarkdown(
       baseOutputFolder: options.baseOutputFolder,
       processingMode: 'each-page',
       currentPageDirectory: options.finalPageDirectory,
+      routeTable: options.routeTable,
       linkResolutionMap: options.linkResolutionMapForSourcePage,
       embed,
-      normalizedTitleCache: options.normalizedTitleCache,
+      mappedTitles: options.mappedTitles,
       contentCache: options.contentCache,
       copiedAssetPaths: options.copiedAssetPaths,
       createdDirs: options.createdDirs,
@@ -339,7 +338,7 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
     finalPageDirectory,
     linkResolutionMapForCaller,
     allLinkResolutionMaps,
-    normalizedTitleCache,
+    mappedTitles,
     contentCache,
     copiedAssetPaths,
     createdDirs,
@@ -357,10 +356,8 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
   const resolved = resolveTargetFromCallerContext(
     linkText,
     bundleNodeConfigs,
-    bundleConfig,
-    bundleSlug,
     linkResolutionMapForCaller,
-    normalizedTitleCache
+    mappedTitles
   );
 
   if (!resolved) {
@@ -442,8 +439,9 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
     baseContentDirectory,
     baseOutputFolder,
     finalPageDirectory,
+    routeTable: options.routeTable,
     linkResolutionMapForSourcePage,
-    normalizedTitleCache,
+    mappedTitles,
     contentCache,
     copiedAssetPaths,
     createdDirs,
@@ -464,7 +462,7 @@ export function renderTransclusionToHtml(linkText: string, options: Transclusion
   const targetPath = resolved.directory
     ? `${resolved.directory}/${resolved.normalizedOutputTitle}.html`
     : `${resolved.normalizedOutputTitle}.html`;
-  const rel = calculateRelativePath(finalPageDirectory, targetPath);
+  const rel = calculateRelativePath(finalPageDirectory, options.routeTable?.get(resolved.bundleNodeConfig.bundleNodeId) ?? targetPath);
   const seeInContextHref = encodePathForUrl(rel);
 
   return wrapTransclusionHtml(innerHtml, seeInContextHref, isNested);

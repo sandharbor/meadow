@@ -14,8 +14,22 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-export interface PageTitleNormalizationHook {
-  pageTitleNormalization(bundleSlug: string, pageTitle: string): string;
+export interface PlacementFile {
+  readonly directory: string;
+  readonly name: string;
+  readonly fileType: string;
+}
+
+export interface PlacementFolder {
+  readonly path: string;
+}
+
+export interface FilePathHook {
+  mapFilePath(bundleSlug: string, file: PlacementFile): string;
+}
+
+export interface FolderPathHook {
+  mapFolderPath(bundleSlug: string, folder: PlacementFolder): string;
 }
 
 export interface MarkdownProcessingHook {
@@ -28,7 +42,8 @@ export interface HtmlPostProcessingHook {
 }
 
 // Hook types
-export type HookType = 'pageTitleNormalization' | 'markdownProcessing' | 'htmlPostProcessing';
+export const hookTypes = ['mapFilePath', 'mapFolderPath', 'markdownProcessing', 'htmlPostProcessing'] as const;
+export type HookType = typeof hookTypes[number];
 
 // Hook scope
 export type HookScope = 'global' | 'bundle';

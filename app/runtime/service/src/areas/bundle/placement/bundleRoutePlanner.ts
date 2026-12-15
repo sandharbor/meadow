@@ -20,8 +20,7 @@ import { BundleConfigPaths } from '../../../../../../shared_code/paths/bundleCon
 import type { BundleConfig } from '../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import type { FileBundleNodeConfig, BundleNodeConfig, BundleNodeId } from '../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
 import { canonicalPageFilename, renderedPageFilename } from '../../../../../../shared_code/utils/fileTypeUtils.js';
-import { normalizePageTitle } from './normalizePageTitle.js';
-import { sourceOutputDirectory } from '../../../../../../shared_code/utils/bundleSourceUtils.js';
+import { mapNodePath } from './mapNodePath.js';
 import type { PlacementPlan } from '../../../../../../contracts/types/areas/bundle/shared-placement-generation/placementPlan.js';
 
 export type PlacementMeadowConceptParticipations = [
@@ -32,16 +31,8 @@ export type PlacementMeadowConceptParticipations = [
 const canonicalRoute = (route: string): string => route.normalize('NFC').toLocaleLowerCase('en-US');
 const posixJoin = (...parts: string[]): string => path.posix.join(...parts.filter(Boolean));
 
-function preferredFileRoute(
-  config: FileBundleNodeConfig,
-  bundleConfig: BundleConfig,
-  bundleSlug?: string,
-  normalizedTitleCache?: Map<string, string>,
-): string {
-  const sourceDirectory = config.sourceId
-    ? sourceOutputDirectory(bundleConfig, config.sourceId, config.sourceGraphSubdirectory ?? '')
-    : config.sourceGraphSubdirectory ?? '';
-  const name = normalizePageTitle(config.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache);
+function preferredFileRoute(mapped: ReturnType<typeof mapNodePath>): string {
+  const { directory: sourceDirectory, title: name } = mapped;
   if (sourceDirectory === BundleConfigPaths.TAGPAGE_SOURCE_STAGING_DIR) {
     return posixJoin(
       BundleConfigPaths.GENERATED_BUNDLE_INTERNAL_DIR,
@@ -57,16 +48,10 @@ function preferredFileRoute(
         ...sourceSegments.slice(1),
       )
     : sourceDirectory;
-  return posixJoin(outputDirectory, renderedPageFilename(name, config.fileType));
+  return posixJoin(outputDirectory, renderedPageFilename(name, mapped.fileType));
 }
 
-function generatedStructuralRoute(
-  config: BundleNodeConfig,
-  bundleConfig: BundleConfig,
-  bundleSlug?: string,
-  normalizedTitleCache?: Map<string, string>,
-): string {
-  const normalizedTitle = normalizePageTitle(config.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache);
+function generatedStructuralRoute(config: BundleNodeConfig, normalizedTitle: string): string {
   const slug = normalizedTitle
     .normalize('NFKD')
     .toLocaleLowerCase('en-US')
@@ -94,7 +79,6 @@ export function planBundleRoutes(
   configs: BundleNodeConfig[],
   bundleConfig: BundleConfig,
   bundleSlug?: string,
-  normalizedTitleCache?: Map<string, string>,
 ): PlacementPlan {
   const entry = bundleConfig.entryBundleNodeId
     ? configs.find(config => config.bundleNodeId === bundleConfig.entryBundleNodeId)
@@ -108,26 +92,34 @@ export function planBundleRoutes(
   const folderDerived = entry.bundleNodeKind !== 'file';
 
   const preferred = new Map<BundleNodeId, string>();
-  for (const config of rendered) {
-    if (folderDerived && config.bundleNodeId === entry.bundleNodeId) {
-      preferred.set(config.bundleNodeId, 'index.html');
-    } else if (config.bundleNodeKind === 'file') {
-      preferred.set(config.bundleNodeId, preferredFileRoute(config, bundleConfig, bundleSlug, normalizedTitleCache));
+  const titles = new Map<BundleNodeId, string>();
+  for (const node of rendered) {
+    const mapped = mapNodePath(node, bundleConfig, bundleSlug);
+    titles.set(node.bundleNodeId, mapped.title);
+    let route: string;
+    if (node.bundleNodeKind === 'file') {
+      route = preferredFileRoute(mapped);
+    } else if (node.bundleNodeKind === 'folder' && mapped.after !== mapped.before) {
+      route = posixJoin(mapped.directory, 'index.html');
+    } else if (node.bundleNodeId === entry.bundleNodeId) {
+      route = 'index.html';
     } else {
-      preferred.set(config.bundleNodeId, generatedStructuralRoute(config, bundleConfig, bundleSlug, normalizedTitleCache));
+      route = generatedStructuralRoute(node, mapped.title);
     }
+    preferred.set(node.bundleNodeId, route);
   }
 
   if (!folderDerived && !bundleConfig.sourceOutputLayout) {
-    return validatePlacement(rendered, preferred, folderDerived);
+    return validatePlacement(rendered, preferred, titles, folderDerived);
   }
 
   const routes = new Map<BundleNodeId, string>();
   const occupied = new Set<string>();
 
   if (folderDerived) {
-    routes.set(entry.bundleNodeId, 'index.html');
-    occupied.add(canonicalRoute('index.html'));
+    const entryRoute = preferred.get(entry.bundleNodeId)!;
+    routes.set(entry.bundleNodeId, entryRoute);
+    occupied.add(canonicalRoute(entryRoute));
   }
 
   const files = rendered
@@ -155,7 +147,7 @@ export function planBundleRoutes(
     occupied.add(canonicalRoute(route));
   }
 
-  return validatePlacement(rendered, routes, folderDerived);
+  return validatePlacement(rendered, routes, titles, folderDerived);
 }
 
 function sourceLabel(node: BundleNodeConfig): string {
@@ -168,13 +160,14 @@ function sourceLabel(node: BundleNodeConfig): string {
 class PlacementConflict extends Error {
   constructor(readonly conflicts: { route: string; sources: string[] }[]) {
     const details = conflicts.map(({ route, sources }) => `${route} ← ${sources.join(', ')}`).join('\n');
-    super(`Placement conflict. Multiple pages would write the same file:\n${details}\nChange the Page Title hook or untrack a conflicting page, then generate again.`);
+    super(`Placement conflict. Multiple pages would write the same file:\n${details}\nChange the path mapping or untrack a conflicting page, then generate again.`);
   }
 }
 
 function validatePlacement(
   rendered: BundleNodeConfig[],
   routes: Map<BundleNodeId, string>,
+  titles: Map<BundleNodeId, string>,
   folderDerived: boolean,
 ): PlacementPlan {
   const owners = new Map<string, BundleNodeConfig[]>();
@@ -194,5 +187,5 @@ function validatePlacement(
     }))
     .sort((a, b) => a.route.localeCompare(b.route));
   if (conflicts.length) throw new PlacementConflict(conflicts);
-  return { folderDerived, routes };
+  return { folderDerived, routes, titles };
 }

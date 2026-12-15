@@ -25,10 +25,15 @@ import type { BundleConfig } from '../../../../../contracts/types/shared/bundle-
 import { BundleConfigPaths } from '../../../../../shared_code/paths/bundleConfigPaths.js';
 import { saveBundleConfig } from '../../../src/shared/utils/bundleConfigUtils.js';
 
+function runFolderHook(slug: string, directory: string, config?: BundleConfig): string {
+  return HooksLoader.placementHooks(slug, 'mapFolderPath', config)
+    .reduce((value, hook) => hook.mapFolderPath(slug, { path: value }), directory);
+}
+
 describe('HooksLoader', () => {
   const testConfigDir = path.join(os.tmpdir(), 'meadow-test-config');
   const testHooksDir = AppConfigPaths.getGlobalHooksDir(testConfigDir);
-  const testPageTitleHookPath = AppConfigPaths.getGlobalHookFile(testConfigDir, 'pageTitleNormalization');
+  const testFolderPathHookPath = AppConfigPaths.getGlobalHookFile(testConfigDir, 'mapFolderPath');
   const testMarkdownHookPath = AppConfigPaths.getGlobalHookFile(testConfigDir, 'markdownProcessing');
   const testHtmlPostProcessingHookPath = AppConfigPaths.getGlobalHookFile(testConfigDir, 'htmlPostProcessing');
   
@@ -62,9 +67,9 @@ describe('HooksLoader', () => {
 
   describe.each([
     {
-      name: 'page titles', hookType: 'pageTitleNormalization' as const,
-      functions: ['pageTitleNormalization'],
-      execute: (config?: BundleConfig) => HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'page', config),
+      name: 'folder paths', hookType: 'mapFolderPath' as const,
+      functions: ['mapFolderPath'],
+      execute: (config?: BundleConfig) => runFolderHook('test-bundle', 'page', config),
     },
     {
       name: 'page markdown', hookType: 'markdownProcessing' as const,
@@ -93,7 +98,7 @@ describe('HooksLoader', () => {
       fs.mkdirSync(path.dirname(hookPath), { recursive: true });
       const body = hookType === 'htmlPostProcessing'
         ? `content.querySelector('p').textContent += ' ${scope}' + ++calls;`
-        : `return content + ' ${scope}' + ++calls;`;
+        : `return ${hookType === 'mapFolderPath' ? 'content.path' : 'content'} + ' ${scope}' + ++calls;`;
       fs.writeFileSync(hookPath, `let calls = 0;\n${functions.map(name =>
         `function ${name}(bundleSlug, content) { ${body} }`).join('\n')}`);
       HooksLoader.clearCache();
@@ -136,101 +141,105 @@ describe('HooksLoader', () => {
     });
   });
   
-  describe('Page Title Normalization', () => {
-    it('should return original page title when no hook exists', () => {
-      const result = HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'test page');
+  describe('Folder Path Mapping', () => {
+    it('should return original folder path when no hook exists', () => {
+      const result = runFolderHook('test-bundle', 'test page');
       expect(result).toBe('test page');
     });
 
-    it('should execute hook and return transformed page title', () => {
+    it('should execute hook and return transformed folder path', () => {
       // Create a test hook file
       const hookContent = `
-function pageTitleNormalization(bundleSlug, pageTitle) {
+function mapFolderPath(bundleSlug, folder) {
+  const directory = folder.path;
   if (bundleSlug === 'test-bundle') {
-    return pageTitle.toUpperCase();
+    return directory.toUpperCase();
   }
-  return pageTitle;
+  return directory;
 }
 `;
 
-      fs.writeFileSync(testPageTitleHookPath, hookContent, 'utf-8');
+      fs.writeFileSync(testFolderPathHookPath, hookContent, 'utf-8');
 
-      const result = HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'test page');
+      const result = runFolderHook('test-bundle', 'test page');
       expect(result).toBe('TEST PAGE');
     });
 
     it('should handle bundle-specific transformations', () => {
       // Create a test hook file with bundle-specific logic
       const hookContent = `
-function pageTitleNormalization(bundleSlug, pageTitle) {
+function mapFolderPath(bundleSlug, folder) {
+  const directory = folder.path;
   if (bundleSlug === 'personal') {
-    return 'Personal: ' + pageTitle;
+    return 'Personal: ' + directory;
   }
   if (bundleSlug === 'work') {
-    return 'Work: ' + pageTitle;
+    return 'Work: ' + directory;
   }
-  return pageTitle;
+  return directory;
 }
 `;
 
-      fs.writeFileSync(testPageTitleHookPath, hookContent, 'utf-8');
+      fs.writeFileSync(testFolderPathHookPath, hookContent, 'utf-8');
 
-      const personalResult = HooksLoader.tryExecutePageTitleNormalization('personal', 'note');
+      const personalResult = runFolderHook('personal', 'note');
       expect(personalResult).toBe('Personal: note');
 
-      const workResult = HooksLoader.tryExecutePageTitleNormalization('work', 'note');
+      const workResult = runFolderHook('work', 'note');
       expect(workResult).toBe('Work: note');
 
-      const defaultResult = HooksLoader.tryExecutePageTitleNormalization('other', 'note');
+      const defaultResult = runFolderHook('other', 'note');
       expect(defaultResult).toBe('note');
     });
 
-    it('should cache hook results', () => {
+    it('caches the parsed hook and executes it for every call', () => {
       // Create a test hook file
       const hookContent = `
 let callCount = 0;
-function pageTitleNormalization(bundleSlug, pageTitle) {
+function mapFolderPath(bundleSlug, folder) {
+  const directory = folder.path;
   callCount++;
-  return pageTitle + '_' + callCount;
+  return directory + '_' + callCount;
 }
 `;
 
-      fs.writeFileSync(testPageTitleHookPath, hookContent, 'utf-8');
+      fs.writeFileSync(testFolderPathHookPath, hookContent, 'utf-8');
 
       // First call should load the hook
-      const result1 = HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'test');
+      const result1 = runFolderHook('test-bundle', 'test');
       expect(result1).toBe('test_1');
 
       // Second call should use cached hook, but the function should still increment
-      const result2 = HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'test');
+      const result2 = runFolderHook('test-bundle', 'test');
       expect(result2).toBe('test_2');
     });
 
-    it('should handle errors gracefully and return original title', () => {
-      // Create a test hook file with syntax error
+    it('propagates mapping errors before writing output', () => {
+      // A mapping failure must stop placement.
       const hookContent = `
-function pageTitleNormalization(bundleSlug, pageTitle) {
+function mapFolderPath(bundleSlug, folder) {
+  const directory = folder.path;
   throw new Error('Test error');
 }
 `;
 
-      fs.writeFileSync(testPageTitleHookPath, hookContent, 'utf-8');
+      fs.writeFileSync(testFolderPathHookPath, hookContent, 'utf-8');
 
-      const result = HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'test page');
-      expect(result).toBe('test page');
+      expect(() => runFolderHook('test-bundle', 'test page')).toThrow('Test error');
     });
 
     it('should handle missing export and find function automatically', () => {
       // Create a test hook file without explicit export
       const hookContent = `
-function pageTitleNormalization(bundleSlug, pageTitle) {
-  return 'transformed: ' + pageTitle;
+function mapFolderPath(bundleSlug, folder) {
+  const directory = folder.path;
+  return 'transformed: ' + directory;
 }
 `;
 
-      fs.writeFileSync(testPageTitleHookPath, hookContent, 'utf-8');
+      fs.writeFileSync(testFolderPathHookPath, hookContent, 'utf-8');
 
-      const result = HooksLoader.tryExecutePageTitleNormalization('test-bundle', 'test page');
+      const result = runFolderHook('test-bundle', 'test page');
       expect(result).toBe('transformed: test page');
     });
   });
@@ -289,7 +298,7 @@ function markdownProcessingBacklinks(bundleSlug, mdContent) {
     });
     
     it('should handle errors gracefully and return original markdown', () => {
-      // Create a test hook file with syntax error
+      // A mapping failure must stop placement.
       const hookContent = `
 function markdownProcessingPage(bundleSlug, mdContent) {
   throw new Error('Test error');

@@ -14,7 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -253,7 +252,7 @@ export interface NoteRenderContext {
   linkResolutionMap?: Record<string, LinkResolvedInfo>;
   allLinkResolutionMaps?: Map<EncodedBundleNodeKey, Record<string, LinkResolvedInfo>>;
   routeTable?: RenderOptions['routeTable'];
-  normalizedTitleCache?: Map<string, string>;
+  mappedTitles?: ReadonlyMap<string, string>;
   contentCache?: RenderContentCache;
   copiedAssetPaths?: Set<string>;
   createdDirs?: Set<string>;
@@ -271,7 +270,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
     noteMarkdown: markdownForAnchors, pageNameToPage, bundleConfig, bundleNodeConfigs, bundleSlug, directory,
     outputFolder, baseContentDirectory, baseOutputFolder, currentPageDirectory, currentOutputDirectory,
     processingMode, skipUninterestingLeafPages, linkResolutionMap, allLinkResolutionMaps, routeTable,
-    normalizedTitleCache, contentCache, copiedAssetPaths, createdDirs, enqueueAssetCopy,
+    mappedTitles, contentCache, copiedAssetPaths, createdDirs, enqueueAssetCopy,
   } = context;
   const configIndex = getBundleNodeConfigIndex(bundleNodeConfigs);
 
@@ -294,7 +293,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
       routeTable,
       currentOutputDirectory,
       embed: overrides?.embed,
-      normalizedTitleCache,
+      mappedTitles,
       contentCache,
       copiedAssetPaths,
       createdDirs,
@@ -380,7 +379,8 @@ export function createNoteRenderer(context: NoteRenderContext) {
       }
 
       return heldEmbeds.hold(renderTransclusionToHtml(linkText, {
-        finalPageDirectory: overrides?.currentPageDirectoryOverride ?? currentPageDirectory ?? '',
+        finalPageDirectory: currentOutputDirectory ?? currentPageDirectory ?? '',
+        routeTable,
         baseContentDirectory: contentRoot,
         baseOutputFolder: outputRoot,
         bundleNodeConfigs,
@@ -389,7 +389,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
         linkResolutionMapForCaller: overrides?.linkResolutionMapOverride ?? linkResolutionMap,
         allLinkResolutionMaps,
         isNested: false,
-        normalizedTitleCache,
+        mappedTitles,
         contentCache,
         copiedAssetPaths,
         createdDirs,
@@ -502,12 +502,12 @@ export function createNoteRenderer(context: NoteRenderContext) {
       const fragment = href.includes('#') ? href.slice(href.indexOf('#') + 1) : undefined;
       const pdfHosting = {
         hostPageDirectory: effectivePageDir,
-        hostOutputDirectory: overrides?.currentPageDirectoryOverride ?? currentOutputDirectory,
+        hostOutputDirectory: currentOutputDirectory,
         bundleNodeConfigs,
         bundleConfig,
         bundleSlug,
         routeTable,
-        normalizedTitleCache,
+        mappedTitles,
       };
       if (isImage) {
         // Image embed ![alt](path), where the alt text may carry a size: ![alt|80](path)
@@ -536,7 +536,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
     }
 
     const normalizedTitle = bundleConfig && bundleSlug
-      ? normalizePageTitle(linkConfig.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache)
+      ? mappedTitles?.get(linkConfig.bundleNodeId) ?? linkConfig.bundleNodeName
       : linkConfig.bundleNodeName;
 
     // Highlight self-links (links back to the current page) as non-clickable
@@ -557,7 +557,7 @@ export function createNoteRenderer(context: NoteRenderContext) {
       bundleSlug,
       routeTable,
       hostOutputDirectory: currentOutputDirectory,
-      normalizedTitleCache,
+      mappedTitles,
     });
     if (relativeUrl === null) {
       return '<span class="link-not-tracked">link not tracked</span>';
@@ -666,7 +666,7 @@ export function renderPageToHtml(
     srsEnabled = false,
     searchEnabled = false,
     folderNavigation,
-    normalizedTitleCache,
+    mappedTitles,
     contentCache,
     transformFinalHtml,
     deferWrite = false,
@@ -705,7 +705,7 @@ export function renderPageToHtml(
     noteMarkdown: markdownForAnchors, pageNameToPage, bundleConfig, bundleNodeConfigs, bundleSlug, directory,
     outputFolder, baseContentDirectory, baseOutputFolder, currentPageDirectory, currentOutputDirectory,
     processingMode, skipUninterestingLeafPages, linkResolutionMap, allLinkResolutionMaps, routeTable,
-    normalizedTitleCache, contentCache, copiedAssetPaths, createdDirs, enqueueAssetCopy,
+    mappedTitles, contentCache, copiedAssetPaths, createdDirs, enqueueAssetCopy,
   });
 
 
@@ -821,7 +821,7 @@ export function renderPageToHtml(
             // Get the backlink's source directory for relative path calculation
             const backlinkSourceDir = backlinkConfig?.sourceGraphSubdirectory || '';
             const backlinkName = backlinkConfig!.bundleNodeName;
-            const normalizedBacklinkName = normalizePageTitle(backlinkName, bundleConfig, bundleSlug, normalizedTitleCache);
+            const normalizedBacklinkName = mappedTitles?.get(backlinkConfig!.bundleNodeId) ?? backlinkName;
 
             if (showBacklinkContext && backlinkConfig?.fileType === 'md') {
               // Find the backlink content in its subdirectory
@@ -905,7 +905,8 @@ export function renderPageToHtml(
 
   const template = pageTemplate ?? getPageTemplate();
 
-  const pageTitle = normalizePageTitle(pageName, bundleConfig, bundleSlug, normalizedTitleCache);
+  const currentNode = configIndex.findFileExact(pageName, currentPageDirectory ?? '', 'md');
+  const pageTitle = currentNode ? mappedTitles?.get(currentNode.bundleNodeId) ?? pageName : pageName;
 
   if (processingMode === 'single-page') {
     const anchor = anchorNameFor(pageTitle);
@@ -926,16 +927,16 @@ export function renderPageToHtml(
     for (let i = 0; i < breadcrumbPath.length; i++) {
       const pathPageTitle = breadcrumbPath[i];
       const isLast = i === breadcrumbPath.length - 1;
-      const normalizedTitle = normalizePageTitle(pathPageTitle, bundleConfig, bundleSlug, normalizedTitleCache);
-      
+      const breadcrumbBundleNodeConfig = breadcrumbBundleNodeIds[i]
+        ? configIndex.byId.get(breadcrumbBundleNodeIds[i])
+        : configIndex.findByName(pathPageTitle);
+      const normalizedTitle = breadcrumbBundleNodeConfig
+        ? mappedTitles?.get(breadcrumbBundleNodeConfig.bundleNodeId) ?? pathPageTitle : pathPageTitle;
       if (isLast) {
         // Current page - no link, just text
         breadcrumbItems.push(`<span class="breadcrumb-current">${normalizedTitle}</span>`);
       } else {
         // Find the source directory of this breadcrumb page to compute relative path
-        const breadcrumbBundleNodeConfig = breadcrumbBundleNodeIds[i]
-          ? configIndex.byId.get(breadcrumbBundleNodeIds[i])
-          : configIndex.findByName(pathPageTitle);
         const breadcrumbSourceDir = breadcrumbBundleNodeConfig?.sourceGraphSubdirectory || '';
         const encodedBreadcrumbName = encodeURIComponent(normalizedTitle);
         const conventionalTargetPath = breadcrumbSourceDir
@@ -1198,7 +1199,7 @@ export function renderSimpleBacklinksHtml(
   routeTable?: RenderOptions['routeTable'],
   currentOutputDirectory: string = currentPageDirectory,
   fileType: string = 'excalidraw',
-  normalizedTitleCache?: Map<string, string>,
+  mappedTitles?: ReadonlyMap<string, string>,
 ): string {
   const list = inverseLinks[makeBundleNodeKey(pageTitle, fileType, currentPageDirectory)] ?? [];
   const sorted = sortedBacklinks(list, bundleNodeConfigs);
@@ -1210,7 +1211,7 @@ export function renderSimpleBacklinksHtml(
     const cfg = configIndex.byKey.get(backlink);
     if (!cfg || cfg.listType !== 'whitelist') continue;
     const sourceDir = cfg.sourceGraphSubdirectory || '';
-    const normName = normalizePageTitle(cfg.bundleNodeName, bundleConfig, bundleSlug, normalizedTitleCache);
+    const normName = mappedTitles?.get(cfg.bundleNodeId) ?? cfg.bundleNodeName;
     const encoded = encodeURIComponent(normName);
     const conventionalTargetPath = sourceDir ? `${sourceDir}/${normName}.html` : `${normName}.html`;
     const plannedRoute = routeTable?.get(cfg.bundleNodeId);

@@ -37,7 +37,8 @@ limitations under the License.
  *       tracked_page_content/
  *       tracked_bundle_node_config.yaml
  *     hooks/
- *       pageTitleNormalization.ts
+ *       mapFilePath.ts
+ *       mapFolderPath.ts
  *       markdownProcessing.ts
  *
  * Usage:
@@ -77,7 +78,8 @@ const BUNDLE_NODE_CONFIG_FILE = 'bundle_node_config.yaml';
 const TRACKED_BUNDLE_NODE_CONFIG_FILE = 'tracked_bundle_node_config.yaml';
 const PREPARED_BUNDLE_NODE_CONFIG_FILE = 'prepared_bundle_node_config.yaml';
 const CUSTOM_FILTERS_FILE = 'custom_filters.json';
-const PAGE_TITLE_NORMALIZATION_HOOK_FILE = 'pageTitleNormalization.ts';
+const MAP_FILE_PATH_HOOK_FILE = 'mapFilePath.ts';
+const MAP_FOLDER_PATH_HOOK_FILE = 'mapFolderPath.ts';
 const MARKDOWN_PROCESSING_HOOK_FILE = 'markdownProcessing.ts';
 const HTML_POST_PROCESSING_HOOK_FILE = 'htmlPostProcessing.ts';
 
@@ -183,8 +185,9 @@ export const BundleConfigPaths = {
     },
 
     /** hooks/{hookType}.ts */
-    bundleHookFile(hookType: 'pageTitleNormalization' | 'markdownProcessing' | 'htmlPostProcessing'): string {
-      if (hookType === 'pageTitleNormalization') return join(HOOKS_DIR, PAGE_TITLE_NORMALIZATION_HOOK_FILE);
+    bundleHookFile(hookType: 'mapFilePath' | 'mapFolderPath' | 'markdownProcessing' | 'htmlPostProcessing'): string {
+      if (hookType === 'mapFilePath') return join(HOOKS_DIR, MAP_FILE_PATH_HOOK_FILE);
+      if (hookType === 'mapFolderPath') return join(HOOKS_DIR, MAP_FOLDER_PATH_HOOK_FILE);
       if (hookType === 'markdownProcessing') return join(HOOKS_DIR, MARKDOWN_PROCESSING_HOOK_FILE);
       return join(HOOKS_DIR, HTML_POST_PROCESSING_HOOK_FILE);
     },
@@ -372,7 +375,7 @@ export const BundleConfigPaths = {
   /**
    * Get a bundle hook file path by hook type
    */
-  getBundleHookFile(bundleDir: string, hookType: 'pageTitleNormalization' | 'markdownProcessing' | 'htmlPostProcessing'): string {
+  getBundleHookFile(bundleDir: string, hookType: 'mapFilePath' | 'mapFolderPath' | 'markdownProcessing' | 'htmlPostProcessing'): string {
     return join(bundleDir, this.relative.bundleHookFile(hookType));
   },
 
@@ -445,7 +448,8 @@ export const BundleConfigPaths = {
 
   /** Hook file names */
   HOOK_FILES: {
-    pageTitleNormalization: PAGE_TITLE_NORMALIZATION_HOOK_FILE,
+    mapFilePath: MAP_FILE_PATH_HOOK_FILE,
+    mapFolderPath: MAP_FOLDER_PATH_HOOK_FILE,
     markdownProcessing: MARKDOWN_PROCESSING_HOOK_FILE,
     htmlPostProcessing: HTML_POST_PROCESSING_HOOK_FILE,
   } as const,

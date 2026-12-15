@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { generationQueryNormalizedPageTitle as normalizePageTitle, generationQueryPlacementPlan as planBundleRoutes } from '../../placement/exported.js';
+import { generationQueryNodePath, generationQueryPlacementPlan as planBundleRoutes } from '../../placement/exported.js';
 import fs from 'fs';
 import path from 'path';
 import { BundleConfigPaths } from '../../../../../../../shared_code/paths/bundleConfigPaths.js';
@@ -70,9 +70,8 @@ export function getHtmlPathForPage(
       : undefined;
 
     if (!bundleConfig.entryBundleNodeId) {
-      const normalizedTitle = normalizePageTitle(title, bundleConfig, bundleSlug);
-      const subdir = bundleNodeConfig.sourceGraphSubdirectory || '';
-      return path.posix.join(subdir, renderedPageFilename(normalizedTitle, bundleNodeConfig.fileType));
+      const mapped = generationQueryNodePath(bundleNodeConfig, bundleConfig, bundleSlug);
+      return path.posix.join(mapped.directory, renderedPageFilename(mapped.title, mapped.fileType));
     }
     const plan = planBundleRoutes(bundleNodeConfigs, bundleConfig, bundleSlug);
     return routeForBundleNode(bundleNodeConfig, plan.routes);

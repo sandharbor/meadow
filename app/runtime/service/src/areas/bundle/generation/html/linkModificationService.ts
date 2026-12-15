@@ -14,7 +14,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { generationQueryNormalizedPageTitle as normalizePageTitle } from '../../placement/exported.js';
 import path from 'path';
 import fs from 'fs';
 import type { BundleNodeConfig } from '../../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
@@ -67,9 +66,9 @@ export function resolveTrackedLinkHref(args: {
   targetUrlMode?: 'rendered-page' | 'source-file';
   routeTable?: BundleRouteTable;
   hostOutputDirectory?: string;
-  normalizedTitleCache?: Map<string, string>;
+  mappedTitles?: ReadonlyMap<string, string>;
 }): string | null {
-  const { resolved, hostPageDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, normalizedTitleCache } = args;
+  const { resolved, hostPageDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, mappedTitles } = args;
   const targetUrlMode = args.targetUrlMode ?? 'rendered-page';
   const targetPath = resolved.link_resolved_target_path;
   if (!targetPath) return null;
@@ -92,14 +91,14 @@ export function resolveTrackedLinkHref(args: {
   let urlFilename: string;
   if (targetUrlMode === 'rendered-page' && (targetExt === 'md' || targetExt === 'html' || targetExt === 'excalidraw' || targetExt === 'pdf' || isStandaloneMediaFileType(targetExt))) {
     const normalizedTitle = bundleConfig && bundleSlug
-      ? normalizePageTitle(targetTitle, bundleConfig, bundleSlug, normalizedTitleCache)
+      ? mappedTitles?.get(cfg.bundleNodeId) ?? targetTitle
       : targetTitle;
     urlFilename = renderedPageFilename(normalizedTitle, targetExt);
   } else {
     urlFilename = targetFilename;
   }
   const targetForUrl = targetDir ? `${targetDir}/${urlFilename}` : urlFilename;
-  return encodePathForUrl(calculateRelativePath(hostPageDirectory, targetForUrl));
+  return encodePathForUrl(calculateRelativePath(args.hostOutputDirectory ?? hostPageDirectory, targetForUrl));
 }
 
 /**
@@ -107,7 +106,7 @@ export function resolveTrackedLinkHref(args: {
  *   - `tracked`: a `linkText → { href, normalizedText }` record. `href` is
  *     relative to the page that hosts the drawing (an embedding page or the
  *     standalone Excalidraw page itself); `normalizedText` is the resolved
- *     target's title after the page-title hook runs, so the client can update
+ *     target's title after the file path hook runs, so the client can update
  *     the in-drawing label to match the rendered page name. `normalizedText`
  *     is omitted when the wikilink uses an alias (the alias should win) or
  *     when the title hasn't changed.
@@ -223,7 +222,7 @@ export function resolvedPdfEmbedHtml(args: {
   bundleConfig?: BundleConfig;
   bundleSlug?: string;
   routeTable?: BundleRouteTable;
-  normalizedTitleCache?: Map<string, string>;
+  mappedTitles?: ReadonlyMap<string, string>;
 }): string {
   const lastSlash = args.pdfPath.lastIndexOf('/');
   const directory = lastSlash >= 0 ? args.pdfPath.slice(0, lastSlash) : '';
@@ -235,7 +234,7 @@ export function resolvedPdfEmbedHtml(args: {
     bundleConfig: args.bundleConfig,
     bundleSlug: args.bundleSlug,
     routeTable: args.routeTable,
-    normalizedTitleCache: args.normalizedTitleCache,
+    mappedTitles: args.mappedTitles,
   };
   return pdfEmbedHtml({
     fileName,
@@ -288,9 +287,9 @@ export function buildExcalidrawClientLinkData(args: {
   bundleSlug?: string;
   routeTable?: BundleRouteTable;
   hostOutputDirectory?: string;
-  normalizedTitleCache?: Map<string, string>;
+  mappedTitles?: ReadonlyMap<string, string>;
 }): { tracked: Record<string, ExcalidrawTrackedLink>; untracked: string[] } {
-  const { excalidrawPageIdent, hostPageDirectory, bundleNodeConfigs, allLinkResolutionMaps, bundleConfig, bundleSlug, normalizedTitleCache } = args;
+  const { excalidrawPageIdent, hostPageDirectory, bundleNodeConfigs, allLinkResolutionMaps, bundleConfig, bundleSlug, mappedTitles } = args;
   const tracked: Record<string, ExcalidrawTrackedLink> = {};
   const untracked: string[] = [];
   if (!allLinkResolutionMaps) return { tracked, untracked };
@@ -311,7 +310,7 @@ export function buildExcalidrawClientLinkData(args: {
       bundleSlug,
       routeTable: args.routeTable,
       hostOutputDirectory: args.hostOutputDirectory,
-      normalizedTitleCache,
+      mappedTitles,
     });
     if (href) {
       const entry: ExcalidrawTrackedLink = { href };
@@ -326,7 +325,10 @@ export function buildExcalidrawClientLinkData(args: {
         const dotIdx = targetFilename.lastIndexOf('.');
         if (dotIdx > 0) {
           const targetTitle = targetFilename.slice(0, dotIdx);
-          const normalizedTitle = normalizePageTitle(targetTitle, bundleConfig, bundleSlug, normalizedTitleCache);
+          const target = getBundleNodeConfigIndex(bundleNodeConfigs).findFileExact(
+            targetTitle, resolved.link_resolved_target_directory ?? '', targetFilename.slice(dotIdx + 1).toLowerCase(),
+          );
+          const normalizedTitle = target ? mappedTitles?.get(target.bundleNodeId) ?? targetTitle : targetTitle;
           if (normalizedTitle !== targetTitle) {
             entry.normalizedText = normalizedTitle;
           }
@@ -554,7 +556,7 @@ export interface LinkOrImageHtmlOptions {
   currentOutputDirectory?: string;
   /** False for a wikilink written without `!`, which shows as a link. */
   embed?: boolean;
-  normalizedTitleCache?: Map<string, string>;
+  mappedTitles?: ReadonlyMap<string, string>;
   contentCache?: RenderContentCache;
   copiedAssetPaths?: Set<string>;
   createdDirs?: Set<string>;
@@ -584,7 +586,7 @@ export function linkOrImageHtml(
     routeTable,
     currentOutputDirectory = currentPageDirectory,
     embed = true,
-    normalizedTitleCache,
+    mappedTitles,
     contentCache,
     copiedAssetPaths,
     createdDirs,
@@ -665,37 +667,36 @@ export function linkOrImageHtml(
     if (resolvedImageInfo) {
       encodedImagePath = resolveTrackedLinkHref({
         resolved: resolvedImageInfo,
-        hostPageDirectory: currentPageDirectory,
+        hostPageDirectory: currentOutputDirectory,
         bundleNodeConfigs,
         bundleConfig,
         bundleSlug,
         targetUrlMode: 'source-file',
-        normalizedTitleCache,
+        mappedTitles,
       });
     }
     if (encodedImagePath === null) {
       const imageTargetPath = imageSourceDir
         ? `${imageSourceDir}/${imageName}`
         : imageName;
-      encodedImagePath = encodePathForUrl(calculateRelativePath(currentPageDirectory, imageTargetPath));
+      encodedImagePath = encodePathForUrl(calculateRelativePath(currentOutputDirectory, imageTargetPath));
     }
 
     // The standalone Excalidraw page lives at its planned route, named from
-    // the *normalized* title (the pageTitleNormalization hook can rename it).
+    // the mapped title, independently of the source asset.
     const drawingTitle = isExcalidraw ? imageName.replace(/\.excalidraw$/i, '') : '';
-    const drawingHtmlName = isExcalidraw
-      ? (bundleConfig && bundleSlug
-        ? normalizePageTitle(drawingTitle, bundleConfig, bundleSlug, normalizedTitleCache)
-        : drawingTitle)
-      : '';
+    const drawing = isExcalidraw
+      ? getBundleNodeConfigIndex(bundleNodeConfigs).findFileExact(drawingTitle, imageSourceDir, 'excalidraw')
+      : undefined;
+    const drawingHtmlName = drawing ? mappedTitles?.get(drawing.bundleNodeId) ?? drawingTitle : drawingTitle;
     const drawingPageHref = () => resolveTrackedLinkHref({
       resolved: {
         link_resolved_target_path: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName,
         link_resolved_target_directory: imageSourceDir,
       },
       hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory,
-      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
-    }) ?? encodePathForUrl(calculateRelativePath(currentPageDirectory,
+      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, mappedTitles,
+    }) ?? encodePathForUrl(calculateRelativePath(currentOutputDirectory,
       path.posix.join(imageSourceDir || '', renderedPageFilename(drawingHtmlName, 'excalidraw'))));
 
     // A wikilink without `!` opens the dedicated page for included media.
@@ -706,7 +707,7 @@ export function linkOrImageHtml(
       const href = isExcalidraw ? drawingPageHref() : resolveTrackedLinkHref({
         resolved: { link_resolved_target_path: mediaPath, link_resolved_target_directory: imageSourceDir },
         hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory,
-        bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
+        bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, mappedTitles,
       }) ?? encodedImagePath;
       return `<a href="${href}">${escapeHtmlAttribute(text)}</a>`;
     }
@@ -738,7 +739,7 @@ export function linkOrImageHtml(
       const excalidrawPageIdent = makeBundleNodeKey(drawingTitle, 'excalidraw', imageSourceDir);
       const fileAttrs = embeddedFileAttrs(buildExcalidrawClientEmbeddedFileData({
         excalidrawPageIdent,
-        hostPageDirectory: currentPageDirectory,
+        hostPageDirectory: currentOutputDirectory,
         bundleNodeConfigs,
         allLinkResolutionMaps,
       }));
@@ -773,7 +774,7 @@ export function linkOrImageHtml(
           bundleSlug,
           routeTable,
           hostOutputDirectory: currentOutputDirectory,
-          normalizedTitleCache,
+          mappedTitles,
         });
         if (Object.keys(tracked).length > 0) {
           linksAttr = ` data-meadow-excalidraw-links="${escapeHtmlAttribute(JSON.stringify(tracked))}"`;
@@ -802,7 +803,7 @@ export function linkOrImageHtml(
       const styleAttr = frameWidth ? ` style="max-width: ${frameWidth}px"` : '';
       const svgPageHref = resolveTrackedLinkHref({
         resolved: resolvedImageInfo ?? { link_resolved_target_path: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName, link_resolved_target_directory: imageSourceDir },
-        hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
+        hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory, bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, mappedTitles,
       }) ?? encodedImagePath;
       const title = imageName.replace(/\.svg$/i, '');
       const titleAttr = escapeHtmlAttribute(`Open ${title}`);
@@ -839,14 +840,14 @@ export function linkOrImageHtml(
         bundleConfig,
         bundleSlug,
         routeTable,
-        normalizedTitleCache,
+        mappedTitles,
       });
     }
 
     const pageHref = resolveTrackedLinkHref({
       resolved: resolvedImageInfo ?? { link_resolved_target_path: imageSourceDir ? `${imageSourceDir}/${imageName}` : imageName, link_resolved_target_directory: imageSourceDir },
       hostPageDirectory: currentPageDirectory, hostOutputDirectory: currentOutputDirectory,
-      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, normalizedTitleCache,
+      bundleNodeConfigs, bundleConfig, bundleSlug, routeTable, mappedTitles,
     });
     return mediaFrameHtml({ fileType: imageName.split('.').pop()!.toLowerCase(),
       src: `${encodedImagePath}${linkInfo.fragment ? `#${linkInfo.fragment}` : ''}`,
@@ -891,7 +892,7 @@ export function linkOrImageHtml(
     }
 
     const normalizedLinkFilename = bundleConfig && bundleSlug
-      ? normalizePageTitle(linkConfig.bundleNodeName || resolvedTitle, bundleConfig, bundleSlug, normalizedTitleCache)
+      ? mappedTitles?.get(linkConfig.bundleNodeId) ?? resolvedTitle
       : (linkConfig.bundleNodeName || resolvedTitle);
 
     if (highlightDoNotLinkPageName && (bundleConfig?.sources
@@ -939,7 +940,7 @@ export function linkOrImageHtml(
           bundleSlug,
           routeTable,
           hostOutputDirectory: currentOutputDirectory,
-          normalizedTitleCache,
+          mappedTitles,
         });
       }
       if (relativeUrl === null) {

@@ -25,7 +25,7 @@ test.use({ fixtureHome: "home_fixture_hooks" });
 
 const name = linkedScenarioName(conceptText`${conceptLink(placementHooks.id, "Hooks")} preview shows normalized title and editing hook updates it`);
 
-const description = linkedScenarioDescription(conceptText`Preview a page-title ${conceptLink(placementHooks.id, "hook")}, edit it, and preview again. The generated title should follow
+const description = linkedScenarioDescription(conceptText`Preview a file path mapping ${conceptLink(placementHooks.id, "hook")}, edit it, and preview again. The generated title should follow
 the updated hook.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Navigate to bundle list and click the ${conceptLink(placementHooks.id, "hooks")} test bundle.` },
@@ -33,7 +33,7 @@ const sections = scenarioSections({
   previewBundle: { type: 'test', text: conceptText`${conceptLink(previewBrowser.id, "Preview")} the bundle.` },
   checkHookGeneratedTitleVerifyPreviewIframe: { type: 'test', text: conceptText`Check the ${conceptLink(placementHooks.id, "hook")}-generated title. Verify the preview iframe shows the page title normalized by the hook: "V Dwarkesh and Anthropic CEO in 2023" → "video - Dwarkesh and Anthropic CEO in 2023"` },
   openGlobalHooks: { type: 'test', text: conceptText`Open the global ${conceptLink(placementHooks.id, "hooks")}.` },
-  editPageTitleHook: { type: 'test', text: conceptText`Edit the page-title ${conceptLink(placementHooks.id, "hook")}.` },
+  editPageTitleHook: { type: 'test', text: conceptText`Edit the file path mapping ${conceptLink(placementHooks.id, "hook")}.` },
   changeTitleWording: { type: 'test', text: conceptText`Change the ${conceptLink(placementHooks.id, "title wording")}.` },
   saveRegenerateSaveHookThisTriggersPreview: { type: 'test', text: conceptText`Save and regenerate. Save the ${conceptLink(placementHooks.id, "hook")} — this triggers preview regeneration via SSE stream. Response headers mark the start of generation. The updated heading can appear while output is still staging, so also wait for regeneration to finish before teardown captures the generated files.` },
   checkUpdatedTitleVerifyUpdatedHeadingSidebar: { type: 'test', text: conceptText`Check the updated title. Verify the updated heading (sidebar is alongside the ${conceptLink(previewBrowser.id, "preview")}, iframe is already visible)` },
@@ -76,15 +76,15 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5c38a3bb-fff
     return { customizeTab };
   });
 
-  const { pageTitleHook } = await test.step(sections.steps.editPageTitleHook, async () => {
-    const pageTitleHook = customizeTab.hooks.getHook("Page Title");
-    await sourceCommand(() => pageTitleHook.clickEdit());
+  const { filePathHook } = await test.step(sections.steps.editPageTitleHook, async () => {
+    const filePathHook = customizeTab.hooks.getHook("File Path Mapping");
+    await sourceCommand(() => filePathHook.clickEdit());
     await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} editor opened`));
-    return { pageTitleHook };
+    return { filePathHook };
   });
 
   await test.step(sections.steps.changeTitleWording, async () => {
-    await sourceCommand(() => pageTitleHook.modifyContent("'video'", "'vulkan'"));
+    await sourceCommand(() => filePathHook.modifyContent("'video'", "'vulkan'"));
     await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} content modified`));
   });
 
@@ -92,7 +92,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '5c38a3bb-fff
     const previewStreamStarted = page.waitForResponse(
       (resp) => resp.url().includes("/preview-stream")
     );
-    await sourceCommand(() => pageTitleHook.save());
+    await sourceCommand(() => filePathHook.save());
     await sourceCommand(() => previewStreamStarted);
     await sourceCommand(() => new ChangesTab(page, expect).waitForRegenerationComplete());
     await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} saved - preview regenerated`));

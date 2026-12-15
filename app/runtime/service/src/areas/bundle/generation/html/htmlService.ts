@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { generationQueryNormalizedPageTitle as normalizePageTitle, generationQueryPlacementPlan as planBundleRoutes } from '../../placement/exported.js';
+import { generationQueryPlacementPlan as planBundleRoutes } from '../../placement/exported.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -566,7 +566,6 @@ async function renderBundleHtml(
   const generatedHtmlDirectory = options.outputDirectory;
   
   const debugEnabled = logger.isLevelEnabled(LogLevel.Debug);
-  const normalizedTitleCache = new Map<string, string>();
   let appConfig!: ReturnType<typeof loadAppConfig>;
   const generationOptions = timeSync('bundle.generation.stage', { ...timingLabels, stage: 'resolve_generation_options' }, () => {
     appConfig = loadAppConfig(getConfigDirectory());
@@ -615,7 +614,8 @@ async function renderBundleHtml(
     bundleConfig,
     BundleConfigPaths.getBundleConfigFile(bundleDirectory),
   );
-  const routePlan = planBundleRoutes(bundleNodeConfigsArray, bundleConfig, bundleSlug || undefined, normalizedTitleCache);
+  const routePlan = planBundleRoutes(bundleNodeConfigsArray, bundleConfig, bundleSlug || undefined);
+  const mappedTitles = routePlan.titles;
 
   if (generationOptions.spacedRepetitionEnabled) {
     try {
@@ -1459,7 +1459,7 @@ async function renderBundleHtml(
       .filter(pageKey => bundleNodeConfs[pageKey].sourceGraphSubdirectory !== BundleConfigPaths.TAGPAGE_SOURCE_STAGING_DIR)
       .map(pageKey => {
         const conf = bundleNodeConfs[pageKey];
-        const normalizedTitle = normalizePageTitle(conf.bundleNodeName, bundleConfig, bundleSlug || undefined, normalizedTitleCache);
+        const normalizedTitle = mappedTitles.get(conf.bundleNodeId) ?? conf.bundleNodeName;
         const outputPath = routeForBundleNode(conf, routePlan.routes);
         const directory = path.posix.dirname(outputPath) === '.' ? '' : path.posix.dirname(outputPath);
         if (!routePlan.folderDerived) {
@@ -1703,7 +1703,7 @@ async function renderBundleHtml(
     const items = keys.map((key, index) => {
       const node = renderNodeByKey.get(key);
       if (!node) return '';
-      const label = escapeHtml(node.bundleNodeName);
+      const label = escapeHtml(node.bundleNodeId ? mappedTitles.get(node.bundleNodeId) ?? node.bundleNodeName : node.bundleNodeName);
       if (index === keys.length - 1) return `<span class="breadcrumb-current">${label}</span>`;
       const config = node.bundleNodeId ? configById.get(node.bundleNodeId) : undefined;
       if (!config) return '';
@@ -1753,7 +1753,7 @@ async function renderBundleHtml(
       const href = encodePathForUrl(calculateRelativePath(outputDirectory, targetRoute));
       const imageLike = childConfig.bundleNodeKind === 'file' && isImageFileType(childConfig.fileType);
       const preview = imageLike && childConfig.fileType === 'excalidraw'
-        ? `<span class="structural-child-preview structural-child-preview-excalidraw"><iframe src="${href}?meadow-thumbnail=1" title="Preview of ${escapeHtml(child.bundleNodeName)}" loading="lazy" tabindex="-1" aria-hidden="true"></iframe></span>`
+        ? `<span class="structural-child-preview structural-child-preview-excalidraw"><iframe src="${href}?meadow-thumbnail=1" title="Preview of ${escapeHtml(mappedTitles.get(childConfig.bundleNodeId) ?? child.bundleNodeName)}" loading="lazy" tabindex="-1" aria-hidden="true"></iframe></span>`
         : imageLike && directAssetRoute
           ? `<span class="structural-child-preview structural-child-preview-image"><img src="${encodePathForUrl(calculateRelativePath(outputDirectory, directAssetRoute))}" alt="" loading="lazy"></span>`
           : '';
@@ -1761,7 +1761,7 @@ async function renderBundleHtml(
         ? ` data-file-type="${escapeHtml(childConfig.fileType)}"`
         : '';
       return `<li class="structural-child structural-child-${child.bundleNodeKind}${preview ? ' structural-child-has-preview' : ''}"${fileTypeAttr}>`
-        + `<a class="structural-child-link" href="${href}">${structuralChildIcon(child.bundleNodeKind)}<span class="structural-child-name">${escapeHtml(child.bundleNodeName)}</span></a>`
+        + `<a class="structural-child-link" href="${href}">${structuralChildIcon(child.bundleNodeKind)}<span class="structural-child-name">${escapeHtml(mappedTitles.get(childConfig.bundleNodeId) ?? child.bundleNodeName)}</span></a>`
         + preview
         + '</li>';
     });
@@ -1772,7 +1772,7 @@ async function renderBundleHtml(
     const htmlPath = renderGeneratedBundleNodeToHtml({
       outputRoot: generatedHtmlDirectory,
       outputRoute,
-      pageTitle: config.bundleNodeName,
+      pageTitle: mappedTitles.get(config.bundleNodeId) ?? config.bundleNodeName,
       bodyHtml,
       breadcrumbHtml: structuralBreadcrumbHtml(encodedBundleNodeKey(pageKey), outputRoute),
       staticAssetNames,
@@ -1925,15 +1925,15 @@ async function renderBundleHtml(
     for (let i = 0; i < breadcrumbPath.length; i++) {
       const t = breadcrumbPath[i];
       const isLast = i === breadcrumbPath.length - 1;
-      const normTitle = normalizePageTitle(t, bundleConfig, bundleSlug || undefined, normalizedTitleCache);
+      const breadcrumbKey = breadcrumbNodeKeysFor(pageKey)[i];
+      const breadcrumbNodeId = breadcrumbKey ? renderNodeByKey.get(breadcrumbKey)?.bundleNodeId : undefined;
+      const bcConf = breadcrumbNodeId
+        ? linksConfigIndex.byId.get(breadcrumbNodeId)
+        : linksConfigIndex.findByName(t);
+      const normTitle = bcConf ? mappedTitles.get(bcConf.bundleNodeId) ?? t : t;
       if (isLast) {
         items.push(`<span class="breadcrumb-current">${normTitle}</span>`);
       } else {
-        const breadcrumbKey = breadcrumbNodeKeysFor(pageKey)[i];
-        const breadcrumbNodeId = breadcrumbKey ? renderNodeByKey.get(breadcrumbKey)?.bundleNodeId : undefined;
-        const bcConf = breadcrumbNodeId
-          ? linksConfigIndex.byId.get(breadcrumbNodeId)
-          : linksConfigIndex.findByName(t);
         const bcDir = bcConf?.sourceGraphSubdirectory || '';
         const encoded = encodeURIComponent(normTitle);
         const conventionalTargetPath = bcDir ? `${bcDir}/${normTitle}.html` : `${normTitle}.html`;
@@ -2020,7 +2020,7 @@ async function renderBundleHtml(
           routePlan.routes,
           outputDirectory,
           'excalidraw',
-          normalizedTitleCache,
+          mappedTitles,
         )
       : '';
 
@@ -2051,7 +2051,7 @@ async function renderBundleHtml(
       bundleSlug: bundleSlug || undefined,
       routeTable: routePlan.routes,
       hostOutputDirectory: outputDirectory,
-      normalizedTitleCache,
+      mappedTitles,
     });
     const { tracked: clientEmbeddedFileMap, untracked: clientUntrackedEmbeddedFiles } = buildExcalidrawClientEmbeddedFileData({
       excalidrawPageIdent: excalidrawIdent,
@@ -2075,7 +2075,7 @@ async function renderBundleHtml(
       sourceMdPath,
       outputFolder: outputSubdir,
       outputFilename: normalizedOutputFilename,
-      pageTitle: normalizePageTitle(conf.bundleNodeName, bundleConfig, bundleSlug || undefined, normalizedTitleCache),
+      pageTitle: mappedTitles.get(conf.bundleNodeId) ?? conf.bundleNodeName,
       currentPageDirectory: outputDirectory,
       drawingMdHref,
       clientLinkMap,
@@ -2129,7 +2129,7 @@ async function renderBundleHtml(
           routePlan.routes,
           outputDirectory,
           'pdf',
-          normalizedTitleCache,
+          mappedTitles,
         )
       : '';
 
@@ -2148,14 +2148,14 @@ async function renderBundleHtml(
       bundleSlug: bundleSlug || undefined,
       routeTable: routePlan.routes,
       hostOutputDirectory: outputDirectory,
-      normalizedTitleCache,
+      mappedTitles,
     });
 
     const isStart = !startPageRenderedEmitted && (startPageKey ? pageKey === startPageKey : renderedOrSkipped === 0);
     const htmlPath = renderPdfPageToHtml({
       outputFolder: outputSubdir,
       outputFilename: normalizedOutputFilename,
-      pageTitle: normalizePageTitle(conf.bundleNodeName, bundleConfig, bundleSlug || undefined, normalizedTitleCache),
+      pageTitle: mappedTitles.get(conf.bundleNodeId) ?? conf.bundleNodeName,
       currentPageDirectory: outputDirectory,
       pdfHref,
       clientLinkMap,
@@ -2197,11 +2197,11 @@ async function renderBundleHtml(
     const isStart = !startPageRenderedEmitted && (startPageKey ? pageKey === startPageKey : renderedOrSkipped === 0);
     const htmlPath = renderMediaPageToHtml({
       outputFolder, outputFilename: path.posix.basename(route, '.html'),
-      pageTitle: normalizePageTitle(conf.bundleNodeName, bundleConfig, bundleSlug || undefined, normalizedTitleCache),
+      pageTitle: mappedTitles.get(conf.bundleNodeId) ?? conf.bundleNodeName,
       currentPageDirectory: outputDirectory, mediaHref, fileType: conf.fileType!,
       breadcrumbHtml: standaloneBreadcrumbHtml(pageKey, outputDirectory),
       backlinksHtml: generationOptions.backlinksEnabled ? renderSimpleBacklinksHtml(conf.bundleNodeName, subdir, inverseLinks,
-        bundleNodeConfigsArrayForLinks, bundleConfig, bundleSlug || undefined, routePlan.routes, outputDirectory, conf.fileType, normalizedTitleCache) : '',
+        bundleNodeConfigsArrayForLinks, bundleConfig, bundleSlug || undefined, routePlan.routes, outputDirectory, conf.fileType, mappedTitles) : '',
       staticAssetNames, bundleConfig, bundleSlug: bundleSlug || undefined, searchEnabled: generationOptions.searchEnabled,
       folderNavigation: generationOptions.folderNavigationEnabled ? { storageKey: folderNavigationStorageKey, defaultOpen: generationOptions.folderNavigationDefaultOpen } : undefined,
       pageTemplate,
@@ -2326,7 +2326,7 @@ async function renderBundleHtml(
           storageKey: folderNavigationStorageKey,
           defaultOpen: generationOptions.folderNavigationDefaultOpen,
         } : undefined,
-        normalizedTitleCache,
+        mappedTitles,
         contentCache,
         copiedAssetPaths,
         createdDirs: createdHtmlDirs,

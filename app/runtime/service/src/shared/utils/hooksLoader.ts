@@ -14,10 +14,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import * as nodeModule from 'node:module';
 import * as fs from 'fs';
 import { getConfigDirectory, getBundleDirectory } from '../bundle-config/bundleConfigPaths.js';
 import { parseHTML } from 'linkedom';
-import { PageTitleNormalizationHook, MarkdownProcessingHook, HtmlPostProcessingHook, HookType, HookScope, HookMetadata, HookLoadStatus } from '../../../../../contracts/types/shared/hooks/hooks.js';
+import { hookTypes, FilePathHook, FolderPathHook, MarkdownProcessingHook, HtmlPostProcessingHook, HookType, HookScope, HookMetadata, HookLoadStatus } from '../../../../../contracts/types/shared/hooks/hooks.js';
 import { AppConfigPaths } from '../../../../../shared_code/paths/appConfigPaths.js';
 import { BundleConfigPaths } from '../../../../../shared_code/paths/bundleConfigPaths.js';
 import { loadBundleConfig } from './bundleConfigUtils.js';
@@ -26,7 +27,7 @@ import { logger } from './logging/backendLoggingUtils.js';
 import type { BundleConfig } from '../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 
 interface HookCacheEntry {
-  hook: PageTitleNormalizationHook | MarkdownProcessingHook | HtmlPostProcessingHook | null;
+  hook: FilePathHook | FolderPathHook | MarkdownProcessingHook | HtmlPostProcessingHook | null;
   error?: string;
 }
 
@@ -97,65 +98,21 @@ export class HooksLoader {
     return `${scope}:${bundleSlug || 'global'}:${hookType}`;
   }
   
-  /**
-   * Try to execute page title normalization hook with bundle/global precedence
-   */
-  public static tryExecutePageTitleNormalization(bundleSlug: string, pageTitle: string, config?: BundleConfig): string {
-    const hookType: HookType = 'pageTitleNormalization';
-
-    // First, try to get bundle-level hook
-    const bundleHook = this.loadHook('bundle', hookType, bundleSlug) as PageTitleNormalizationHook | null;
-    if (bundleHook) {
-      // Check if append mode: run global first, then bundle on global's result
-      if (this.isHookInAppendMode(bundleSlug, hookType, config)) {
-        let result = pageTitle;
-        const globalHook = this.loadHook('global', hookType) as PageTitleNormalizationHook | null;
-        if (globalHook) {
-          try {
-            result = globalHook.pageTitleNormalization(bundleSlug, result);
-          } catch (error) {
-            const errorMessage = error instanceof Error ? error.message : String(error);
-            logBundleWarn(bundleSlug, `[HooksLoader] Global hook execution failed: ${errorMessage}`);
-          }
-        }
-        try {
-          return bundleHook.pageTitleNormalization(bundleSlug, result);
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          logBundleWarn(bundleSlug, `[HooksLoader] Bundle hook execution failed: ${errorMessage}`);
-          return result;
-        }
-      }
-      // Override mode: bundle only
-      try {
-        return bundleHook.pageTitleNormalization(bundleSlug, pageTitle);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logBundleWarn(bundleSlug, `[HooksLoader] Bundle hook execution failed: ${errorMessage}`);
-        return pageTitle;
-      }
+  /** Resolve scope and order independently for the two placement hooks. */
+  public static placementHooks<K extends 'mapFilePath' | 'mapFolderPath'>(
+    bundleSlug: string, hookType: K, config?: BundleConfig,
+  ): Array<{ mapFilePath: FilePathHook; mapFolderPath: FolderPathHook }[K]> {
+    const local = this.loadHook('bundle', hookType, bundleSlug);
+    const hooks = [];
+    if ((!local || this.isHookInAppendMode(bundleSlug, hookType, config))
+      && !this.isHookDisabledForBundle(bundleSlug, hookType, config)) {
+      const global = this.loadHook('global', hookType);
+      if (global) hooks.push(global);
     }
-
-    // Check if global hook is disabled for this bundle
-    if (this.isHookDisabledForBundle(bundleSlug, hookType, config)) {
-      return pageTitle;
-    }
-
-    // Fall back to global hook
-    const globalHook = this.loadHook('global', hookType) as PageTitleNormalizationHook | null;
-    if (globalHook) {
-      try {
-        return globalHook.pageTitleNormalization(bundleSlug, pageTitle);
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        logBundleWarn(bundleSlug, `[HooksLoader] Global hook execution failed: ${errorMessage}`);
-        return pageTitle;
-      }
-    }
-
-    return pageTitle;
+    if (local) hooks.push(local);
+    return hooks as Array<{ mapFilePath: FilePathHook; mapFolderPath: FolderPathHook }[K]>;
   }
-  
+
   /**
    * Try to execute markdown processing page hook with bundle/global precedence
    */
@@ -348,7 +305,7 @@ export class HooksLoader {
     scope: HookScope,
     hookType: HookType,
     bundleSlug?: string
-  ): PageTitleNormalizationHook | MarkdownProcessingHook | HtmlPostProcessingHook | null {
+  ): FilePathHook | FolderPathHook | MarkdownProcessingHook | HtmlPostProcessingHook | null {
     const cacheKey = this.getCacheKey(scope, hookType, bundleSlug);
     
     // Check cache first
@@ -411,7 +368,6 @@ export class HooksLoader {
    */
   public static getLoadStatus(bundleSlug?: string): HookLoadStatus {
     const errors: HookLoadStatus['errors'] = [];
-    const hookTypes: HookType[] = ['pageTitleNormalization', 'markdownProcessing', 'htmlPostProcessing'];
     
     for (const hookType of hookTypes) {
       // Check global hooks
@@ -488,7 +444,19 @@ export class HooksLoader {
   public static parseHookCode(
     content: string,
     hookType: HookType
-  ): PageTitleNormalizationHook | MarkdownProcessingHook | HtmlPostProcessingHook | null {
+  ): FilePathHook | FolderPathHook | MarkdownProcessingHook | HtmlPostProcessingHook | null {
+    if (hookType === 'mapFilePath' || hookType === 'mapFolderPath') {
+      // The service runs on Node 24, but currently compiles against Node 20 declarations.
+      const { stripTypeScriptTypes } = nodeModule as typeof nodeModule & { stripTypeScriptTypes: (code: string) => string };
+      // eslint-disable-next-line @typescript-eslint/no-implied-eval
+      const load = new Function(stripTypeScriptTypes(content) + '\nreturn typeof ' + hookType + ' === "function" ? ' + hookType + ' : null;') as () => unknown;
+      const mapper = load();
+      if (typeof mapper !== 'function') return null;
+      return hookType === 'mapFilePath'
+        ? { mapFilePath: mapper as FilePathHook['mapFilePath'] }
+        : { mapFolderPath: mapper as FolderPathHook['mapFolderPath'] };
+    }
+
     // Simple TypeScript to JavaScript conversion
     // Remove type annotations more carefully
     content = content.replace(/:\s*string\[\]/g, '');
@@ -515,26 +483,7 @@ export class HooksLoader {
       module: { exports: {} }
     };
     
-    if (hookType === 'pageTitleNormalization') {
-      const wrappedContent = `
-        ${content}
-
-        if (typeof pageTitleNormalization === 'function') {
-          this.pageTitleNormalization = pageTitleNormalization;
-        }
-      `;
-
-      // eslint-disable-next-line @typescript-eslint/no-implied-eval
-      new Function(wrappedContent).call(moduleScope.module.exports);
-
-      const hookModule = moduleScope.module.exports;
-      const hookFunction = hookModule.pageTitleNormalization;
-      if (typeof hookFunction === 'function') {
-        return {
-          pageTitleNormalization: hookFunction as (bundleSlug: string, pageTitle: string) => string
-        };
-      }
-    } else if (hookType === 'markdownProcessing') {
+    if (hookType === 'markdownProcessing') {
       const wrappedContent = `
         ${content}
 

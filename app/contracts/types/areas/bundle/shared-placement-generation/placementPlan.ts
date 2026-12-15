@@ -20,5 +20,6 @@ export type BundleRouteTable = ReadonlyMap<BundleNodeId, string>;
 
 export interface PlacementPlan {
   readonly folderDerived: boolean;
+  readonly titles: ReadonlyMap<BundleNodeId, string>;
   readonly routes: BundleRouteTable;
 }

@@ -66,7 +66,7 @@ export interface BundleConfig {
   publishSlug?: string; // Stable slug to use for published/exported filenames when present
   disabledGlobalFilters?: string[]; // Array of global filter IDs that are disabled for this bundle
   disabledGlobalHooks?: string[]; // Array of global hook types that are disabled for this bundle
-  hookAppendMode?: Record<string, boolean>; // { pageTitleNormalization: true } = append mode (run global then bundle), absent/false = override
+  hookAppendMode?: Record<string, boolean>; // { mapFilePath: true } = append mode (run global then bundle), absent/false = override
   // Bundle-generation overrides: options controlling what Meadow produces
   // when it turns this bundle's raw notes into bundle artifacts. Overrides the
   // matching app-level default; undefined = inherit.

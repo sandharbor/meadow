@@ -81,7 +81,7 @@ export const bundlePlacement = defineMeadowConcept({
   definition: conceptText`The application area that assigns destination paths to curated pages.`,
   mechanics: [
     conceptText`Placement reads the curated graph, output layout and page-title settings. It leaves source files, source addresses and tracking decisions unchanged.`,
-    conceptText`The ${conceptLink(coreConceptIds.placementHooks, "Page Title hook")} determines the displayed title and preferred page name.`,
+    conceptText`${conceptLink(coreConceptIds.placementHooks, "Placement Hooks")} map files and explicit folder nodes independently.`,
   ],
   interplay: conceptText`Between ${conceptLink(coreConceptIds.bundleCuration, "Curation")} and ${conceptLink(coreConceptIds.bundleGeneration, "Generation")}, it produces a ${conceptLink(coreConceptIds.placementPlan, "Placement Plan")} or reports a ${conceptLink(coreConceptIds.placementConflict, "Placement Conflict")}.`,
 });

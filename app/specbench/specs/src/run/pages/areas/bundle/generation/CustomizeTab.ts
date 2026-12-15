@@ -122,7 +122,7 @@ class HooksSection {
     await this.heading.scrollIntoViewIfNeeded();
   }
 
-  /** Get a hook object by its label (e.g. "Page Title"). */
+  /** Get a hook object by its label (e.g. "File Path Mapping"). */
   getHook(label: string): Hook {
     return new Hook(this.page, this.expect, label);
   }

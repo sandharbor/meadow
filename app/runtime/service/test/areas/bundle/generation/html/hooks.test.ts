@@ -121,7 +121,7 @@ describe('html preview', () => {
     const mainPage = path.join(outputDirectory, 'main page.html');
     for (const disabled of [false, true, false]) {
       updateBundleConfig(bundlePath, {
-        disabledGlobalHooks: disabled ? ['pageTitleNormalization', 'htmlPostProcessing'] : [],
+        disabledGlobalHooks: disabled ? ['mapFilePath', 'htmlPostProcessing'] : [],
       });
       await generateHtmlForBundle(bundlePath, { preview: true, outputDirectory });
       expect(fs.readFileSync(mainPage, 'utf8').includes('data-hook-processed="true"')).toBe(!disabled);

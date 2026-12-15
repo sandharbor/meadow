@@ -11,12 +11,12 @@ import {
 
 test.use({ bundleMode: "single-file" });
 
-const name = linkedScenarioName(conceptText`Resolve a ${conceptLink(placementConflict.id, "placement conflict")} caused by a Page Title hook`);
+const name = linkedScenarioName(conceptText`Resolve a ${conceptLink(placementConflict.id, "placement conflict")} caused by a File Path Mapping hook`);
 const description = linkedScenarioDescription(conceptText`Give two pages the same output name. The ${conceptLink(previewBrowser.id, "preview")} identifies both sources and keeps the previous site visible. Correct the ${conceptLink(placementHooks.id, "hook")} and follow both links to their distinct pages.`);
 const areas = scenarioAreas([bundlePlacement, bundleGeneration], { subAreas: [placementHooks, customize] });
 const sections = scenarioSections({
   setup: { type: "setup", text: conceptText`Open the big bundle's ${conceptLink(previewBrowser.id, "preview")} before changing any page names.` },
-  collide: { type: "test", text: conceptText`Use the ${conceptLink(placementHooks.id, "Page Title hook")} to send two pages to Guide.html. Check the ${conceptLink(placementConflict.id, "conflict")} and the previous preview.` },
+  collide: { type: "test", text: conceptText`Use the ${conceptLink(placementHooks.id, "File Path Mapping hook")} to send two pages to Guide.html. Check the ${conceptLink(placementConflict.id, "conflict")} and the previous preview.` },
   recover: { type: "test", text: conceptText`Give each page a distinct name and verify the new ${conceptLink(placementPlan.id, "placement plan")} by following both links.` },
 });
 
@@ -33,15 +33,22 @@ test(name.name, { annotation: [
     await sourceCommand(() => modal.openCustomizeSidebar());
     const panel = new CustomizeTab(page, expect);
     await sourceCommand(() => panel.hooks.switchScopeToGlobal());
-    return { modal, hook: panel.hooks.getHook("Page Title") };
+    return { modal, hook: panel.hooks.getHook("File Path Mapping") };
   });
 
   await test.step(sections.steps.collide, async () => {
     await sourceCommand(() => hook.clickEdit());
-    await sourceCommand(() => hook.setContent(`function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
-  if (pageTitle === 't001 - deeply nested') return 'Guide';
-  if (pageTitle === 't002 - dup pages and images') return 'Guide';
-  return pageTitle;
+    await sourceCommand(() => hook.setContent(`interface PlacementFile {
+  readonly directory: string;
+  readonly name: string;
+  readonly fileType: string;
+}
+
+function mapFilePath(bundleSlug: string, file: PlacementFile): string {
+  const { directory, name, fileType } = file;
+  if (name === 't001 - deeply nested') return 'Guide.md';
+  if (name === 't002 - dup pages and images') return 'Guide.md';
+  return (directory ? directory + '/' : '') + name + '.' + fileType;
 }`));
     const endExpectedConflict = expectLogErrors(/Placement conflict\. Multiple pages would write the same file/);
     await sourceCommand(() => hook.save());
@@ -54,12 +61,13 @@ test(name.name, { annotation: [
 
   await test.step(sections.steps.recover, async () => {
     await sourceCommand(() => hook.clickEdit());
-    await sourceCommand(() => hook.modifyContent("return 'Guide'", "return 'Nested Notes'"));
+    await sourceCommand(() => hook.modifyContent("return 'Guide.md'", "return 'Projects/Meadow/Nested Notes.md'"));
     await sourceCommand(() => hook.save());
     await sourceCommand(() => hook.close());
     await sourceCommand(() => modal.expectPlacementConflictCleared());
     await sourceCommand(() => modal.generatedBundle.clickPageLink("Nested Notes"));
     await sourceCommand(() => modal.generatedBundle.expectHeading("Nested Notes"));
+    await sourceCommand(() => modal.expectPreviewIframeUrlContains("Projects/Meadow/Nested%20Notes.html"));
     await sourceCommand(() => modal.generatedBundle.clickPageLink("main page"));
     await sourceCommand(() => modal.generatedBundle.expectSingleHeading("main page"));
     await sourceCommand(() => modal.generatedBundle.clickPageLink("Guide"));

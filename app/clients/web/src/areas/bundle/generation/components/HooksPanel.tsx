@@ -39,7 +39,7 @@ interface HookRowData {
 }
 
 interface OpenEditor {
-  key: string; // "global:pageTitleNormalization"
+  key: string; // "global:mapFilePath"
   hookType: HookType;
   scope: 'global' | 'bundle';
   content: string;
@@ -49,13 +49,15 @@ interface OpenEditor {
 }
 
 const HOOK_TYPES: Array<{ type: HookType; label: string }> = [
-  { type: 'pageTitleNormalization', label: 'Page Title' },
+  { type: 'mapFilePath', label: 'File Path Mapping' },
+  { type: 'mapFolderPath', label: 'Folder Path Mapping' },
   { type: 'markdownProcessing', label: 'Markdown' },
   { type: 'htmlPostProcessing', label: 'HTML' },
 ];
 
 const HOOK_LABEL: Record<HookType, string> = {
-  pageTitleNormalization: 'Page Title Normalization',
+  mapFilePath: 'File Path Mapping',
+  mapFolderPath: 'Folder Path Mapping',
   markdownProcessing: 'Markdown Processing',
   htmlPostProcessing: 'HTML Post-Processing',
 };

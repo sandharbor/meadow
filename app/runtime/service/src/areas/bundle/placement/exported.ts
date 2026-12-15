@@ -11,4 +11,4 @@
  */
 
 export { planBundleRoutes as generationQueryPlacementPlan } from './bundleRoutePlanner.js';
-export { normalizePageTitle as generationQueryNormalizedPageTitle } from './normalizePageTitle.js';
+export { mapNodePath as generationQueryNodePath } from './mapNodePath.js';

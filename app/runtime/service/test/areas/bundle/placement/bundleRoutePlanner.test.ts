@@ -14,8 +14,11 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-import { describe, expect, it } from 'vitest';
+import type { PlacementFile, PlacementFolder } from '../../../../../../contracts/types/shared/hooks/hooks.js';
+import { describe, expect, it, vi } from 'vitest';
 import type { BundleNodeConfig, BundleNodeId } from '../../../../../../contracts/types/shared/bundle-graph/bundleNodeConfig.js';
+import { HooksLoader } from '../../../../src/shared/utils/hooksLoader.js';
+import { mapNodePath } from '../../../../src/areas/bundle/placement/mapNodePath.js';
 import { planBundleRoutes } from '../../../../src/areas/bundle/placement/bundleRoutePlanner.js';
 
 const id = (value: string) => value as BundleNodeId;
@@ -43,12 +46,15 @@ describe('bundle route planning', () => {
     const entry = { bundleNodeKind: 'file', bundleNodeId: id('eeeeee000000'), bundleNodeName: 'Entry', sourceGraphSubdirectory: 'Notes', fileType: 'md', listType: 'whitelist' } as const;
     const duplicateA = { bundleNodeKind: 'file', bundleNodeId: id('aaaaaa000000'), bundleNodeName: 'Same', sourceGraphSubdirectory: '', fileType: 'md', listType: 'whitelist' } as const;
     const duplicateB = { bundleNodeKind: 'file', bundleNodeId: id('bbbbbb000000'), bundleNodeName: 'Same', sourceGraphSubdirectory: '', fileType: 'md', listType: 'whitelist' } as const;
-    const titles = new Map([['Same', 'Same'], ['Other', 'same']]);
+    const hooks = vi.spyOn(HooksLoader, 'placementHooks').mockReturnValue([{
+      mapFilePath: (_slug, { directory, name }) => (directory ? directory + '/' : '') + (name === 'Other' ? 'same' : name) + '.md',
+    }]);
     const other = { ...duplicateB, bundleNodeName: 'Other' };
     for (const pages of [[duplicateA, other], [other, duplicateA]]) {
-      expect(() => planBundleRoutes([entry, ...pages], { entryBundleNodeId: entry.bundleNodeId }, undefined, titles))
+      expect(() => planBundleRoutes([entry, ...pages], { entryBundleNodeId: entry.bundleNodeId }, 'collision-test'))
         .toThrow('Same.html ← Other.md, Same.md');
     }
+    hooks.mockRestore();
     const plan = planBundleRoutes([entry, duplicateA, other], { entryBundleNodeId: entry.bundleNodeId });
     expect(plan.routes.get(entry.bundleNodeId)).toBe('Notes/Entry.html');
     expect(plan.routes.get(other.bundleNodeId)).toBe('Other.html');
@@ -89,5 +95,39 @@ describe('bundle route planning', () => {
     expect(plan.routes.get(generatedTag.bundleNodeId)).toBe('_mw_gen/tagpages/tag--ideas.html');
     expect(plan.routes.get(reservedSource.bundleNodeId))
       .toBe('_mw_gen/sourcepages/tagpages/tag--ideas.html');
+  });
+
+  it('maps only explicit folders and gives identically named files their original directories', () => {
+    const folder = { bundleNodeKind: 'folder', bundleNodeId: id('aaaaaaaaaaaa'), bundleNodeName: 'Notes', sourceGraphSubdirectory: 'Notes', listType: 'whitelist' } as const;
+    const collection = { bundleNodeKind: 'collection', bundleNodeId: id('cccccccccccc'), bundleNodeName: 'Home', memberBundleNodeIds: [folder.bundleNodeId], listType: 'whitelist' } as const;
+    const file = { bundleNodeKind: 'file', bundleNodeId: id('bbbbbbbbbbbb'), bundleNodeName: 'Guide', sourceGraphSubdirectory: 'Notes', listType: 'whitelist', fileType: 'md' } as const;
+    const second = { ...file, bundleNodeId: id('dddddddddddd'), sourceGraphSubdirectory: 'Other' };
+    const mapFolderPath = vi.fn((_slug: string, folder: PlacementFolder) => {
+      expect(Object.isFrozen(folder)).toBe(true);
+      return 'New/Folder';
+    });
+    const mapFilePath = vi.fn((_slug: string, file: PlacementFile) => {
+      expect(Object.isFrozen(file)).toBe(true);
+      const { directory: dir, name, fileType: type } = file;
+      return dir === 'Notes' ? 'Projects/Meadow/Book.' + type : dir + '/' + name + '.' + type;
+    });
+    const hooks = vi.spyOn(HooksLoader, 'placementHooks').mockImplementation((_slug, kind) =>
+      kind === 'mapFilePath' ? [{ mapFilePath }] : [{ mapFolderPath }]);
+    try {
+      const plan = planBundleRoutes([collection, folder, file, second], { entryBundleNodeId: collection.bundleNodeId }, 'demo');
+      expect(mapFolderPath).toHaveBeenCalledExactlyOnceWith('demo', { path: 'Notes' });
+      expect(mapFilePath).toHaveBeenCalledTimes(2);
+      expect(mapFilePath).toHaveBeenCalledWith('demo', { directory: 'Notes', name: 'Guide', fileType: 'md' });
+      expect(plan.routes.get(folder.bundleNodeId)).toBe('New/Folder/index.html');
+      expect(plan.routes.get(file.bundleNodeId)).toBe('Projects/Meadow/Book.html');
+      expect(plan.routes.get(second.bundleNodeId)).toBe('Other/Guide.html');
+      expect(plan.titles.get(file.bundleNodeId)).toBe('Book');
+      expect(plan.titles.get(second.bundleNodeId)).toBe('Guide');
+    } finally { hooks.mockRestore(); }
+  });
+
+  it.each(['../outside.md', '/absolute.md', 'C:/outside.md', 'bad\\path.md', 'no-extension', '_mw_assets/app.md'])('rejects invalid output %s', destination => {
+    const file = { bundleNodeKind: 'file', bundleNodeId: id('bbbbbbbbbbbb'), bundleNodeName: 'Guide', listType: 'whitelist', fileType: 'md' } as const;
+    expect(() => mapNodePath(file, {}, 'demo', { mapFilePath: () => destination })).toThrow('Invalid file mapping');
   });
 });

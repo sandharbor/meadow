@@ -24,8 +24,15 @@ import { Workflows } from "../src/run/workflows.js";
 import { conceptLink, scenarioSections, placementHooks, customize, htmlGeneration, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundlePlacement, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
-const NORMALIZATION_HOOK_SOURCE = `function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
-  return 'normalized ' + pageTitle;
+const NORMALIZATION_HOOK_SOURCE = `interface PlacementFile {
+  readonly directory: string;
+  readonly name: string;
+  readonly fileType: string;
+}
+
+function mapFilePath(bundleSlug: string, file: PlacementFile): string {
+  const { directory, name, fileType } = file;
+  return (directory ? directory + '/' : '') + 'normalized ' + name + '.' + fileType;
 }
 `;
 
@@ -69,7 +76,7 @@ test.use({ bundleMode: "single-file" });
 
 const name = linkedScenarioName(conceptText`generated-bundle ${conceptLink(htmlGeneration.id, "folder navigation")} uses normalized filenames and persists its UI state`);
 
-const description = linkedScenarioDescription(conceptText`Browse ${conceptLink(htmlGeneration.id, "generated pages")} through the folder navigation. Check filenames normalized by the ${conceptLink(placementHooks.id, "Page Title hook")} and
+const description = linkedScenarioDescription(conceptText`Browse ${conceptLink(htmlGeneration.id, "generated pages")} through the folder navigation. Check filenames normalized by the ${conceptLink(placementHooks.id, "File Path Mapping hook")} and
 persistence of the reader's navigation settings.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Mobile ${conceptLink(bundleGeneration.id, "generated")} bundle header without breadcrumbs.` },
@@ -104,15 +111,15 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '9a5da1c5-dbc
     // Install a title-normalization hook before enabling the navigation so the
     // test proves its filenames come from final generated output names.
     await sourceCommand(() => customizeTab.hooks.switchScopeToGlobal());
-    const pageTitleHook = customizeTab.hooks.getHook("Page Title");
-    await sourceCommand(() => pageTitleHook.clickEdit());
-    await sourceCommand(() => pageTitleHook.setContent(NORMALIZATION_HOOK_SOURCE));
+    const filePathHook = customizeTab.hooks.getHook("File Path Mapping");
+    await sourceCommand(() => filePathHook.clickEdit());
+    await sourceCommand(() => filePathHook.setContent(NORMALIZATION_HOOK_SOURCE));
     const hookPreviewDone = page.waitForResponse(response =>
       response.url().includes("/preview-stream"),
     );
-    await sourceCommand(() => pageTitleHook.save());
+    await sourceCommand(() => filePathHook.save());
     await sourceCommand(() => hookPreviewDone);
-    await sourceCommand(() => pageTitleHook.close());
+    await sourceCommand(() => filePathHook.close());
     await sourceCommand(() => generatedBundle.expectHeading("normalized main page", 60_000));
 
     const sourcesPreviewDone = page.waitForResponse(response =>

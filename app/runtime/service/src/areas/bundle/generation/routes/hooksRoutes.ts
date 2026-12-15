@@ -15,6 +15,7 @@ limitations under the License.
 */
 
 import express from 'express';
+import { generationQueryNodePath } from '../../placement/exported.js';
 import { existsSync, mkdirSync } from 'fs';
 import fs from 'fs';
 import path from 'node:path';
@@ -26,7 +27,7 @@ import { sourceGraphPath, sourceOutputDirectory } from '../../../../../../../sha
 import { HooksLoader } from '../../../../shared/utils/hooksLoader.js';
 import { loadBundleConfig, saveBundleConfig } from '../../../../shared/utils/bundleConfigUtils.js';
 import { commitChangesNative, logWithFile, logErrorWithFile } from '../../../../shared/utils/configDirectory/gitUtils/gitStatusUtils.js';
-import { PageTitleNormalizationHook, MarkdownProcessingHook, HtmlPostProcessingHook } from '../../../../../../../contracts/types/shared/hooks/hooks.js';
+import { hookTypes, MarkdownProcessingHook, HtmlPostProcessingHook } from '../../../../../../../contracts/types/shared/hooks/hooks.js';
 import { parseHTML } from 'linkedom';
 import { loadBundleNodeConfigMap } from '../html/htmlService.js';
 import { getMdContent } from '../html/shared.js';
@@ -59,7 +60,7 @@ const validateBundleSlug = (req: express.Request, res: express.Response, next: e
 
 // Helper function to check if a hook type is valid
 const isValidHookType = (hookType: string): hookType is HookType => {
-  return ['pageTitleNormalization', 'markdownProcessing', 'htmlPostProcessing'].includes(hookType);
+  return hookTypes.some(type => type === hookType);
 };
 
 // Middleware to validate hookType from route params
@@ -74,9 +75,25 @@ const validateHookType = (req: express.Request, res: express.Response, next: exp
 
 // Hook templates
 const HOOK_TEMPLATES: Record<HookType, string> = {
-  pageTitleNormalization: `function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
-  // Example: Append " page" to all titles
-  return pageTitle + ' page';
+  mapFilePath: `interface PlacementFile {
+  readonly directory: string;
+  readonly name: string;
+  readonly fileType: string;
+}
+
+// Each file maps independently. For Notes/Guide.md the fields are Notes, Guide and md.
+// The root directory is ''. Return a relative path including the extension.
+function mapFilePath(bundleSlug: string, file: PlacementFile): string {
+  const { directory, name, fileType } = file;
+  return (directory ? directory + '/' : '') + name + '.' + fileType;
+}`,
+  mapFolderPath: `interface PlacementFolder {
+  readonly path: string;
+}
+
+// Only explicit folder nodes have a folder page. Moving it leaves child paths alone.
+function mapFolderPath(bundleSlug: string, folder: PlacementFolder): string {
+  return folder.path;
 }`,
   markdownProcessing: `function markdownProcessingPage(bundleSlug: string, mdContent: string): string {
   // Example: Add a bundle-specific banner at the top of every page
@@ -111,7 +128,6 @@ router.get('/generation/hooks/global/folder-path', (_req, res) => {
 
 // Get all global hooks
 router.get('/generation/hooks/global', (req, res) => {
-  const hookTypes: HookType[] = ['pageTitleNormalization', 'markdownProcessing', 'htmlPostProcessing'];
   const hooks: HookMetadata[] = hookTypes.map(hookType => 
     HooksLoader.getHookMetadata('global', hookType)
   );
@@ -224,7 +240,6 @@ router.get('/bundles/:bundleSlug/generation/hooks/folder-path', validateBundleSl
 router.get('/bundles/:bundleSlug/generation/hooks', validateBundleSlug, (req, res) => {
   const { bundleSlug } = req.params;
 
-  const hookTypes: HookType[] = ['pageTitleNormalization', 'markdownProcessing', 'htmlPostProcessing'];
 
   // Load bundle config to check for disabled global hooks and append mode
   const bundleDirectory = getBundleDirectory(bundleSlug);
@@ -409,29 +424,19 @@ router.post('/bundles/:bundleSlug/generation/hooks/validate', validateBundleSlug
     const affectedPages: PageValidationDiff[] = [];
     let totalAffectedCount = 0;
     
-    if (hookType === 'pageTitleNormalization') {
-      // Test against page titles
-      const hook = HooksLoader.parseHookCode(content, hookType) as PageTitleNormalizationHook | null;
-      if (!hook) {
-        throw new Error('Failed to parse hook');
-      }
-
-      const allPages = Object.values(bundleNodeConfs);
-      for (const pageConf of allPages) {
-        const before = pageConf.bundleNodeName;
-        const after = hook.pageTitleNormalization(bundleSlug, pageConf.bundleNodeName);
-        
-        if (before !== after) {
-          totalAffectedCount++;
-          if (affectedPages.length < 10) {
-            affectedPages.push({
-              pageTitle: pageConf.bundleNodeName,
-              pageSubdirectory: pageConf.sourceId ? sourceOutputDirectory(bundleConfig, pageConf.sourceId, pageConf.sourceGraphSubdirectory || '') : pageConf.sourceGraphSubdirectory || '',
-              before,
-              after
-            });
-          }
-        }
+    if (hookType === 'mapFilePath' || hookType === 'mapFolderPath') {
+      const hook = HooksLoader.parseHookCode(content, hookType);
+      if (!hook || !('mapFilePath' in hook || 'mapFolderPath' in hook)) throw new Error('Invalid mapping hook');
+      for (const node of Object.values(bundleNodeConfs)) {
+        if (node.bundleNodeKind === 'collection') continue;
+        const directory = node.sourceId ? sourceOutputDirectory(bundleConfig, node.sourceId, node.sourceGraphSubdirectory || '') : node.sourceGraphSubdirectory || '';
+        if (('mapFolderPath' in hook) !== (node.bundleNodeKind === 'folder')) continue;
+        const { before, after } = generationQueryNodePath(node, bundleConfig, bundleSlug, hook);
+        if (before === after) continue;
+        totalAffectedCount++;
+        if (affectedPages.length < 10) affectedPages.push({
+          pageTitle: node.bundleNodeName, pageSubdirectory: directory, before, after,
+        });
       }
     } else if (hookType === 'htmlPostProcessing') {
       // Test against real preview HTML files if available
@@ -686,7 +691,6 @@ router.get('/bundles/:bundleSlug/generation/agent-prompt', validateBundleSlug, (
   };
 
   // Build hook file paths and templates dynamically from the HookType list
-  const hookTypes: HookType[] = ['pageTitleNormalization', 'markdownProcessing', 'htmlPostProcessing'];
   const hookEntries = hookTypes.map(hookType => ({
     hookType,
     globalPath: AppConfigPaths.getGlobalHookFile(configDir, hookType),
@@ -745,7 +749,7 @@ When a disable flag is set to \`true\`, that layer is skipped entirely. Remove t
 
 ## Hooks
 
-Hooks are TypeScript files that transform content during the build process. Each hook file must export specific functions (shown in the templates below). Hooks are written in TypeScript syntax but are transpiled at runtime — do not use \`import\` or \`export\` statements, just define the functions directly.
+Hooks are TypeScript files that map destination paths or transform content during the build process. Each hook file defines specific functions (shown in the templates below). Hooks are written in TypeScript syntax but are transpiled at runtime — do not use \`import\` or \`export\` statements, just define the functions directly.
 
 ### Hook Files
 
@@ -754,7 +758,7 @@ ${hookFilesList}
 ### Hook Override Settings
 
 In the bundle config (\`${paths.bundleConfigFile}\`):
-- \`disabledGlobalHooks\` — an array of hook type names to disable at the bundle level (e.g. \`["pageTitleNormalization"]\`). When a global hook is disabled for a bundle, only the bundle-level hook runs.
+- \`disabledGlobalHooks\` — an array of hook type names to disable at the bundle level (e.g. \`["mapFilePath"]\`). When a global hook is disabled for a bundle, only the bundle-level hook runs.
 - \`hookAppendMode\` — an object mapping hook types to \`true\` for append mode (e.g. \`{ "markdownProcessing": true }\`). In append mode, the global hook runs first and its output is passed to the bundle hook. When not in append mode (the default), the bundle hook **overrides** the global one entirely.
 
 ## Hook Templates

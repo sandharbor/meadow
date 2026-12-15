@@ -92,8 +92,8 @@ export interface RenderOptions {
   srsEnabled?: boolean;
   searchEnabled?: boolean;
   folderNavigation?: FolderNavigationRenderOptions;
-  /** Per-generation cache for `normalizePageTitle` results. */
-  normalizedTitleCache?: Map<string, string>;
+  /** Display names from Placement, keyed by stable bundle node ID. */
+  mappedTitles?: ReadonlyMap<string, string>;
   /** Per-generation in-memory markdown content cache. */
   contentCache?: RenderContentCache;
   /** Optional final HTML transform run before writing (e.g. version-awareness injection). */

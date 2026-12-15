@@ -24,7 +24,8 @@ const ROOT_FILES = new Set([
 ]);
 
 const HOOK_FILES = new Set([
-  'pageTitleNormalization.ts',
+  'mapFilePath.ts',
+  'mapFolderPath.ts',
   'markdownProcessing.ts',
   'htmlPostProcessing.ts',
 ]);

@@ -28,7 +28,7 @@ test.use({ bundleMode: "single-file" });
 
 test.use({ trackBigBundleExcalidrawPages: true });
 
-// A maximally-aggressive page-title hook: every page on the bundle gets a
+// A maximally-aggressive file path mapping hook: every page on the bundle gets a
 // "myprefix " prepended to its title. The point is to exercise three places
 // the prefix has to flow through for an Excalidraw drawing:
 //   1. The embedding page's heading (`myprefix t006 - embedded media`).
@@ -36,18 +36,25 @@ test.use({ trackBigBundleExcalidrawPages: true });
 //      `myprefix t006 --- meadow-flower.excalidraw.html`, not
 //      `t006 --- meadow-flower.excalidraw.html`).
 //   3. The label and href of every wikilink rendered inside the SVG.
-const PREFIX_HOOK_SOURCE = `function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
-  return 'myprefix ' + pageTitle;
+const PREFIX_HOOK_SOURCE = `interface PlacementFile {
+  readonly directory: string;
+  readonly name: string;
+  readonly fileType: string;
+}
+
+function mapFilePath(bundleSlug: string, file: PlacementFile): string {
+  const { directory, name, fileType } = file;
+  return (directory ? directory + '/' : '') + 'myprefix ' + name + '.' + fileType;
 }
 `;
 
-const name = linkedScenarioName(conceptText`${conceptLink(excalidraw.id, "Excalidraw")} embed and in-drawing links pick up page-title hook prefix`);
+const name = linkedScenarioName(conceptText`${conceptLink(excalidraw.id, "Excalidraw")} embed and in-drawing links pick up file path mapping hook prefix`);
 
-const description = linkedScenarioDescription(conceptText`Apply a page-title ${conceptLink(placementHooks.id, "hook")} and preview an embedded drawing. Both the drawing's link labels
+const description = linkedScenarioDescription(conceptText`Apply a file path mapping ${conceptLink(placementHooks.id, "hook")} and preview an embedded drawing. Both the drawing's link labels
 and its targets should reflect the renamed pages.`);
 const sections = scenarioSections({
   setup: { type: 'setup', text: conceptText`Preview completed before ${conceptLink(placementHooks.id, "hook")} installed.` },
-  openPageTitleHook: { type: 'test', text: conceptText`Open the page-title ${conceptLink(placementHooks.id, "hook")}.` },
+  openPageTitleHook: { type: 'test', text: conceptText`Open the file path mapping ${conceptLink(placementHooks.id, "hook")}.` },
   changeTitlePrefix: { type: 'test', text: conceptText`Change the ${conceptLink(placementHooks.id, "title prefix")}.` },
   saveRegeneratePreview: { type: 'test', text: conceptText`Save and ${conceptLink(bundleGeneration.id, "regenerate")} the preview.` },
   inspectRenamedEmbeddingPageCloseFloatingHook: { type: 'test', text: conceptText`Inspect the renamed embedding page. Close the floating ${conceptLink(placementHooks.id, "hook")} editor so it stops intercepting clicks on the preview iframe below it.` },
@@ -90,18 +97,18 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
     return { releaseWorkerWarning, releaseFontWarning, modal, generatedBundle };
   });
 
-  const { pageTitleHook } = await test.step(sections.steps.openPageTitleHook, async () => {
+  const { filePathHook } = await test.step(sections.steps.openPageTitleHook, async () => {
     await sourceCommand(() => modal.openCustomizeSidebar());
     const customizeTab = new CustomizeTab(page, expect);
     await sourceCommand(() => customizeTab.hooks.switchScopeToGlobal());
-    const pageTitleHook = customizeTab.hooks.getHook("Page Title");
-    await sourceCommand(() => pageTitleHook.clickEdit());
-    await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "global Page Title")} editor opened`));
-    return { pageTitleHook };
+    const filePathHook = customizeTab.hooks.getHook("File Path Mapping");
+    await sourceCommand(() => filePathHook.clickEdit());
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "global File Path Mapping")} editor opened`));
+    return { filePathHook };
   });
 
   await test.step(sections.steps.changeTitlePrefix, async () => {
-    await sourceCommand(() => pageTitleHook.setContent(PREFIX_HOOK_SOURCE));
+    await sourceCommand(() => filePathHook.setContent(PREFIX_HOOK_SOURCE));
     await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} content replaced with myprefix hook`));
   });
 
@@ -109,13 +116,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
     const previewStreamDone = page.waitForResponse((resp) =>
       resp.url().includes("/preview-stream"),
     );
-    await sourceCommand(() => pageTitleHook.save());
+    await sourceCommand(() => filePathHook.save());
     await sourceCommand(() => previewStreamDone);
     await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} saved - preview regenerated`, { keyFrames: [placementHooks] }));
   });
 
   await test.step(sections.steps.inspectRenamedEmbeddingPageCloseFloatingHook, async () => {
-    await sourceCommand(() => pageTitleHook.close());
+    await sourceCommand(() => filePathHook.close());
   });
 
   await test.step(sections.steps.iframeReRendersNewPrefixWaitFor, async () => {

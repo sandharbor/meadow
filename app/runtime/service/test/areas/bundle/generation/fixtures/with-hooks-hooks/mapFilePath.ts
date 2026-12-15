@@ -14,24 +14,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
-    console.log('pageTitleNormalization hook called with:', bundleSlug, pageTitle);
-
-    // if (bundleSlug === 'meadow-test-data') {
-    //   // Remove private prefixes
-    //   if (pageTitle.startsWith('test link to section')) {
-    //     return pageTitle.substring(10);
-    //   }
-    // }
-
+function mappedName(bundleSlug: string, pageTitle: string): string {
     const pagePrefixMapping: Record<string, string> = {
-        'b': 'blog post',
-        'con -': 'concept',
-        'd': 'podcast',
-        'p': 'paper',
-        't': 'tweet',
-        'v': 'video',
-        'w': 'website'
+        'test': 'superduper'
     };
 
     let result = pageTitle;
@@ -43,14 +28,16 @@ function pageTitleNormalization(bundleSlug: string, pageTitle: string): string {
         }
     }
 
-    if (pageTitle.startsWith('food - ')) {
-        result = pageTitle.slice(7);
-    }
-    if (result !== pageTitle) {
-        console.log('pageTitleNormalization result differs', bundleSlug, pageTitle, '->', result);
-    }
-
     return result;
 }
 
+interface PlacementFile {
+  readonly directory: string;
+  readonly name: string;
+  readonly fileType: string;
+}
 
+function mapFilePath(bundleSlug: string, file: PlacementFile): string {
+  const { directory, name, fileType } = file;
+  return (directory ? directory + '/' : '') + mappedName(bundleSlug, name) + '.' + fileType;
+}
