@@ -25,7 +25,7 @@ export const customize = define({
   definition: text`Settings that change the presentation and navigation of generated bundle output.`,
   mechanics: [
     text`Options such as breadcrumbs and backlinks are applied while ${link(id.htmlGeneration, "HTML Generation")} renders pages.`,
-    text`${link(id.hooks, "Generation Hooks")}, ${link(id.generatedBundleSearch, "Generated Bundle Search")}, and ${link(id.tagPageGeneration, "Tag Page Generation")} are aspects of customization.`,
+    text`${link(id.placementHooks, "Placement Hooks")}, ${link(id.hooks, "Generation Hooks")}, ${link(id.generatedBundleSearch, "Generated Bundle Search")}, and ${link(id.tagPageGeneration, "Tag Page Generation")} are aspects of customization.`,
     text`Folder navigation has a global default-open or default-closed state, with a per-bundle override. This initial state applies until a reader opens or closes the navigation; the reader's choice is remembered separately for each bundle, including bundles on the same host.`,
   ],
   interplay: text`Customization changes generated presentation without changing the source graph selected by ${link(id.bundleCuration, "Bundle Curation")}.`,
@@ -48,11 +48,11 @@ export const generatedBundleSearch = define({
 });
 
 export const hooks = define({
-  id: id.hooks, name: "Generation Hooks", aliases: ["Hooks"], kind: "interface", searchFacet: true, appAreaIds: area,
+  id: id.hooks, name: "Generation Hooks", kind: "interface", searchFacet: true, appAreaIds: area,
   parentId: id.customize,
   subAreas: [{ areaId: id.bundleGeneration, order: 1 }],
-  definition: text`Configured transformations that customize source processing and generated page output.`,
-  mechanics: [text`Global and bundle-level hooks customize output. ${link(id.bundlePlacement, "Placement")} applies page-title normalization. Generation processes Markdown and rendered HTML.`],
+  definition: text`Hooks that transform Markdown and rendered HTML during generation.`,
+  mechanics: [text`The Markdown hook processes page content and backlinks. The HTML hook post-processes the rendered document. Both support global and bundle settings.`],
   interplay: text`Hooks extend ${link(id.htmlGeneration, "HTML Generation")} while remaining governed by the bundle configuration.`,
 });
 

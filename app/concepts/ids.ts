@@ -99,6 +99,7 @@ export const coreConceptIds = {
   bundlePlacement: "bundle/placement",
   pipeline: "pipeline",
   sink: "sink",
+  placementHooks: "placement-hooks",
   placementPlan: "placement-plan",
   placementConflict: "placement-conflict",
   bundleGeneration: "bundle/generation",

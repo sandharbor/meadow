@@ -21,7 +21,7 @@ import {
   PreviewPublishModal,
   CustomizeTab,
 } from "../src/run/pages/index.js";
-import { conceptLink, scenarioSections, customize, excalidraw, hooks, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundlePlacement, bundleGeneration } from "../../../concepts/index.js";
+import { conceptLink, scenarioSections, customize, excalidraw, placementHooks, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, bundlePlacement, bundleGeneration } from "../../../concepts/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 
 test.use({ bundleMode: "single-file" });
@@ -43,15 +43,15 @@ const PREFIX_HOOK_SOURCE = `function pageTitleNormalization(bundleSlug: string, 
 
 const name = linkedScenarioName(conceptText`${conceptLink(excalidraw.id, "Excalidraw")} embed and in-drawing links pick up page-title hook prefix`);
 
-const description = linkedScenarioDescription(conceptText`Apply a page-title ${conceptLink(hooks.id, "hook")} and preview an embedded drawing. Both the drawing's link labels
+const description = linkedScenarioDescription(conceptText`Apply a page-title ${conceptLink(placementHooks.id, "hook")} and preview an embedded drawing. Both the drawing's link labels
 and its targets should reflect the renamed pages.`);
 const sections = scenarioSections({
-  setup: { type: 'setup', text: conceptText`Preview completed before ${conceptLink(hooks.id, "hook")} installed.` },
-  openPageTitleHook: { type: 'test', text: conceptText`Open the page-title ${conceptLink(hooks.id, "hook")}.` },
-  changeTitlePrefix: { type: 'test', text: conceptText`Change the ${conceptLink(hooks.id, "title prefix")}.` },
+  setup: { type: 'setup', text: conceptText`Preview completed before ${conceptLink(placementHooks.id, "hook")} installed.` },
+  openPageTitleHook: { type: 'test', text: conceptText`Open the page-title ${conceptLink(placementHooks.id, "hook")}.` },
+  changeTitlePrefix: { type: 'test', text: conceptText`Change the ${conceptLink(placementHooks.id, "title prefix")}.` },
   saveRegeneratePreview: { type: 'test', text: conceptText`Save and ${conceptLink(bundleGeneration.id, "regenerate")} the preview.` },
-  inspectRenamedEmbeddingPageCloseFloatingHook: { type: 'test', text: conceptText`Inspect the renamed embedding page. Close the floating ${conceptLink(hooks.id, "hook")} editor so it stops intercepting clicks on the preview iframe below it.` },
-  iframeReRendersNewPrefixWaitFor: { type: 'test', text: conceptText`The iframe re-renders with the ${conceptLink(hooks.id, "new prefix")} — wait for the main page heading to settle before navigating, otherwise we could click a stale link.` },
+  inspectRenamedEmbeddingPageCloseFloatingHook: { type: 'test', text: conceptText`Inspect the renamed embedding page. Close the floating ${conceptLink(placementHooks.id, "hook")} editor so it stops intercepting clicks on the preview iframe below it.` },
+  iframeReRendersNewPrefixWaitFor: { type: 'test', text: conceptText`The iframe re-renders with the ${conceptLink(placementHooks.id, "new prefix")} — wait for the main page heading to settle before navigating, otherwise we could click a stale link.` },
   openStandaloneDrawingClickEmbedThumbnailEmbed: { type: 'test', text: conceptText`Open the ${conceptLink(excalidraw.id, "standalone drawing")}. Click the embed thumbnail. The embed \`<a>\` href must use the normalized drawing title — otherwise this navigates to a 404 page.` },
   inspectRenamedDrawingLinks: { type: 'test', text: conceptText`Inspect the renamed ${conceptLink(excalidraw.id, "drawing links")}.` },
   firstNonAliasedWikilinkInDrawingPoints: { type: 'test', text: conceptText`The first non-aliased wikilink in the drawing points at \`t006 --- linked-from-${conceptLink(excalidraw.id, "excalidraw")}\`. After the hook, both the rendered text and the href on the surrounding \`<a>\` should reflect the prefix.` },
@@ -59,7 +59,7 @@ const sections = scenarioSections({
   followingLinkShouldLandOnRenamedPage: { type: 'test', text: conceptText`Following the link should land on the ${conceptLink(excalidraw.id, "renamed page")}.` },
   finishExpectedWarningCheck: { type: 'test', text: conceptText`End the warning check for the ${conceptLink(excalidraw.id, "Excalidraw drawing")}.` },
 });
-const areas = scenarioAreas([bundlePlacement, bundleGeneration], { subAreas: [customize, hooks] });
+const areas = scenarioAreas([bundlePlacement, bundleGeneration], { subAreas: [placementHooks, customize] });
 test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c94-4f7c-95b7-f70b7af50808' }, name.annotation, description.annotation, areas.annotation, sections.annotation] }, async ({ sourceCommand,
   page,
   checkpoint,
@@ -86,7 +86,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
     await sourceCommand(() => editor.clickPreview());
     await sourceCommand(() => modal.waitForPreviewComplete());
     await sourceCommand(() => modal.expectUntrackedPagesWarning());
-    await sourceCommand(() => checkpoint(conceptText`preview completed before ${conceptLink(hooks.id, "hook")} installed`));
+    await sourceCommand(() => checkpoint(conceptText`preview completed before ${conceptLink(placementHooks.id, "hook")} installed`));
     return { releaseWorkerWarning, releaseFontWarning, modal, generatedBundle };
   });
 
@@ -96,13 +96,13 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
     await sourceCommand(() => customizeTab.hooks.switchScopeToGlobal());
     const pageTitleHook = customizeTab.hooks.getHook("Page Title");
     await sourceCommand(() => pageTitleHook.clickEdit());
-    await sourceCommand(() => checkpoint(conceptText`${conceptLink(hooks.id, "global Page Title")} editor opened`));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "global Page Title")} editor opened`));
     return { pageTitleHook };
   });
 
   await test.step(sections.steps.changeTitlePrefix, async () => {
     await sourceCommand(() => pageTitleHook.setContent(PREFIX_HOOK_SOURCE));
-    await sourceCommand(() => checkpoint(conceptText`${conceptLink(hooks.id, "hook")} content replaced with myprefix hook`));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} content replaced with myprefix hook`));
   });
 
   await test.step(sections.steps.saveRegeneratePreview, async () => {
@@ -111,7 +111,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
     );
     await sourceCommand(() => pageTitleHook.save());
     await sourceCommand(() => previewStreamDone);
-    await sourceCommand(() => checkpoint(conceptText`${conceptLink(hooks.id, "hook")} saved - preview regenerated`, { keyFrames: [hooks] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(placementHooks.id, "hook")} saved - preview regenerated`, { keyFrames: [placementHooks] }));
   });
 
   await test.step(sections.steps.inspectRenamedEmbeddingPageCloseFloatingHook, async () => {
@@ -123,7 +123,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
 
     await sourceCommand(() => generatedBundle.clickPageLink("myprefix t006 - embedded media"));
     await sourceCommand(() => generatedBundle.expectHeading("myprefix t006 - embedded media"));
-    await sourceCommand(() => checkpoint(conceptText`embedding page rendered with ${conceptLink(hooks.id, "myprefix")} heading`));
+    await sourceCommand(() => checkpoint(conceptText`embedding page rendered with ${conceptLink(placementHooks.id, "myprefix")} heading`));
   });
 
   await test.step(sections.steps.openStandaloneDrawingClickEmbedThumbnailEmbed, async () => {
@@ -144,7 +144,7 @@ test(name.name, { annotation: [{ type: 'scenario-id', description: '96c282bf-6c9
       renamedHref,
       "myprefix t006 --- linked-from-excalidraw",
     ));
-    await sourceCommand(() => checkpoint(conceptText`${conceptLink(excalidraw.id, "in-drawing link")} reflects myprefix in both text and href`, { keyFrames: [excalidraw, hooks] }));
+    await sourceCommand(() => checkpoint(conceptText`${conceptLink(excalidraw.id, "in-drawing link")} reflects myprefix in both text and href`, { keyFrames: [excalidraw, placementHooks] }));
     return { renamedHref };
   });
 

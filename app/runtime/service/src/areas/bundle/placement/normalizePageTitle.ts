@@ -14,10 +14,15 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+import type { ParticipatesIn, placementHooks } from '../../../../../../concepts/index.js';
 import { BundleConfig } from '../../../../../../contracts/types/shared/bundle-config/bundleConfig.js';
 import { HooksLoader } from '../../../shared/utils/hooksLoader.js';
 import { logBundleDebug, logBundleWarn } from '../../../shared/utils/logging/bundleLogger.js';
 import { logger, LogLevel } from '../../../shared/utils/logging/backendLoggingUtils.js';
+
+export type PlacementHooksMeadowConceptParticipations = [
+  ParticipatesIn<typeof placementHooks, 'normalize-page-title', typeof normalizePageTitle>,
+];
 
 export function normalizePageTitle(
   pageTitle: string,

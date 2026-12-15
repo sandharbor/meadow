@@ -5,18 +5,18 @@ import { Workflows } from "../src/run/workflows.js";
 import { PreviewPublishModal, CustomizeTab } from "../src/run/pages/index.js";
 import { bigBundle } from "../src/bundle-docs/index.js";
 import {
-  bundlePlacement, bundleGeneration, customize, hooks, placementConflict, placementPlan, previewBrowser,
+  bundlePlacement, bundleGeneration, customize, placementHooks, placementConflict, placementPlan, previewBrowser,
   conceptLink, conceptText, linkedScenarioName, linkedScenarioDescription, scenarioAreas, scenarioSections,
 } from "../../../concepts/index.js";
 
 test.use({ bundleMode: "single-file" });
 
 const name = linkedScenarioName(conceptText`Resolve a ${conceptLink(placementConflict.id, "placement conflict")} caused by a Page Title hook`);
-const description = linkedScenarioDescription(conceptText`Give two pages the same output name. The ${conceptLink(previewBrowser.id, "preview")} identifies both sources and keeps the previous site visible. Correct the ${conceptLink(hooks.id, "hook")} and follow both links to their distinct pages.`);
-const areas = scenarioAreas([bundlePlacement, bundleGeneration], { subAreas: [customize, hooks] });
+const description = linkedScenarioDescription(conceptText`Give two pages the same output name. The ${conceptLink(previewBrowser.id, "preview")} identifies both sources and keeps the previous site visible. Correct the ${conceptLink(placementHooks.id, "hook")} and follow both links to their distinct pages.`);
+const areas = scenarioAreas([bundlePlacement, bundleGeneration], { subAreas: [placementHooks, customize] });
 const sections = scenarioSections({
   setup: { type: "setup", text: conceptText`Open the big bundle's ${conceptLink(previewBrowser.id, "preview")} before changing any page names.` },
-  collide: { type: "test", text: conceptText`Use the ${conceptLink(hooks.id, "Page Title hook")} to send two pages to Guide.html. Check the ${conceptLink(placementConflict.id, "conflict")} and the previous preview.` },
+  collide: { type: "test", text: conceptText`Use the ${conceptLink(placementHooks.id, "Page Title hook")} to send two pages to Guide.html. Check the ${conceptLink(placementConflict.id, "conflict")} and the previous preview.` },
   recover: { type: "test", text: conceptText`Give each page a distinct name and verify the new ${conceptLink(placementPlan.id, "placement plan")} by following both links.` },
 });
 

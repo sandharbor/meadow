@@ -42,7 +42,7 @@ export const bundleSlug = defineMeadowConcept({
   definition: conceptText`The mutable, human-readable name used for a bundle's local folder, list label, editor route, and command argument.`,
   mechanics: [
     conceptText`Creation presents the slug as Bundle Name and suggests it from the chosen page or folder. The published home-page title comes from the entry node and is distinct from this list name.`,
-    conceptText`Renaming preserves the bundle's stable GUID. If the bundle was generated, its output is regenerated because generation hooks receive the slug.`,
+    conceptText`Renaming preserves the bundle's stable GUID. If the bundle was generated, its output is regenerated because ${conceptLink(coreConceptIds.placementHooks, "Placement Hooks")} and ${conceptLink(coreConceptIds.hooks, "Generation Hooks")} receive the slug.`,
   ],
   interplay: conceptText`A bundle slug is independent of provider-specific addresses recorded by ${conceptLink(coreConceptIds.publicationRevision, "Publication Revisions")}.`,
 });
